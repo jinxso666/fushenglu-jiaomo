@@ -112,6 +112,82 @@ export function counterpart(p, d) {
   let same = d.prompts.filter((q) => cleanName(q) === cleanName(p) && !!p.marker === !!q.marker);
   return same.length === 1 ? same[0] : null;
 }
+// Pair entries globally, reserving exact identifiers and unambiguous names before fuzzy matching.
+export function pairEntries(left, right, overrides = {}) {
+  const pairs = new Map(),
+    used = new Set();
+  const bind = (p, q, how, score = 1) => {
+    if (!p || !q || pairs.has(p.identifier) || used.has(q.identifier)) return;
+    pairs.set(p.identifier, { q, how, score });
+    used.add(q.identifier);
+  };
+  for (const p of left)
+    if (Object.hasOwn(overrides, p.identifier)) {
+      const q = right.find((x) => x.identifier === overrides[p.identifier]);
+      if (q) bind(p, q, '手动');
+    }
+  for (const p of left)
+    bind(
+      p,
+      right.find((q) => q.identifier === p.identifier),
+      '同一条目',
+    );
+  for (const p of left)
+    if (!pairs.has(p.identifier)) {
+      const n = cleanName(p),
+        candidates = right.filter(
+          (q) => !used.has(q.identifier) && cleanName(q) === n && !!q.marker === !!p.marker,
+        );
+      if (
+        n &&
+        candidates.length === 1 &&
+        left.filter((x) => !pairs.has(x.identifier) && cleanName(x) === n).length === 1
+      )
+        bind(p, candidates[0], '同名');
+    }
+  const clean = (p) =>
+    normalize(textOf(p), { space: true, breaks: true, punct: true, width: true }).slice(0, 4000);
+  const grams = (s) => {
+    const m = new Map();
+    for (let i = 0; i < s.length - 1; i++) {
+      let k = s.slice(i, i + 2);
+      m.set(k, (m.get(k) || 0) + 1);
+    }
+    return m;
+  };
+  const A = left
+    .filter((p) => !pairs.has(p.identifier) && !p.marker)
+    .map((p) => {
+      const t = clean(p);
+      return { p, t, g: grams(t) };
+    });
+  const B = right
+    .filter((q) => !used.has(q.identifier) && !q.marker)
+    .map((p) => {
+      const t = clean(p);
+      return { p, t, g: grams(t) };
+    });
+  const candidates = [];
+  for (const a of A)
+    for (const b of B) {
+      if (
+        Math.min(a.t.length, b.t.length) < 16 ||
+        Math.min(a.t.length, b.t.length) / Math.max(a.t.length, b.t.length) < 0.5
+      )
+        continue;
+      let n = 0;
+      for (const [k, v] of a.g) n += Math.min(v, b.g.get(k) || 0);
+      const score = (2 * n) / (a.t.length + b.t.length - 2);
+      if (score >= 0.66) candidates.push({ p: a.p, q: b.p, score });
+    }
+  candidates.sort((a, b) => b.score - a.score);
+  for (const c of candidates) {
+    const rival = candidates.find((x) => x !== c && (x.p === c.p || x.q === c.q));
+    if (rival && rival.score > c.score - 0.045) continue;
+    bind(c.p, c.q, '相似正文', c.score);
+  }
+  return { pairs, used };
+}
 export const splice = (s, i, j, t) => s.slice(0, i) + t + s.slice(j);
 export function normalize(s, o = {}) {
   if (o.width) s = s.normalize('NFKC');
@@ -518,56 +594,4 @@ export function changes(a, b, g = groupIndex(b)) {
     report.push({ kind: '顺序组', name: '其他顺序组有改动' });
   if (!report.length && !eq(a, b)) report.push({ kind: '其他', name: '原始字段或数组顺序变化' });
   return report;
-}
-// Three-way merge. Accept only unambiguous changes, expose conflicts to the editor.
-function mergeText(base, ours, theirs) {
-  let A = hunks(base, ours),
-    B = hunks(base, theirs);
-  const patches = (s, h) => ({ i: h.a, j: h.x, t: s.slice(h.b, h.y) });
-  let ops = A.map((h) => patches(ours, h));
-  for (let y of B) {
-    let n = patches(theirs, y);
-    if (ops.some((p) => eq(n, p))) continue;
-    if (ops.some((p) => p.i === n.i || (p.i < n.j && n.i < p.j))) return null;
-    ops.push(n);
-  }
-  return ops.sort((p, q) => q.i - p.i).reduce((s, p) => splice(s, p.i, p.j, p.t), base);
-}
-export function merge3(base, mine, fresh, options = {}) {
-  let conflicts = [],
-    accepted = [];
-  function walk(old, l, r, label) {
-    if (eq(l, r) || eq(old, r)) return clone(l);
-    if (eq(l, old)) {
-      accepted.push(label);
-      return clone(r);
-    }
-    if ([old, l, r].every((s) => typeof s === 'string') && label.endsWith(' · content')) {
-      const joined = mergeText(old, l, r);
-      if (joined !== null) {
-        accepted.push(label);
-        return joined;
-      }
-    }
-    if ([old, l, r].every((v) => v && typeof v === 'object' && !Array.isArray(v)))
-      return object(old, l, r, label);
-    const k = conflicts.length;
-    conflicts.push({ label, l, r, old });
-    return clone(Object.hasOwn(options, k) ? options[k] : l);
-  }
-  function object(a, b, c, title) {
-    const keys = [...new Set([...Object.keys(b), ...Object.keys(c), ...Object.keys(a)])];
-    return Object.fromEntries(
-      keys.map((k) => [k, walk(a[k], b[k], c[k], title + ' · ' + k)]).filter(([, v]) => v !== undefined),
-    );
-  }
-  const result = object(settings(base), settings(mine), settings(fresh), '预设');
-  result.prompts = [];
-  for (const id of new Set([...mine.prompts, ...fresh.prompts, ...base.prompts].map((p) => p.identifier))) {
-    const [a, b, c] = [base, mine, fresh].map((d) => by(d, id));
-    const p = walk(a, b, c, b?.name || c?.name || id);
-    if (p) result.prompts.push(p);
-  }
-  result.prompt_order = walk(base.prompt_order, mine.prompt_order, fresh.prompt_order, '顺序组与启用状态');
-  return { result, conflicts, accepted };
 }

@@ -71,7 +71,15 @@ const shadow = root.attachShadow({ mode: 'open' }),
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
   url('style.css') +
-  '"><div id="app"><header></header><div id="work"><aside></aside><main></main></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
+  '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
+let compareOverview = true,
+  rightOnlyId = '',
+  entryProps = false,
+  parameterPage = false,
+  groupMenu = false,
+  multiMode = false,
+  compareFilter = 'changed',
+  pairCache = null;
 let db,
   S,
   w,
@@ -304,6 +312,10 @@ function switchDoc(key) {
   w = doc(key);
   S.active = key;
   tab = 0;
+  parameterPage = false;
+  entryProps = false;
+  rightOnlyId = '';
+  compareOverview = true;
   reset();
   render();
   schedule();
@@ -311,6 +323,8 @@ function switchDoc(key) {
 function reset() {
   selected.clear();
   filter = '';
+  multiMode = false;
+  groupMenu = false;
   onlySelected = false;
   onlyDiff = false;
   lastPick = null;
@@ -367,6 +381,7 @@ function transact(label, fn, d = w, large = false) {
     meta = [d.g, d.id];
   try {
     fn(d.data);
+    verifyLocks(d, before, d.data);
     validate(d.data);
   } catch (e) {
     d.data = before;
@@ -394,12 +409,14 @@ async function undo(redo = false, d = w) {
   let r = await db.one(from.at(-1));
   if (!r) return toast('历史记录已清理');
   const before = d.data;
+  verifyLocks(d, d.data, redo ? r.after : r.data);
   d.data = clone(redo ? r.after : r.data);
   to.push(from.pop());
   record(d, (redo ? '重做' : '撤销') + ' · ' + r.label, 'op', before, '', { after: clone(d.data) });
   repair(d);
   d.changed = true;
-  resetReview();
+  resetPosition();
+  state().manual = [];
   render();
   schedule();
 }
@@ -413,6 +430,9 @@ function leaveEntry() {
 function selectEntry(id) {
   leaveEntry();
   w.id = id;
+  parameterPage = false;
+  rightOnlyId = '';
+  compareOverview = false;
   lastRange = {};
   readSide = '';
   inFocus = false;
@@ -479,6 +499,7 @@ async function init() {
   }
 }
 function close() {
+  endWriting(false);
   finish();
   rememberScroll();
   flush().catch(warn);
@@ -519,6 +540,9 @@ function stat() {
     }, 450);
 }
 function render() {
+  endWriting(false);
+  undock();
+  paintRanges();
   if (!S) return;
   S.tab = tab;
   theme();
@@ -535,27 +559,48 @@ function render() {
       '<h2>浮生录·校墨</h2>' +
       button('open', '打开预设', 'primary') +
       button('import', '导入 JSON') +
-      button('restoreBackup', '恢复完整备份') +
+      button('restoreBackup', '从备份追加草稿与历史') +
       '</div>';
     return;
   }
   sidebar();
   $('main').className = '';
-  if (tab === 0) edit();
-  if (tab === 1) review();
+  if (tab === 0) {
+    if (parameterPage) parameterEditor();
+    else edit();
+  }
+  if (tab === 1) {
+    if (compareOverview) overview();
+    else if (rightOnlyId) previewExclusive();
+    else review();
+  }
   if (tab === 2) summary();
   if (tab === 3) history().catch(warn);
   if (tab === 4) library();
 }
 function sidebar() {
   const top = $('#list')?.scrollTop || 0;
+  if (tab === 1 && doc(w.right.key) && !compareOverview) {
+    comparisonSidebar(top);
+    return;
+  }
+  if (tab === 1 && compareOverview) {
+    $('aside').innerHTML = '';
+    $('#work').classList.add('no-side');
+    return;
+  }
   $('aside').innerHTML =
     `<div class="asideHead"><div class="bar">${sel('docs', options(), w.key)}${button('open', '＋', 'plain big')}${button('side', '×', 'plain mobile')}</div>
  <input id="find" value="${esc(filter)}" placeholder="搜标题、正文或 ID">
- <div class="bar">${button('multi', selected.size ? '已选 ' + selected.size + ' 项' : '多选', 'plain')}${button('onlyDiff', onlyDiff ? '只看差异 ✓' : '差异', 'plain')}${button('new', '新建', 'plain')}</div></div>
- <div id="list"></div><div class="mascot">${bamboo}${icon}</div><div class="bar sfoot">${button('manage', '条目管理', 'plain')}${button('group', '顺序组', 'plain')}</div>`;
+ <div class="bar">${button('multi', selected.size || multiMode ? '退出多选' : '多选', 'plain', '', 'Ctrl 或 ⌘ 加选，Shift 连选，拖动所选条目一起移动')}${button('onlyDiff', onlyDiff ? '本轮改动 ✓' : '本轮改动', 'plain', '', '相对于打开时的原稿')}${button('new', '新建', 'plain')}</div></div>
+ <div class="listarea"><div id="list"></div><div class="mascot">${bamboo}${icon}</div></div><div id="batchbar"></div><div class="bar sfoot">${button('manage', '条目管理', 'plain')}${button('groups', '顺序组', 'plain', '', '聊天补全发送顺序；通常只需主顺序')}</div><div id="groupPanel" ${groupMenu ? '' : 'hidden'}>${groupControl()}</div>`;
   list();
   $('#list').scrollTop = top;
+  batchStrip();
+  if ($('#manager')) {
+    undock();
+    manage();
+  }
 }
 function showList() {
   let arr = sorted(w.data, w.g),
@@ -592,9 +637,10 @@ function list() {
       .map((p) => {
         let id = p.identifier,
           i = o.findIndex((e) => e.identifier === id);
-        return `<div class="row ${id === w.id ? 'current' : ''} ${selected.has(id) ? 'chosen' : ''}" draggable="true" data-id="${esc(id)}"><button class="pick" data-act="pick" data-k="${esc(id)}" title="多选，Shift 连选">${selected.has(id) ? '✓' : i < 0 ? '—' : String(i + 1).padStart(2, '0')}</button>${button('select', (w.pin.includes(id) ? '★ ' : '') + (w.locks.includes(id) ? '锁 ' : '') + (w.groups[id] ? '[' + w.groups[id] + '] ' : '') + (p.name || id), 'entry ' + (o[i]?.enabled === false || i === -1 ? 'off' : ''), id, (p.name || id) + ' · ' + (p.marker ? '占位符' : i < 0 ? '未使用' : o[i].enabled ? '启用' : '禁用'))}${button('peek', '↗', 'peek', id, '临时查阅').replace('↗', svg('M6 18 18 6M7 6h11v11'))}</div>`;
+        return `<div class="row ${id === w.id ? 'current' : ''} ${selected.has(id) ? 'chosen' : ''}" draggable="true" data-id="${esc(id)}"><button class="pick" data-act="pick" data-k="${esc(id)}" title="多选，Shift 连选">${selected.has(id) ? '✓' : i < 0 ? '—' : String(i + 1).padStart(2, '0')}</button>${button('select', (w.pin.includes(id) ? '★ ' : '') + (w.locks.includes(id) ? '🔒 ' : '') + (w.groups[id] ? '[' + w.groups[id] + '] ' : '') + (p.name || id), 'entry ' + (o[i]?.enabled === false || i === -1 ? 'off' : ''), id, (p.name || id) + ' · ' + (p.marker ? '占位符' : i < 0 ? '未使用' : o[i].enabled ? '启用' : '禁用'))}${button('rowToggle', o[i]?.enabled ? '●' : '○', 'rowtoggle', id, o[i]?.enabled ? '点击禁用' : '点击启用')}${button('peek', '↗', 'peek', id, '临时查阅').replace('↗', svg('M6 18 18 6M7 6h11v11'))}</div>`;
       })
       .join('') || note('没有匹配的条目');
+  $('aside').classList.toggle('hasrows', rows.length > 0);
 }
 function pick(id, shift) {
   const ids = showList().map((p) => p.identifier);
@@ -615,24 +661,39 @@ function edit() {
     en = entry(w.data, w.id, w.g),
     locked = p?.marker || w.locks.includes(w.id);
   $('main').innerHTML =
-    `<div class="title"><h2>${esc(p?.name || '空预设')}</h2><small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(p.role || 'system')}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', '条目设置')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
+    `<div class="title"><h2>${esc(p?.name || '空预设')}</h2><small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
  <div class="tools">${[
-   ['compare', '选择对比'],
+   ['compare', '预设对比'],
    ['ref', '查阅'],
    ['format', '排版'],
    ['macro', '插入宏'],
-   ['regex', '正则 / 美化'],
+   ['regex', '正则'],
+   ['beauty', '美化'],
    ['replace', '查找替换'],
-   ['check', '检查'],
+   ['check', '检查标签与重复'],
    ['copy', '复制'],
    ['collect', '收藏'],
-   ['lock', w.locks.includes(w.id) ? '解锁' : '锁定'],
-   ['manage', '更多操作'],
+   ['lock', w.locks.includes(w.id) ? '解锁正文' : '锁定正文'],
+   ['duplicate', '复制条目'],
  ]
    .map(([a, t]) => button(a, t, 'plain'))
    .join('')}</div>
  <div class="body"><div class="paper edit">${p ? (locked && p.marker ? note('由酒馆在发送时填入。可调整位置和启用状态。') : '') : note('点击左侧「新建」创建第一个条目。')}
  <textarea spellcheck="false" id="editor" ${!p || locked ? 'readonly' : ''}>${esc(textOf(p))}</textarea></div><div id="drawer" hidden></div></div>`;
+  if (locked) {
+    for (const a of ['macro', 'replace', 'format']) {
+      const n = $('main [data-act=' + a + ']');
+      if (n) {
+        n.disabled = true;
+        n.title = '正文只读，无法使用此操作';
+      }
+    }
+    if (p && !p.marker)
+      $('.paper').insertAdjacentHTML(
+        'afterbegin',
+        note('🔒 整条正文已锁定 · 不能打字、插宏、排版或替换。仍可复制、修改设置和设计聊天显示效果。'),
+      );
+  }
   const ed = $('#editor');
   ed.value = textOf(p);
   ed.scrollTop = w.position[w.id] || 0;
@@ -648,63 +709,204 @@ function edit() {
     schedule(2000);
   };
   if (refOpen) drawer();
+  if (entryProps) props();
 }
 function lineEnd(s, old = '') {
   return String(old).includes('\r\n') ? s.replace(/\r?\n/g, '\r\n') : s;
 }
+const roleLabel = (x) => ({ system: '系统', user: '用户', assistant: '助手' })[x] || x || '系统';
+const helpTip = (t) =>
+  '<span class="hint" title="' + esc(t) + '" tabindex="0" aria-label="' + esc(t) + '">?</span>';
+function groupControl() {
+  return (
+    '<label class="field">预设发送顺序 ' +
+    helpTip('酒馆为不同用途保存顺序组。切换只更改当前编辑的顺序组，条目正文共享。') +
+    sel(
+      'groupId',
+      w.data.prompt_order.map((g, i) => [
+        i,
+        (String(g.character_id) === '100001'
+          ? '聊天补全主顺序'
+          : String(g.character_id) === '100000'
+            ? '其他顺序（100000）'
+            : '其他顺序 · ' + (i + 1)) +
+          '（' +
+          g.order.length +
+          '项）',
+      ]),
+      w.g,
+    ) +
+    '</label>'
+  );
+}
+function batchStrip() {
+  const bar = $('#batchbar');
+  if (!bar) return;
+  bar.hidden = !multiMode && !selected.size;
+  bar.innerHTML =
+    '<div class="bar wrap"><b>已选 ' +
+    selected.size +
+    ' 项</b>' +
+    button('all', '全选', 'plain') +
+    button('none', '清空', 'plain') +
+    button('unused', '移出', 'plain', '', '仅移出当前顺序组，保留条目') +
+    '</div><div class="bar wrap">' +
+    button('enable', '启用') +
+    button('disable', '禁用') +
+    button('duplicate', '复制到…') +
+    button('move', '移动到…') +
+    button('delete', '删除', 'danger') +
+    '</div>';
+  if (chosen().some((p) => w.locks.includes(p.identifier) || builtin(p)))
+    bar.querySelectorAll('[data-act=unused],[data-act=delete]').forEach((el) => {
+      el.disabled = true;
+      el.title = '请先排除内置或已锁定条目';
+    });
+  if (!selected.size)
+    bar.querySelectorAll('.bar:last-child button,[data-act=unused]').forEach((b) => (b.disabled = true));
+}
 function props() {
   const p = pNow();
-  if (!p) return;
+  if (!p || !$('#drawer')) return;
+  if (refOpen) {
+    refOpen = false;
+  }
+  const old = $('#entrySettings');
+  if (old) old.remove();
   const triggers = ['normal', 'continue', 'impersonate', 'swipe', 'regenerate', 'quiet'];
-  pop(
-    '条目设置',
-    field('pname', '名称', p.name) +
-      note('ID　' + p.identifier) +
-      (p.marker
-        ? note('内置占位符保留酒馆原始设置。')
-        : `<div class="bar">角色 ${sel('role', ['system', 'user', 'assistant'], p.role)} 位置 ${sel(
+  const pane = document.createElement('section');
+  pane.id = 'entrySettings';
+  pane.className = 'entry-settings';
+  const en = entry(w.data, p.identifier, w.g);
+  const baseRoles = [
+    ['system', '系统'],
+    ['user', '用户'],
+    ['assistant', '助手'],
+  ];
+  if (p.role && !baseRoles.some((r) => r[0] === p.role)) baseRoles.push([p.role, '原值 · ' + p.role]);
+  const label = (name, tip, control) =>
+    '<label class="field"><span>' + name + (tip ? ' ' + helpTip(tip) : '') + '</span>' + control + '</label>';
+  pane.innerHTML =
+    '<div class="bar"><b>条目设置</b><i></i>' +
+    button('props', '×', 'plain') +
+    '</div>' +
+    '<div class="propScroll">' +
+    field('pname', '条目名称', p.name) +
+    (p.marker
+      ? note('酒馆自动填充的占位符。可调整顺序和启用状态。')
+      : label(
+          '消息角色',
+          '决定这条提示词以系统、用户或助手身份发送。',
+          sel('role', baseRoles, p.role || 'system'),
+        ) +
+        label(
+          '插入位置',
+          '按目录顺序发送，或插入聊天历史中的指定深度。',
+          sel(
             'where',
             [
-              [0, '相对位置'],
-              [1, '聊天内'],
+              [0, '按条目顺序'],
+              [1, '插入聊天记录'],
             ],
-            p.injection_position || 0,
-          )}</div>
- <div class="pair">${field('dep', '聊天深度', p.injection_depth ?? 4, 'number')}${field('ord', '同层顺序', p.injection_order ?? 100, 'number')}</div>
- ${box('forbid', '禁止角色卡覆盖', p.forbid_overrides)}<p>触发类型 · 留空表示全部</p>${triggers.map((k, i) => box('t' + i, ['普通', '继续', '代写', '切换回复', '重新生成', '静默'][i], p.injection_trigger?.includes(k))).join('')}`) +
-      field('pgroup', '本地分组 · 可通过目录搜索', w.groups[w.id]) +
-      area('nt', w.notes[w.id] || '', 3) +
-      note('上方为私人批注，随完整备份保存，不写入预设。') +
-      button('rawEntry', '编辑原始字段'),
-    () => {
-      const id = w.id;
-      transact('条目属性', () => {
-        p.name = V('pname');
-        if (!p.marker) {
-          const change = (k, v, init) => {
-            if (!eq(p[k] ?? init, v)) p[k] = v;
-          };
-          change('role', V('role'), 'system');
-          change('injection_position', +V('where'), 0);
-          change('injection_depth', +V('dep'), 4);
-          change('injection_order', +V('ord'), 100);
-          change('forbid_overrides', C('forbid'), false);
-          change(
-            'injection_trigger',
-            [
-              ...triggers.filter((t, i) => C('t' + i)),
-              ...(p.injection_trigger || []).filter((x) => !triggers.includes(x)),
-            ],
-            [],
-          );
+            p.injection_position ?? 0,
+          ),
+        ) +
+        '<div id="depthFields" ' +
+        (Number(p.injection_position) === 1 ? '' : 'hidden') +
+        '>' +
+        field('dep', '聊天深度（0 为末尾）', p.injection_depth ?? 4, 'number') +
+        field('ord', '同深度顺序（数值较小先发送）', p.injection_order ?? 100, 'number') +
+        '</div>' +
+        box('forbid', '禁止角色卡覆盖', p.forbid_overrides) +
+        '<details><summary>哪些操作会发送这条提示？ ' +
+        helpTip('只勾选需要发送这条提示词的操作；全部不勾选表示每种生成都发送。') +
+        '</summary><small>条目启用时，不勾选表示每次都发送。只选“继续生成”，普通回复就不带这条。</small>' +
+        triggers
+          .map((t, i) =>
+            box(
+              't' + i,
+              ['普通回复', '继续生成', '代写用户', '滑动换回复', '重新生成', '后台静默生成'][i],
+              p.injection_trigger?.includes(t),
+            ),
+          )
+          .join('') +
+        '</details>') +
+    '<details><summary>私人整理 · 仅自己可见</summary><small>给条目加分类或写备忘。可在目录搜分组名，不发送给模型，不写入导出的预设。</small>' +
+    label(
+      '目录分组',
+      '只在校墨目录显示和搜索，不改变发送顺序。',
+      '<input id="pgroup" list="existingGroups" value="' +
+        esc(w.groups[p.identifier] || '') +
+        '"><datalist id="existingGroups">' +
+        [...new Set(Object.values(w.groups))]
+          .filter(Boolean)
+          .map((v) => '<option value="' + esc(v) + '"></option>')
+          .join('') +
+        '</datalist>',
+    ) +
+    label(
+      '私人批注',
+      '仅保存在校墨和完整备份中，不会向模型发送。',
+      area('nt', w.notes[p.identifier] || '', 3),
+    ) +
+    '</details>' +
+    '<details><summary>高级 · 原始字段</summary><p>条目标识（ID）用于酒馆关联顺序和校墨匹配版本，请勿随意更改。</p><code>' +
+    esc(p.identifier) +
+    '</code>' +
+    button('rawEntry', '编辑原始字段').replace(
+      '<button',
+      w.locks.includes(w.id) || p.marker ? '<button disabled' : '<button',
+    ) +
+    '</details></div>';
+  $('#drawer').before(pane);
+  pane.addEventListener('change', (e) => {
+    const k = e.target.id;
+    if (!k) return;
+    try {
+      const id = p.identifier;
+      if (k === 'pgroup' || k === 'nt') {
+        if (k === 'pgroup') w.groups[id] = V(k);
+        else w.notes[id] = V(k);
+        sidebar();
+        schedule();
+        return;
+      }
+      transact('条目设置 · ' + p.name, () => {
+        if (k === 'pname') p.name = V(k);
+        if (k === 'role') p.role = V(k);
+        if (k === 'where') p.injection_position = +V(k);
+        if (k === 'dep' || k === 'ord') {
+          const n = Number(V(k));
+          if (V(k) === '' || !Number.isInteger(n) || (k === 'dep' && n < 0)) throw Error('请输入有效整数');
+          p[k === 'dep' ? 'injection_depth' : 'injection_order'] = n;
         }
+        if (k === 'forbid') p.forbid_overrides = C(k);
+        if (/^t[0-5]$/.test(k))
+          p.injection_trigger = [
+            ...triggers.filter((t, i) => C('t' + i)),
+            ...(p.injection_trigger || []).filter((x) => !triggers.includes(x)),
+          ];
       });
-      w.groups[id] = V('pgroup');
-      w.notes[id] = V('nt');
+      if (k === 'where') $('#depthFields').hidden = Number(p.injection_position) !== 1;
+      if (k === 'pname') {
+        $('main .title h2').textContent = p.name;
+        sidebar();
+      }
+      if (k === 'role') $('main .title small').textContent = roleLabel(p.role);
+    } catch (e) {
+      warn(e);
       render();
-      schedule();
-    },
-  );
+    }
+  });
+}
+function resetPosition() {
+  lastRange = {};
+  const st = state();
+  st.scope = 'diff';
+  st.idx = 0;
+  st.goto = true;
+  delete st.draft;
+  delete st.anchor;
 }
 function resetReview() {
   w.reviews = {};
@@ -717,7 +919,8 @@ function state() {
 }
 function autoMatch() {
   const d = doc(w.right.key);
-  if (d && d !== w) w.right.id = E.counterpart(pNow(), d.data)?.identifier || '';
+  if (d) w.right.id = pairRows(d).find((row) => row.p?.identifier === w.id)?.q?.identifier || '';
+  if (w.right.base) w.right.id = w.id;
 }
 function other() {
   const r = w.right,
@@ -734,7 +937,14 @@ function other() {
   return { name: r.name || '临时文字', s: r.text ?? '', missing: r.text == null };
 }
 function setRight(r) {
+  selected.clear();
+  multiMode = false;
+  S.only = false;
+  readSide = '';
   w.right = r;
+  compareOverview = false;
+  rightOnlyId = '';
+  pairCache = null;
   resetReview();
   tab = 1;
   refOpen = false;
@@ -744,34 +954,21 @@ function setRight(r) {
   schedule();
 }
 function selectCompare() {
-  const key = doc(w.right.key)?.key || S.docs.find((d) => d !== w)?.key || w.key;
-  pop(
-    '选择对比内容',
-    '<p>左边 · ' +
-      esc(w.name + ' / ' + pNow()?.name) +
-      '</p><p>右边的预设</p>' +
-      sel('rightDoc', options(), key) +
-      '<p>右边的条目</p><div id="rp"></div>' +
-      note('同一预设的不同条目也可比较。选好后从左侧目录切换条目，按 ID 或唯一同名自动匹配。') +
-      '<div class="bar wrap">' +
-      button('base', '和打开时对比') +
-      button('paste', '粘贴文字') +
-      button('rightFile', '导入对比稿') +
-      button('pairs', '整份预设对比') +
-      '</div>',
-    () => setRight({ key: V('rightDoc'), id: V('rightId') }),
-    '开始对比',
-  );
-  const fill = () => {
-    let d = doc(V('rightDoc'));
-    $('#rp').innerHTML = sel(
-      'rightId',
-      ids(d),
-      d.key === w.right.key ? w.right.id : E.counterpart(pNow(), d.data)?.identifier,
-    );
-  };
-  fill();
-  $('#rightDoc').onchange = fill;
+  selected.clear();
+  multiMode = false;
+  finish();
+  if (!doc(w.right.key) && w.right.text == null && S.docs.some((d) => d !== w))
+    return openComparison([...S.docs].reverse().find((d) => d !== w).key);
+  tab = 1;
+  compareOverview = true;
+  rightOnlyId = '';
+  lastRange = {};
+  readSide = '';
+  inFocus = false;
+  refOpen = false;
+  showSide = true;
+  render();
+  schedule();
 }
 function paste() {
   rememberRange();
@@ -829,9 +1026,7 @@ function paste() {
 }
 function addRight(data, name) {
   const d = create(data, name, false, false);
-  const p = E.counterpart(pNow(), data) || sorted(data, d.g).find((a) => !a.marker);
-  setRight({ key: d.key, id: p?.identifier });
-  if (!E.counterpart(pNow(), data)) toast('未匹配同名条目，请核对右栏，或用「整份对比」指定对应项。');
+  openComparison(d.key);
 }
 function rangeFrom(el) {
   if (!el) return;
@@ -849,11 +1044,27 @@ function rangeFrom(el) {
     t.setEnd(node, i);
     return t.toString().length;
   };
+  if (['a', 'b'].includes(el.id)) {
+    const get = (n) => (n.nodeType === 1 ? n : n.parentElement)?.closest('[data-from]');
+    const start = get(r.startContainer),
+      end = get(r.endContainer);
+    if (!start || start !== end) return;
+    const pos2 = (node, i) => {
+      const t = document.createRange();
+      t.selectNodeContents(start);
+      t.setEnd(node, i);
+      return t.toString().length;
+    };
+    return [
+      +start.dataset.from + pos2(r.startContainer, r.startOffset),
+      +start.dataset.from + pos2(r.endContainer, r.endOffset),
+    ];
+  }
   const offset = view.offsets?.[el.id] || 0;
   return [offset + pos(r.startContainer, r.startOffset), offset + pos(r.endContainer, r.endOffset)];
 }
 function rememberRange() {
-  if (!w || !$('#layer').hidden) return;
+  if (!w || !$('#layer').hidden || (tab === 1 && (compareOverview || rightOnlyId))) return;
   for (const [side, id] of [
     ['a', tab === 0 ? 'editor' : 'a'],
     ['b', 'b'],
@@ -924,7 +1135,7 @@ function compute() {
   st.idx = Math.min(st.idx, Math.max(0, hs.length - 1));
   const h = hs[st.idx],
     key = h?.key || 'all';
-  if (st.draft && (st.draft.key !== key || st.draft.before !== a || st.draft.right !== b)) delete st.draft;
+  if (st.scope === 'selection' && !currentRange('a') && !currentRange('b')) st.scope = 'diff';
   view = { raw, a, b, r, st, part, hs, h, key, offsets: {} };
 }
 function marked(s, side, from = 0, to = s.length) {
@@ -981,11 +1192,40 @@ function marked(s, side, from = 0, to = s.length) {
 function chunk(side) {
   let { a, b, h } = view,
     s = side === 'a' ? a : b;
-  if (!h || (!inFocus && !S.only)) return marked(s, side);
+  if (S.only && !inFocus) {
+    if (!view.hs.length)
+      return (
+        '<div class="diff-empty">' + (view.r.missing ? '未匹配到对应条目' : '当前正文没有差异') + '</div>'
+      );
+    const groups = [];
+    for (const change of view.hs) {
+      const l = side === 'a' ? change.a : change.b,
+        r = side === 'a' ? change.x : change.y;
+      const bounds = E.blockRange(s, l, r, '段落');
+      const same = groups.find((g) => g[0] === bounds[0] && g[1] === bounds[1]);
+      if (same) same[2].push(change.index);
+      else groups.push([bounds[0], bounds[1], [change.index]]);
+    }
+    return groups
+      .map(
+        ([l, r, indices]) =>
+          '<section class="diff-fragment"><button class="fragment-title" data-act="gotoDiff" data-k="' +
+          indices[0] +
+          '">差异 ' +
+          indices.map((i) => i + 1).join('、') +
+          '</button><div data-from="' +
+          l +
+          '">' +
+          (marked(s, side, l, r) || '<span class="empty-fragment" title="此侧为空"></span>') +
+          '</div></section>',
+      )
+      .join('');
+  }
+  if (!h || !inFocus) return '<div data-from="0">' + marked(s, side) + '</div>';
   let partial = side === 'a' ? [h.a, h.x] : [h.b, h.y],
     r = E.blockRange(s, ...partial, inFocus ? '句子' : '段落');
   view.offsets[side] = r[0];
-  return marked(s, side, ...r) || '';
+  return '<div data-from="' + r[0] + '">' + marked(s, side, ...r) + '</div>';
 }
 function rememberScroll() {
   if (!w) return;
@@ -1027,10 +1267,21 @@ function locate() {
     const pane = $('#' + side),
       m = pane?.querySelector('.active');
     if (!m) continue;
-    pane.scrollTop = m.offsetTop - pane.clientHeight * 0.38;
+    pane.scrollTop +=
+      m.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight * 0.38;
   }
 }
+function changeCaption(z) {
+  return (
+    (z.type === '移动' ? '移动 ' + (z.i + 1) + ' → ' + (z.j + 1) + (z.also ? ' · 同时改字' : '') : z.type) +
+    (z.maybe ? ' · 待核对' : '') +
+    (z.coarse ? ' · 整段' : '')
+  );
+}
 function review() {
+  endWriting(false);
+  endWriting(false);
+  undock();
   if (!pNow()) {
     tab = 0;
     edit();
@@ -1039,22 +1290,18 @@ function review() {
   compute();
   let { a, b, raw, r, hs, h, st, part } = view;
   const d = doc(w.right.key);
+  const pair = d ? pairRows(d).find((row) => row.p?.identifier === w.id) : null;
   const done = hs.filter((x) => st.marks[x.key]).length,
     later = hs.filter((x) => st.marks[x.key] === 'later').length;
-  const line = h
-    ? (h.type === '移动' ? '移动 ' + (h.i + 1) + ' → ' + (h.j + 1) + (h.also ? ' · 同时改字' : '') : h.type) +
-      (h.maybe ? ' · 待核对' : '') +
-      (h.coarse ? ' · 整段' : '')
-    : '';
   const pane = (
     side,
     name,
     desc,
-  ) => `<div class="pane"><div class="bar"><b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${button(side === 'a' ? 'leftChoose' : 'compare', '换条目', 'plain')}${button('writeSide', '编辑', 'plain', side)}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane"><div class="bar"><b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '双击修改', 'plain', side, '双击正文原位修改，或点这里开始。直接写入本栏草稿。')}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   $('main').innerHTML =
-    `<div class="title"><h2>${esc(pNow().name || '对比')}</h2><small>${esc(part ? '已限定选区' : w.name)}</small><i></i>${button('pairs', '整份对比')}${button('ref', '查阅')}${button('paste', '粘贴对比')}${button('focus', inFocus ? '返回全文' : '专注审稿', 'soft')}</div>
- <div class="tools">
+    `<div class="title">${d ? button('pairs', '← 返回对比总览', 'soft') : button('compare', '选择预设')}<h2>${esc(pNow().name || '对比')}</h2><small>${esc(part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : w.name)}</small><i></i>${button('ref', '查阅')}${d ? '' : button('paste', '粘贴对比')}${button('focus', inFocus ? '返回全文' : '专注审稿', 'soft')}</div>
+ ${d ? cmpToolbar() : ''}<div class="tools">
  ${sel(
    'mode',
    [
@@ -1065,31 +1312,18 @@ function review() {
    ],
    S.filter.mode,
  )}
- ${button('filters', '忽略选项', 'plain')}${button('align', S.align ? '对齐显示' : '原序显示', 'plain')}${button('sync', S.sync ? '同步滚动 ✓' : '独立滚动', 'plain')}
- ${button('only', S.only ? '返回全文' : '仅看差异', S.only ? 'soft' : 'plain')}${button('fontDown', 'A−', 'plain')}${button('fontUp', 'A＋', 'plain')}<i></i>
- ${button('prev', '上一处', 'plain')}${button('diffs', hs.length ? st.idx + 1 + ' / ' + hs.length : '无差异', 'soft')}${button('next', '下一处', 'plain')}</div>
+ ${reviewTools()}${button('sync', S.sync ? '同步滚动 ✓' : '独立滚动', 'plain')}
+ ${button('fullMode', '全文', !S.only && !inFocus ? 'soft' : 'plain')}${button('only', '仅看正文差异', S.only ? 'soft' : 'plain')}${button('fontDown', 'A−', 'plain')}${button('fontUp', 'A＋', 'plain')}<i></i>
+ ${button('prev', '上一处', 'plain')}${sel('diffJump', hs.length ? hs.map((z, i) => [i, i + 1 + ' / ' + hs.length + ' · ' + (st.marks[z.key] === 'keep' ? '已保留' : st.marks[z.key] === 'later' ? '待复看' : changeCaption(z))]) : [['', '无正文差异']], st.idx)}${button('next', '下一处', 'plain')}</div>${extraLine()}
  <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
  ${readSide === 'b' ? '' : pane('a', '原文', w.name + ' · 当前草稿')}${readSide === 'a' ? '' : pane('b', '修改稿', r.name)}
  </div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段修改文字。') + button('compare', '选择对比稿', 'primary') + button('paste', '粘贴对比') + '</div>' : ''}
- <div class="bar actions"><small>${esc(line)} ${h ? (st.marks[h.key] === 'edited' ? ' · 已改写' : st.marks[h.key] === 'keep' ? ' · 已保留' : st.marks[h.key] === 'later' ? ' · 稍后' : '') : ''}　待审 ${hs.length - done}　稍后 ${later}</small>
- <i></i>${button('advanced', '更多 ⋯')}${h ? button('keep', '保留原文', 'plain') + button('later', '稍后', 'plain') : ''}
- ${sel(
-   'scope',
-   [
-     ['diff', '这一处'],
-     ['sentence', '当前句'],
-     ['paragraph', '当前段'],
-     ['selection', '自选范围'],
-     ['whole', '整个正文'],
-   ],
-   st.scope || 'diff',
- )}
- ${button('custom', '改后再用', 'soft')}${button('use', h?.type === '移动' ? '只调位置' : h?.type === '删除' ? '删除并继续' : '替换并继续', 'primary')}</div>
- <div id="draft" ${st.draft ? '' : 'hidden'}></div></div><div id="drawer" hidden></div></div>`;
-  if (st.draft) draftUI();
+ ${reviewBar(h, hs, st, done, later)}</div><div id="drawer" hidden></div></div>`;
+  updateScope();
+  if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin', button('undoExchange', '撤销互换', 'soft'));
   if (refOpen) drawer();
   requestAnimationFrame(() => {
-    if (tab !== 1) return;
+    if (tab !== 1 || compareOverview || rightOnlyId || writing) return;
     align();
     let bypass = false;
     for (let side of ['a', 'b']) {
@@ -1113,9 +1347,11 @@ function review() {
   });
 }
 function newIndex(i) {
+  endWriting(false);
   const st = state();
   rememberScroll();
   st.idx = i;
+  if (st.scope === 'selection') st.scope = 'diff';
   st.goto = true;
   delete st.draft;
   lastRange = {};
@@ -1129,7 +1365,7 @@ function step(delta, unseen = false) {
     const j = (st.idx + delta * i + hs.length) % hs.length;
     if (!unseen || !st.marks[hs[j].key]) return newIndex(j);
   }
-  toast('已审完。可从差异清单回到「稍后」。');
+  toast('已审完。点「待复看」回到已标记的差异。');
   review();
   schedule();
 }
@@ -1143,12 +1379,14 @@ function ranges(scope = state().scope || 'diff') {
   if (scope === 'selection') {
     let l = currentRange('a'),
       r = currentRange('b');
-    if (!l && !r) throw Error('请先选中文字，可分别选中左右两边。');
-    if (!l || !r) {
-      if (!h) throw Error('请分别选中两边的文字');
-      l ??= [h.a, h.x];
-      r ??= [h.b, h.y];
-    }
+    if (!l || !r)
+      throw Error(
+        l
+          ? '已选原文，请再拖选修改稿。点高亮返回差异。'
+          : r
+            ? '已选修改稿，请再拖选原文。点高亮返回差异。'
+            : '请在两栏各拖选一段，按箭头写入，或点互换选区。',
+      );
     return [l, r];
   }
   if (!h) throw Error('没有可替换的差异，请选中范围。');
@@ -1162,54 +1400,484 @@ function ranges(scope = state().scope || 'diff') {
     E.blockRange(b, h.b, h.y, scope === 'sentence' ? '句子' : '段'),
   ];
 }
-function openDraft() {
-  if (view.r.missing) throw Error('请先选择修改稿');
-  const [l, r] = ranges();
-  state().draft = {
-    l,
-    r,
-    before: view.a,
-    right: view.b,
-    key: view.key,
-    s: view.b.slice(...r),
-    scope: state().scope || 'diff',
-  };
-  draftUI();
-  schedule();
-  $('#draftText').focus();
+
+let writing = null,
+  ignoreOpen = false,
+  quickOpen = true,
+  swapRecord = null;
+const ignoreNames = { space: '空格', breaks: '换行', punct: '标点', width: '全角半角', lower: '英文大小写' };
+function lockedSide(side) {
+  if (side === 'a') return w.locks.includes(w.id) || pNow()?.marker;
+  const { d, p, missing } = view.r;
+  return missing || p?.marker || (d && (d.locks.includes(p?.identifier) || p === pNow()));
 }
-function draftUI() {
-  const d = state().draft;
-  if (!d) return;
-  const e = $('#draft');
-  e.hidden = false;
-  e.innerHTML =
-    '<div class="bar"><b>替换后</b><small>可直接改字</small><i></i>' +
-    button('fillOld', '填入原文', 'plain') +
-    button('fillNew', '用修改稿', 'plain') +
-    button('previewDraft', '展开定稿全文', 'plain') +
-    button('hideDraft', '收起', 'plain') +
+function reviewTools() {
+  const n = Object.keys(ignoreNames).filter((k) => S.filter[k]).length;
+  return (
+    button(
+      'filters',
+      n ? '忽略 ' + n + ' 类差异' : '忽略格式与标点…',
+      'plain',
+      '',
+      '设置哪些差异不标记，不修改正文',
+    ) +
+    button(
+      'align',
+      S.align ? '对齐对应段落 ✓' : '对齐对应段落',
+      'plain',
+      '',
+      '点击切换。自动补空白对齐两边的对应段落，不改变实际排版',
+    )
+  );
+}
+function extraLine() {
+  const b = (a, label, tip = '') => button(a, label, 'plain', '', tip);
+  return (
+    '<div class="line-tools" ' +
+    (ignoreOpen ? '' : 'hidden') +
+    '><small>勾选后不标记这些差异，正文照常保留</small>' +
+    Object.entries(ignoreNames)
+      .map(([k, name]) => box('ignore_' + k, name, S.filter[k]))
+      .join('') +
+    b('resetFilter', '全部显示') +
     '</div>' +
-    area('draftText', d.s, 3);
-  $('#draftText').oninput = (e) => {
-    d.s = e.target.value;
-    schedule(500);
-  };
+    '<div class="line-tools" ' +
+    (quickOpen ? '' : 'hidden') +
+    '>' +
+    b('swap', '左右换位', '交换查看方向，不互换正文') +
+    b('manual', '指定对应段落') +
+    b('unpair', '恢复自动配对') +
+    b('readBase', '查看最初原文') +
+    b('insertSelect', '转移原文选段') +
+    b('savePiece', '收藏原文选段') +
+    b('copy', '复制原文或选段') +
+    b('fastFormat', '原文一键排版', '使用上次的排版选项，可撤销') +
+    b('pure', '只读原文') +
+    '</div>'
+  );
 }
+function reviewBar(h, hs, st, done, later) {
+  return (
+    '<div id="scopeInfo" aria-live="polite"></div><div class="bar actions">' +
+    button('advanced', quickOpen ? '收起工具' : '常用工具', quickOpen ? 'soft' : 'plain') +
+    (h
+      ? button(
+          'keep',
+          st.marks[h.key] === 'keep' ? '取消保留' : '保留并跳过',
+          'plain',
+          '',
+          '当前范围内的差异标为已审，不改正文',
+        ) +
+        button(
+          'later',
+          st.marks[h.key] === 'later' ? '取消待复看' : '标记待复看',
+          'plain',
+          '',
+          '标记并转到下一处未审差异',
+        ) +
+        button('nextTodo', '未审 ' + (hs.length - done), 'plain', '', '跳到下一处未审差异') +
+        button('revisit', '待复看 ' + later, later ? 'soft' : 'plain', '', '循环回到标记的差异')
+      : '') +
+    '<i></i><small>操作范围</small>' +
+    sel(
+      'scope',
+      [
+        ['diff', '当前框选差异'],
+        ['sentence', '当前句'],
+        ['paragraph', '当前段'],
+        ['selection', '手动选区'],
+        ['whole', view.part ? '本次对比范围' : '整条正文'],
+      ],
+      st.scope || 'diff',
+    ) +
+    button('reverse', '原文 → 修改稿', '', '', '用原文覆盖修改稿的指定范围') +
+    button('exchange', '互换选区', 'soft', '', '左右各拖选一段，一次交换两段内容') +
+    button('use', '修改稿 → 原文', 'primary', '', '将修改稿写入原文的指定范围') +
+    (h?.type === '移动' && h.also ? button('both', '位置和文字都用修改稿') : '') +
+    '</div>'
+  );
+}
+function fragments(side) {
+  return all('#' + side + ' [data-from]');
+}
+function nodePos(container, index) {
+  const walk = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  let t;
+  while ((t = walk.nextNode())) {
+    if (index <= t.length) return [t, index];
+    index -= t.length;
+  }
+  return [container, container.childNodes.length];
+}
+function paintRanges(pair) {
+  if (!globalThis.CSS?.highlights || !globalThis.Highlight) return;
+  const ranges = [];
+  for (const [side, rg] of [
+    ['a', pair?.[0]],
+    ['b', pair?.[1]],
+  ]) {
+    if (!rg) continue;
+    for (const el of fragments(side)) {
+      const offset = +el.dataset.from,
+        l = Math.max(0, rg[0] - offset),
+        r = Math.min(el.textContent.length, rg[1] - offset);
+      if (l >= r) continue;
+      const t = new Range();
+      t.setStart(...nodePos(el, l));
+      t.setEnd(...nodePos(el, r));
+      ranges.push(t);
+    }
+  }
+  if (ranges.length) CSS.highlights.set('jiaomo-range', new Highlight(...ranges));
+  else CSS.highlights.delete('jiaomo-range');
+}
+function showRange(side, [l, r]) {
+  const s = view[side],
+    part = s.slice(l, r),
+    num = s.slice(0, l).split('\n').length;
+  const preview = part.replaceAll('\r', '').replaceAll('\n', '↵').replaceAll(' ', '·');
+  return (
+    '<span title="' +
+    esc(part.slice(0, 900)) +
+    '"><b>' +
+    (side === 'a' ? '原文' : '修改稿') +
+    ' · 第' +
+    num +
+    '行</b> ' +
+    (part
+      ? '「' + esc(preview.slice(0, 36)) + (preview.length > 36 ? '…' : '') + '」 ' + [...part].length + ' 字'
+      : '空位') +
+    '</span>'
+  );
+}
+function updateScope() {
+  const hint = $('#scopeInfo');
+  if (!hint) return;
+  const btn = (a) => $('[data-act="' + a + '"]'),
+    useBtn = btn('use'),
+    rev = btn('reverse'),
+    ex = btn('exchange');
+  const scope = state().scope || 'diff',
+    h = view.h;
+  const label = { diff: '本处', sentence: '本句', paragraph: '本段', selection: '选区', whole: '全部' }[
+    scope
+  ];
+  if (h && btn('keep')) {
+    btn('keep').textContent = state().marks[h.key] === 'keep' ? '取消保留' : '保留' + label + '并跳过';
+    btn('later').textContent = state().marks[h.key] === 'later' ? '取消待复看' : '标记待复看';
+  }
+  for (const a of ['fastFormat', 'insertSelect']) if (btn(a)) btn(a).disabled = !!lockedSide('a');
+  if (btn('undoRight'))
+    btn('undoRight').disabled =
+      !!lockedSide('b') || !(view.r.d ? view.r.d.undo?.length || writing?.dirty : w.tempUndo);
+  if (btn('swap')) btn('swap').disabled = !view.r.d || !view.r.p || !!view.part;
+
+  const move = h?.type === '移动' && !['selection', 'whole'].includes(scope);
+  useBtn.textContent = move ? '原文按修改稿移位' : '修改稿 → 原文';
+  rev.textContent = '原文 → 修改稿';
+  ex.hidden = scope !== 'selection';
+  const both = btn('both');
+  if (both) {
+    both.hidden = !move;
+    both.disabled = !!lockedSide('a');
+  }
+  try {
+    if (view.r.missing) throw Error('请选择修改稿条目，或粘贴修改稿。');
+    if (writing?.unmatched && scope === 'diff') throw Error('此处已相同或被忽略，点完成修改重新核对。');
+    const pair = ranges(scope),
+      [l, r] = pair;
+    hint.innerHTML = showRange('a', l) + showRange('b', r);
+    paintRanges(pair);
+    useBtn.disabled = !!lockedSide('a');
+    rev.disabled = !!lockedSide('b') || move;
+    ex.disabled = !!(rev.disabled || useBtn.disabled || !currentRange('a') || !currentRange('b'));
+    if (l[0] === l[1] && r[0] !== r[1]) {
+      useBtn.textContent = '插入原文';
+      rev.textContent = '删除修改稿框内文字';
+    }
+    if (r[0] === r[1] && l[0] !== l[1]) {
+      useBtn.textContent = '删除原文框内文字';
+      rev.textContent = '插入修改稿';
+    }
+  } catch (e) {
+    paintRanges();
+    hint.textContent = e.message;
+    useBtn.disabled = rev.disabled = ex.disabled = true;
+    paintRanges();
+  }
+}
+function selectMark(i) {
+  const h = view.hs[i];
+  if (!h) return;
+  view.h = h;
+  view.st.idx = i;
+  view.key = h.key;
+  lastRange = {};
+  if (view.st.scope === 'selection') view.st.scope = 'diff';
+  $('#scope').value = view.st.scope || 'diff';
+  $('#diffJump').value = i;
+  all('.difftext [data-idx]').forEach((el) => el.classList.toggle('active', +el.dataset.idx === i));
+  updateScope();
+  schedule();
+}
+function beginWriting(el, point) {
+  const side = el.closest('.difftext').id;
+  if (lockedSide(side)) return toast('此栏只读。锁定的正文请先在编辑页解锁。');
+  if (writing?.el === el) return;
+  if (writing) endWriting(false);
+  const offset = +el.dataset.from;
+  const t = el.textContent;
+  const pos =
+    point && document.caretPositionFromPoint?.(point.clientX, point.clientY, { shadowRoots: [shadow] });
+  const coord =
+    pos && el.contains(pos.offsetNode)
+      ? [pos.offsetNode, pos.offset]
+      : nodePos(el, Math.max(0, ((side === 'a' ? view.h?.a : view.h?.b) || 0) - offset));
+  writing = { el, side, offset, t, dirty: false };
+  el.contentEditable = 'plaintext-only';
+  el.spellcheck = false;
+  el.focus({ preventScroll: true });
+  const selection = shadow.getSelection?.() || window.getSelection();
+  selection.collapse(...coord);
+  const b = $('[data-act=writeSide][data-k=' + side + ']');
+  b.textContent = '完成修改';
+  b.classList.add('soft');
+  lastRange = {};
+  if (state().scope === 'selection') state().scope = $('#scope').value = 'diff';
+  updateScope();
+}
+function recordTyping() {
+  if (!writing) return;
+  const { el, side, offset, t } = writing;
+  const n = lineEnd(el.textContent, view[side]);
+  if (t === n) return;
+  const right = side === 'b',
+    target = right ? view.r.d : w;
+  let l = 0,
+    e = t.length,
+    f = n.length;
+  while (l < e && l < f && t[l] === n[l]) l++;
+  while (e > l && f > l && t[e - 1] === n[f - 1]) {
+    e--;
+    f--;
+  }
+  const delta = f - e,
+    start = offset + l,
+    end = offset + e;
+  const updated = splice(view[side], offset, offset + t.length, n);
+  if (target)
+    begin(target, '对比中修改' + (right ? '修改稿' : '原文') + ' · ' + (right ? view.r.p : pNow()).name);
+  if (right) {
+    if (target) view.r.p.content = updated;
+    else {
+      if (!writing.dirty) w.tempUndo = clone(w.right);
+      w.right = { name: '临时修改稿', forId: w.id, text: updated, part: view.part };
+    }
+    view.r.s = updated;
+  } else {
+    const part = view.part;
+    view.raw = pNow().content = part ? splice(view.raw, part.start, part.end, updated) : updated;
+    if (part) {
+      part.end += delta;
+      part.source = view.raw;
+    }
+  }
+  const [lo, hi] = right ? ['b', 'y'] : ['a', 'x'];
+  const current = view.h;
+  const outside = !current || start < current[lo] || end > current[hi];
+
+  for (const h of view.hs) {
+    const active = h === view.h;
+    if (!right && h.to != null && h.to >= end) h.to += delta;
+    if (h[hi] < start || (h[hi] === start && !active)) continue;
+    if (h[lo] > end || (h[lo] === end && !active)) {
+      h[lo] += delta;
+      h[hi] += delta;
+    } else {
+      h[lo] = Math.min(h[lo], start);
+      h[hi] = Math.max(h[lo], h[hi] >= end ? h[hi] + delta : start + f - l);
+    }
+  }
+  for (const block of fragments(side))
+    if (block !== el && +block.dataset.from >= offset + t.length)
+      block.dataset.from = String(+block.dataset.from + delta);
+  view[side] = updated;
+  writing.dirty = true;
+  writing.t = n;
+  if (outside || writing.unmatched) {
+    // A change outside the original mark must not transfer an unrelated difference.
+    const focus = view.offsets;
+    compute();
+    view.offsets = focus;
+    let idx = view.hs.findIndex(
+      (z) => z[lo] <= start + Math.max(0, f - l) && z[hi] >= start && z.type !== '移动',
+    );
+    if (idx < 0) {
+      writing.unmatched = true;
+    } else {
+      writing.unmatched = false;
+      view.h = view.hs[idx];
+      view.st.idx = idx;
+      view.key = view.h.key;
+    }
+    const jump = $('#diffJump');
+    jump.innerHTML = opt(
+      view.hs.map((z, i) => [i, i + 1 + ' / ' + view.hs.length + ' · ' + changeCaption(z)]),
+      idx,
+    );
+    for (const col of ['a', 'b'])
+      for (const block of fragments(col)) {
+        const off = +block.dataset.from;
+        if (block === el) continue;
+        block.innerHTML = marked(view[col], col, off, off + block.textContent.length);
+      }
+  }
+
+  delete view.st.draft;
+  lastRange = {};
+  stat();
+  updateScope();
+  schedule(750);
+}
+function endWriting(repaint = true) {
+  if (!writing) return;
+  const { side, el, dirty } = writing;
+  writing = null;
+  el.removeAttribute('contenteditable');
+  const b = $('[data-act=writeSide][data-k=' + side + ']');
+  if (b) {
+    b.textContent = '双击修改';
+    b.classList.remove('soft');
+  }
+  finish();
+  if (repaint && dirty) {
+    rememberScroll();
+    render();
+  }
+}
+function markReview(kind) {
+  const st = state(),
+    h = view.h;
+  if (!h) return;
+  const [l, r] = ranges();
+  const group =
+    st.scope === 'whole'
+      ? view.hs
+      : !st.scope || st.scope === 'diff'
+        ? [h]
+        : view.hs.filter((z) => z.a >= l[0] && z.x <= l[1] && z.b >= r[0] && z.y <= r[1]);
+  if (!group.length) return toast('选区没有覆盖完整差异，请选当前框选差异。');
+  const cancel = group.every((z) => st.marks[z.key] === kind);
+  for (const z of group)
+    if (cancel) delete st.marks[z.key];
+    else st.marks[z.key] = kind;
+  schedule();
+  lastRange = {};
+  st.scope = 'diff';
+  if (cancel) return review();
+  if (view.hs.some((z) => !st.marks[z.key])) step(1, true);
+  else {
+    review();
+    toast('未审项已处理完。点「待复看」可逐条回看。');
+  }
+}
+function reverseWrite() {
+  if (lockedSide('b')) throw Error('修改稿只读');
+  const [l, r] = ranges(),
+    value = lineEnd(view.a.slice(...l), view.b);
+  let next = splice(view.b, ...r, value);
+  if (!['selection', 'whole'].includes(state().scope)) {
+    const h = view.h;
+    if (h?.type === '移动') throw Error('调换左右位置后，可采用另一边的段落顺序。');
+    if (['新增', '删除'].includes(h?.type))
+      next = E.apply(
+        view.b,
+        view.a,
+        { a: r[0], x: r[1], b: l[0], y: l[1], type: h.type === '删除' ? '新增' : '删除' },
+        value,
+      );
+  }
+  const go = () => {
+    lastRange = {};
+    rightWrite(next, '原文 → 修改稿');
+    toast('已写入修改稿，可点修改稿栏的撤销。');
+  };
+  if (state().scope === 'whole') return ask('用原文覆盖修改稿的全部对比内容', '只改修改稿，不动原文。', go);
+  if (!value && r[1] > r[0]) return ask('删除修改稿框内文字', view.b.slice(...r), go);
+  go();
+}
+function exchange() {
+  const l = currentRange('a'),
+    r = currentRange('b');
+  if (!l || !r || lockedSide('a') || lockedSide('b')) throw Error('请在两栏分别选中文字，确认两栏可修改。');
+  const { a, b, raw, part } = view,
+    p = pNow(),
+    q = view.r.p,
+    d = view.r.d;
+  const left = splice(a, ...l, lineEnd(b.slice(...r), a)),
+    right = splice(b, ...r, lineEnd(a.slice(...l), b));
+  const prior = clone(w.right),
+    oldB = d ? q.content : b,
+    nextA = part ? splice(raw, part.start, part.end, left) : left;
+  const apply = () => {
+    p.content = nextA;
+    if (d === w) q.content = right;
+  };
+  transact('交换两栏选区', apply);
+  if (d && d !== w) transact('交换两栏选区', () => (q.content = right), d);
+  if (!d) w.right = { name: '已交换的修改稿', text: right, forId: w.id, part };
+  if (part) {
+    part.end = part.start + left.length;
+    part.source = nextA;
+  }
+  swapRecord = { w, d, p, q, raw, oldB, nextA, right, prior };
+  resetPosition();
+  state().manual = [];
+  render();
+  schedule();
+  toast('已互换两处选文，可点「撤销互换」。');
+}
+function canUnswap() {
+  const s = swapRecord;
+  return (
+    s &&
+    s.w === w &&
+    pNow() === s.p &&
+    s.d === view.r.d &&
+    s.q === view.r.p &&
+    textOf(s.p) === s.nextA &&
+    view.b === s.right
+  );
+}
+function undoExchange() {
+  if (!canUnswap() || lockedSide('a') || lockedSide('b')) throw Error('正文已变化，请从历史恢复。');
+  const s = swapRecord;
+  transact('恢复互换前原文', () => {
+    s.p.content = s.raw;
+    if (w === s.d) s.q.content = s.oldB;
+  });
+  if (s.d && s.d !== w) transact('恢复互换前修改稿', () => (s.q.content = s.oldB), s.d);
+  w.right = s.prior;
+  swapRecord = null;
+  resetPosition();
+  state().manual = [];
+  render();
+  schedule();
+}
+
 function prepared(both = false) {
   let { raw, a, b, h, st, part } = view;
-  const draft = st.draft,
-    [l, r] = draft ? [draft.l, draft.r] : ranges();
-  let value = lineEnd(draft?.s ?? b.slice(...r), raw),
+  const [l, r] = ranges();
+  let value = lineEnd(b.slice(...r), raw),
     out;
-  const scope = draft?.scope || st.scope || 'diff';
+  const scope = st.scope || 'diff';
   if (
     h &&
     scope !== 'whole' &&
     scope !== 'selection' &&
     (scope === 'diff' || ['新增', '删除', '移动'].includes(h.type))
   )
-    out = E.apply(a, b, h, value, both || !!draft);
+    out = E.apply(a, b, h, value, both);
   else out = splice(a, ...l, value);
   return { next: part ? splice(raw, part.start, part.end, out) : out, scope, value, l };
 }
@@ -1217,19 +1885,14 @@ function writeLeft(next, label) {
   guard();
   const { part, raw, h, st } = view;
   if (raw !== textOf(pNow())) throw Error('原文已变，请重新对比');
-  if (next === raw) return toast('正文没有变化');
+  if (next === raw) {
+    render();
+    return toast('正文没有变化');
+  }
   transact(label, () => (pNow().content = next));
   if (part && w.right.part === part) {
     part.end += next.length - raw.length;
     part.source = next;
-  }
-  if (st.draft && h && st.draft.s !== view.b.slice(...st.draft.r)) {
-    const a = part ? next.slice(part.start, part.end) : next,
-      b = view.b,
-      [l, r] = st.draft.r;
-    for (const item of E.compare(a, b, S.filter)) {
-      if (item.type !== '移动' && item.b >= l && item.y <= r) st.marks[fingerprint(item, a, b)] = 'edited';
-    }
   }
   delete st.draft;
   st.scope = 'diff';
@@ -1244,7 +1907,12 @@ function use(both = false) {
   if (view.r.missing) throw Error('请先选择修改稿');
   const { next, scope } = prepared(both);
   const doit = () => writeLeft(next, '采用 · ' + view.r.name + ' → ' + pNow().name);
-  if (scope === 'whole' || view.h?.maybe || view.h?.coarse || view.h?.type === '删除' || (!next && view.raw))
+  if (
+    scope === 'whole' ||
+    (scope !== 'selection' && view.h?.type === '删除') ||
+    (!next && view.raw) ||
+    (view.b.slice(...ranges()[1]) === '' && next.length < view.raw.length && view.h?.type !== '移动')
+  )
     return pop(
       '确认替换 · ' + pNow().name,
       note('请核对替换后的完整正文，其他属性不会更改。') + area('final', next, 14),
@@ -1284,32 +1952,6 @@ function diffList() {
       .join('') || note('当前没有可见差异。可关闭忽略选项复核。'),
   );
 }
-function advanced() {
-  pop(
-    '对比工具',
-    note('默认仅更改左边草稿。选区可分别在左右栏拖选，右边也可以独立编辑。') +
-      '<div class="grid">' +
-      [
-        ['reverse', '反向替换选区 / 当前差异'],
-        ['swap', '交换两个条目'],
-        ['manual', '手动配对段落'],
-        ['unpair', '重置配对'],
-        ['both', '同时采用移动与改字'],
-        ['base', '查看打开时原文'],
-        ['insertSelect', '插入或移动选中文字'],
-        ['collect', '收藏所选文字'],
-        ['copy', '复制原文或选择'],
-        ['format', '一键排版'],
-        ['nextTodo', '下一处待审'],
-        ['pure', '纯净阅读全文'],
-        ['merge', '三方合并'],
-        ['undoRight', '撤销右侧编辑'],
-      ]
-        .map(([a, n]) => button(a, n))
-        .join('') +
-      '</div>',
-  );
-}
 function rightWrite(s, label) {
   let { d, p } = view.r;
   if (d && p) {
@@ -1320,7 +1962,8 @@ function rightWrite(s, label) {
     w.tempUndo = w.right;
     w.right = { name: '临时修改稿', forId: w.id, text: s, part: view.part };
   }
-  resetReview();
+  resetPosition();
+  state().manual = [];
   render();
   schedule();
 }
@@ -1330,7 +1973,7 @@ function manualPair() {
       .split(/\r?\n/)
       .filter((v) => v.trim())
       .map((l, i) => [i, i + 1 + '　' + l.slice(0, 55)]);
-  pop(
+  panel(
     '指定对应段落',
     '<p>原文</p>' + sel('lp', opts(view.a), view.h?.i) + '<p>修改稿</p>' + sel('rp', opts(view.b), view.h?.j),
     () => {
@@ -1412,7 +2055,7 @@ function insertSelect(fromRef = false, toRef = false) {
   if (!fromRef && tab === 1 && view.part) l = l.map((x) => x + view.part.start);
   const t = textOf(p).slice(...l);
   const dest = toRef ? ref : w;
-  pop(
+  panel(
     '复制或移动到其他条目',
     area('picked', t, 4) +
       sel('dest', options(), dest.key) +
@@ -1462,81 +2105,298 @@ function insertSelect(fromRef = false, toRef = false) {
   fill();
   $('#dest').onchange = fill;
 }
-function pairList() {
-  const d = S.docs.find((v) => v !== w && v.key === w.right.key) || S.docs.find((v) => v !== w);
-  if (!d || !S.docs.some((other) => other !== w)) return selectCompareSingle();
-  pop(
-    '整份预设对比',
-    sel(
-      'cmpDoc',
-      options().filter(([k]) => k !== w.key),
-      d.key,
-    ) +
-      '<div class="bar wrap">' +
-      box('different', '只看差异', true) +
-      button('bulkPair', '批量采用勾选项') +
-      button('pairConfig', '对比预设参数') +
-      button('pairOrder', '对比顺序') +
-      '</div><div id="pairList"></div>',
-    null,
-    '',
-    true,
-  );
-  const fill = () => {
-    const r = doc(V('cmpDoc')),
-      seen = new Set(),
-      arr = [];
-    const old = sorted(w.data, w.g),
-      right = sorted(r.data, r.g);
-    const pairs = old.map((p, i) => [i, right.indexOf(E.counterpart(p, r.data))]).filter((t) => t[1] >= 0);
-    const keep = E.steady(pairs);
-    for (let [i, p] of old.entries()) {
-      let q = E.counterpart(p, r.data),
-        types = [];
-      if (q) {
-        if (seen.has(q.identifier)) {
-          q = null;
-          types.push('重名待确认');
-        } else {
-          seen.add(q.identifier);
-          if (textOf(p) !== textOf(q)) types.push('正文');
-          if (!keep.has(i)) types.push('移动 ' + (i + 1) + ' → ' + (right.indexOf(q) + 1));
-          if (
-            !eq({ ...p, identifier: 0, content: 0 }, { ...q, identifier: 0, content: 0 }) ||
-            entry(w.data, p.identifier, w.g)?.enabled !== entry(r.data, q.identifier, r.g)?.enabled
-          )
-            types.push('配置');
-        }
-      } else types.push('左侧独有');
-      if (types.length || !C('different')) arr.push([p, q, types.join(' · ') || '相同']);
-    }
-    right.filter((q) => !seen.has(q.identifier)).forEach((q) => arr.push([null, q, '右侧独有']));
-    $('#pairList').innerHTML =
-      note(
-        '左侧 ' +
-          w.name +
-          '　 共 ' +
-          arr.length +
-          ' 项。勾选批量操作只更改正文，新加入的自定义条目默认禁用。',
-      ) +
-      arr
-        .map(
-          ([p, q, t]) =>
-            `<div class="bar pairrow"><input type="checkbox" class="pairpick" value="${esc(JSON.stringify([p?.identifier, q?.identifier]))}" ${!q || q.marker || p?.marker ? 'disabled' : ''}><b>${esc(p?.name || '—')}</b><small>${esc(t)}</small><b>${esc(q?.name || '—')}</b><i></i>${button('pairGo', p && q ? '对比' : p ? '查看' : '加入', '', JSON.stringify([p?.identifier, q?.identifier]))}</div>`,
-        )
-        .join('');
-  };
-  fill();
-  $('#cmpDoc').onchange = fill;
-  $('#different').onchange = fill;
+function comparisonChoices() {
+  const opened = options().filter(([k]) => k !== w.key);
+  return [
+    ['', '选择修改稿…'],
+    ...opened,
+    ...presets()
+      .filter((p) => p.data?.prompts && p.name !== w.source && !S.docs.some((d) => d.source === p.name))
+      .map((p) => ['saved:' + p.name, p.name + '（酒馆）']),
+  ];
 }
-function selectCompareSingle() {
-  pop(
-    '选择另一份预设',
-    note('先打开或导入第二份预设，再进入整份对比。') +
-      button('rightFile', '导入 JSON') +
-      button('open', '打开酒馆预设'),
+function pairRows(d) {
+  const key = w.key + '|' + d.key + '|' + w.g + '|' + d.g;
+  const fingerprint = JSON.stringify([
+    w.data.prompts,
+    d.data.prompts,
+    w.data.prompt_order,
+    d.data.prompt_order,
+    w.right.overrides || {},
+  ]);
+  if (pairCache?.key === key && pairCache.fingerprint === fingerprint) return pairCache.rows;
+  const a = sorted(w.data, w.g),
+    b = sorted(d.data, d.g),
+    { pairs, used } = E.pairEntries(a, b, w.right.overrides || {});
+  const stable = E.steady(
+    a.map((p, i) => [i, b.indexOf(pairs.get(p.identifier)?.q)]).filter((x) => x[1] >= 0),
   );
+  const rows = a.map((p, i) => {
+    const match = pairs.get(p.identifier),
+      q = match?.q,
+      types = [];
+    if (!q) types.push('原文独有');
+    else {
+      if (textOf(p) !== textOf(q)) types.push('正文');
+      if (p.name !== q.name) types.push('名称');
+      if (!stable.has(i)) types.push('移动 ' + (i + 1) + '→' + (b.indexOf(q) + 1));
+      if (
+        !eq({ ...p, identifier: 0, name: 0, content: 0 }, { ...q, identifier: 0, name: 0, content: 0 }) ||
+        entry(w.data, p.identifier, w.g)?.enabled !== entry(d.data, q.identifier, d.g)?.enabled
+      )
+        types.push('配置');
+    }
+    return { p, q, i, j: q ? b.indexOf(q) : -1, types, how: match?.how, score: match?.score };
+  });
+  b.forEach((q, j) => {
+    if (!used.has(q.identifier)) rows.push({ p: null, q, i: -1, j, types: ['修改稿独有'] });
+  });
+  pairCache = { key, fingerprint, rows };
+  return rows;
+}
+function filteredPairs(d, query = filter) {
+  return pairRows(d).filter((r) => {
+    if (compareFilter === 'changed' && !r.types.length) return false;
+    if (compareFilter === 'left' && r.q) return false;
+    if (compareFilter === 'right' && r.p) return false;
+    if (compareFilter === 'same' && r.types.length) return false;
+    if (
+      ['正文', '移动', '配置', '名称'].includes(compareFilter) &&
+      !r.types.some((x) => x.startsWith(compareFilter))
+    )
+      return false;
+    return [r.p?.name, r.q?.name, r.p?.content, r.q?.content].some((v) =>
+      String(v || '')
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+    );
+  });
+}
+function openComparison(key) {
+  leaveEntry();
+  readSide = '';
+  refOpen = false;
+  inFocus = false;
+  selected.clear();
+  multiMode = false;
+  entryProps = false;
+  parameterPage = false;
+  lastRange = {};
+  S.only = false;
+
+  if (key.startsWith('saved:')) {
+    const name = key.slice(6);
+    key = create(livePreset(name), name, true, false).key;
+  }
+  if (!key) {
+    w.right = {};
+    compareOverview = true;
+    render();
+    schedule();
+    return;
+  }
+  const d = doc(key);
+  if (!d || d === w) throw Error('请选择另一份预设');
+  w.right = { key: d.key };
+  resetReview();
+  rightOnlyId = '';
+  compareOverview = true;
+  compareFilter = 'changed';
+  filter = '';
+  tab = 1;
+  showSide = true;
+  pairCache = null;
+  autoMatch();
+  render();
+  schedule();
+}
+function cmpToolbar() {
+  return (
+    '<div class="comparison-head"><label>原预设 ' +
+    sel('cmpLeft', [...options(), ...comparisonChoices().filter(([k]) => k.startsWith('saved:'))], w.key) +
+    '</label><label>修改稿 ' +
+    sel('cmpDoc', comparisonChoices(), doc(w.right.key)?.key || '') +
+    '</label>' +
+    button('rightFile', '导入 JSON') +
+    button('paste', '粘贴文字') +
+    '</div>'
+  );
+}
+function cmpFilters(d) {
+  const rows = pairRows(d);
+  return sel(
+    'pairFilter',
+    [
+      ['changed', '有差异 ' + rows.filter((r) => r.types.length).length],
+      ['all', '全部 ' + rows.length],
+      ...['正文', '移动', '配置', '名称'].map((t) => [
+        t,
+        t + '变化 ' + rows.filter((r) => r.types.some((x) => x.startsWith(t))).length,
+      ]),
+      ['left', '原文独有 ' + rows.filter((r) => !r.q).length],
+      ['right', '修改稿独有 ' + rows.filter((r) => !r.p).length],
+      ['same', '相同 ' + rows.filter((r) => !r.types.length).length],
+    ],
+    compareFilter,
+  );
+}
+function pairKey(r) {
+  return JSON.stringify([r.p?.identifier || null, r.q?.identifier || null]);
+}
+function overview() {
+  const d = doc(w.right.key);
+  $('main').innerHTML =
+    '<div class="title"><h2>预设对比</h2><i></i>' +
+    (w.right.text != null && w.right.forId && by(w.data, w.right.forId)
+      ? button('resumeText', '返回粘贴稿', 'soft')
+      : '') +
+    button('base', '和打开时对比') +
+    '</div>' +
+    cmpToolbar() +
+    (d
+      ? '<div class="tools overview-tools">' +
+        cmpFilters(d) +
+        '<input id="pairSearch" placeholder="搜索两份预设的标题或正文" value="' +
+        esc(filter) +
+        '"><i></i>' +
+        button('pairConfig', '参数差异') +
+        button('pairOrder', '顺序差异') +
+        button('bulkPair', '采用勾选正文') +
+        '</div><div class="overview-body" id="overviewList"></div>'
+      : '<div class="empty"><h2>选择一份修改稿</h2><p>先看两个预设的条目、顺序和正文有哪些不同。也可以直接粘贴文字。</p></div>');
+  if (d) overviewList();
+}
+function overviewList() {
+  const d = doc(w.right.key);
+  if (!d || !$('#overviewList')) return;
+  const rows = filteredPairs(d);
+  $('#overviewList').innerHTML =
+    '<div class="pair-table"><div class="pair-head"><span></span><b>原预设</b><span>差异</span><b>修改稿</b><span></span></div>' +
+    rows
+      .map(
+        (r) =>
+          '<div class="pair-line"><input type="checkbox" class="pairpick" value="' +
+          esc(pairKey(r)) +
+          '" ' +
+          (!r.q || r.q.marker || r.p?.marker || (!r.p && builtin(r.q)) || (r.p && !r.types.includes('正文'))
+            ? 'disabled'
+            : '') +
+          ' title="勾选后批量采用正文"><button class="pair-name" data-act="pairGo" data-k="' +
+          esc(pairKey(r)) +
+          '">' +
+          esc(r.p ? r.i + 1 + '. ' + r.p.name : '—') +
+          '</button><span class="pair-kind" title="' +
+          esc(r.how === '相似正文' ? '文字相似配对，需核对' : r.how || '') +
+          '">' +
+          esc(r.types.join(' · ') || '相同') +
+          (r.how === '相似正文' ? '<small>相似配对 ' + Math.round(r.score * 100) + '%</small>' : '') +
+          '</span><button class="pair-name" data-act="pairGo" data-k="' +
+          esc(pairKey(r)) +
+          '">' +
+          esc(r.q ? r.j + 1 + '. ' + r.q.name : '—') +
+          '</button>' +
+          button('pairGo', '查看', 'soft', pairKey(r)) +
+          '</div>',
+      )
+      .join('') +
+    '</div>' +
+    (rows.length
+      ? ''
+      : note(
+          filter
+            ? '没有匹配结果，请修改搜索内容或切换筛选。'
+            : compareFilter === 'changed'
+              ? '没有条目差异，可切换到全部或查看参数差异。'
+              : '没有符合条件的条目。',
+        ));
+}
+function comparisonSidebar(top = 0) {
+  const d = doc(w.right.key);
+  $('aside').innerHTML =
+    '<div class="asideHead">' +
+    '<input id="pairSearch" placeholder="搜索两份预设" value="' +
+    esc(filter) +
+    '">' +
+    cmpFilters(d) +
+    '</div><div id="list"></div><div class="bar sfoot">' +
+    button('pairStep', '↑ 上一条', 'plain', '-1') +
+    button('pairStep', '下一条 ↓', 'plain', '1') +
+    '</div>';
+  pairSideList();
+  $('#list').scrollTop = top;
+}
+function pairSideList() {
+  const d = doc(w.right.key);
+  if (!d || !$('#list')) return;
+  $('#list').innerHTML =
+    filteredPairs(d)
+      .map(
+        (r) =>
+          '<button class="pair-side ' +
+          ((r.p && r.p.identifier === w.id && !rightOnlyId) || (!r.p && r.q?.identifier === rightOnlyId)
+            ? 'current'
+            : '') +
+          '" data-act="pairGo" data-k="' +
+          esc(pairKey(r)) +
+          '" title="' +
+          esc((r.p?.name || '—') + ' / ' + (r.q?.name || '—')) +
+          '"><span>' +
+          esc(r.p?.name || r.q?.name || '') +
+          '</span><small>' +
+          esc(r.types.join(' · ') || '相同') +
+          (r.how === '相似正文' ? ' · 相似' : '') +
+          '</small></button>',
+      )
+      .join('') || note('没有符合条件的条目，可切换全部。');
+}
+function pairList() {
+  return selectCompare();
+}
+function choosePair(id, j) {
+  const d = doc(w.right.key);
+  if (!d) return selectCompare();
+  leaveEntry();
+  compareOverview = false;
+  rightOnlyId = id ? '' : j;
+  tab = 1;
+  readSide = '';
+  inFocus = false;
+  lastRange = {};
+  refOpen = false;
+  showSide = innerWidth > 850;
+  if (id) {
+    w.id = id;
+    w.right.id = j || '';
+    state().idx = 0;
+  }
+  render();
+  schedule();
+}
+function previewExclusive() {
+  const d = doc(w.right.key),
+    p = by(d?.data, rightOnlyId);
+  if (!p) {
+    compareOverview = true;
+    return overview();
+  }
+  $('main').innerHTML =
+    '<div class="title">' +
+    button('pairs', '← 返回对比总览') +
+    '<h2>' +
+    esc(p.name) +
+    '</h2><small>修改稿独有</small><i></i>' +
+    (builtin(p)
+      ? note('酒馆内置条目不能重复添加')
+      : button('addExclusive', '加入原预设（默认禁用）', 'primary')) +
+    '</div>' +
+    cmpToolbar() +
+    '<div class="panes"><div class="pane"><div class="bar"><b>原文</b><i></i>' +
+    sel('matchLeft', [['', '选择原条目对比…'], ...ids(w)], '') +
+    '</div><div class="difftext">' +
+    note('没有自动匹配的条目。可在上方选择想要融合的原条目。') +
+    '</div></div><div class="pane"><div class="bar"><b>修改稿</b></div><div class="difftext">' +
+    esc(textOf(p)) +
+    '</div></div></div>';
 }
 function batchPairs(d, rows) {
   if (!rows.length) throw Error('请勾选需要采用的条目');
@@ -1561,6 +2421,9 @@ function batchPairs(d, rows) {
         true,
       );
       resetReview();
+      rightOnlyId = '';
+      compareOverview = true;
+      pairCache = null;
       render();
     },
   );
@@ -1615,37 +2478,7 @@ function newEntry() {
 }
 function chosen() {
   return sorted(w.data, w.g).filter((p) =>
-    selected.size ? selected.has(p.identifier) : p.identifier === w.id,
-  );
-}
-function manage() {
-  const a = chosen();
-  pop(
-    '条目管理 · 已选 ' + a.length + ' 项',
-    note(a.map((p) => p.name).join(' / ')) +
-      '<div class="grid">' +
-      [
-        ['all', '选中筛选结果'],
-        ['none', '清空选择'],
-        ['move', '移动到…'],
-        ['duplicate', '复制到…'],
-        ['enable', '全部启用'],
-        ['disable', '全部禁用'],
-        ['batchProps', '批量改属性'],
-        ['unused', '移出当前顺序'],
-        ['split', '按选区拆分'],
-        ['join', '合并条目'],
-        ['collect', '收藏为组合'],
-        ['groupName', '设置分组'],
-        ['pin', '收藏 / 取消置顶'],
-        ['lock', '锁定 / 解锁正文'],
-        ['format', '批量排版'],
-        ['delete', '删除条目'],
-      ]
-        .map(([a, b]) => button(a, b, a === 'delete' ? 'danger' : ''))
-        .join('') +
-      '</div>' +
-      note('勾选序号或 Ctrl 多选，Shift 连选。拖动任一项整组移动。灰字为关闭，横线为未使用。'),
+    selected.size || multiMode ? selected.has(p.identifier) : p.identifier === w.id,
   );
 }
 function move(ids, target, after) {
@@ -1683,13 +2516,15 @@ function batch(a) {
           true,
         );
         selected.clear();
+        multiMode = false;
         tab = 0;
         render();
+        toast('已' + (a === 'delete' ? '删除' : '移出') + ids0.length + ' 项，可在底栏撤销');
       },
     );
   } else if (a === 'move' || a === 'duplicate') {
     const cp = a === 'duplicate';
-    pop(
+    panel(
       cp ? '复制到' : '移动到',
       note('保留原相对顺序。复制会分配新标识。') +
         (cp ? sel('targetDoc', options(), w.key) : '') +
@@ -1741,9 +2576,13 @@ function batch(a) {
     if (cp) $('#targetDoc').onchange = fill;
     return;
   } else if (a === 'batchProps') {
-    return pop(
+    return panel(
       '批量改属性',
-      sel('bulkRole', ['保持角色', 'system', 'user', 'assistant'], '保持角色') +
+      sel(
+        'bulkRole',
+        ['保持角色', ...['system', 'user', 'assistant'].map((x) => [x, roleLabel(x)])],
+        '保持角色',
+      ) +
         sel(
           'bulkWhere',
           [
@@ -1776,7 +2615,7 @@ function batch(a) {
   } else if (a === 'join') {
     if (arr.length < 2 || arr.some(builtin)) throw Error('请勾选两个以上普通条目');
     ids0.forEach((id) => guard(id));
-    return pop(
+    return panel(
       '合并为首项正文',
       area('joined', arr.map(textOf).join('\n\n'), 12) + box('dis', '关闭当前组其余选中项', true),
       () => {
@@ -1818,11 +2657,21 @@ function batch(a) {
     w[field] = w[field].filter((id) => !ids0.includes(id)).concat(on ? ids0 : []);
     schedule();
   } else if (a === 'groupName')
-    return pop('分组', field('groupName', '本地分组名，留空移除', ''), () => {
-      for (let id of ids0) w.groups[id] = V('groupName');
-      render();
-      schedule();
-    });
+    return panel(
+      '分组',
+      '<label class="field">目录分组，可选已有分组或输入新名称，留空移除<input id="groupName" list="batchGroups"></label><datalist id="batchGroups">' +
+        [...new Set(Object.values(w.groups))]
+          .filter(Boolean)
+          .map((v) => '<option value="' + esc(v) + '"></option>')
+          .join('') +
+        '</datalist>',
+      () => {
+        for (let id of ids0) w.groups[id] = V('groupName');
+        render();
+        schedule();
+      },
+    );
+  undock();
   dismiss();
   render();
 }
@@ -1835,7 +2684,7 @@ function openDialog() {
       button('newPreset', '新建预设') +
       button('clonePreset', '复制当前') +
       button('rename', '草稿改名') +
-      button('restoreBackup', '恢复工作备份') +
+      button('restoreBackup', '从备份追加草稿与历史') +
       '</div><h3>本地草稿</h3>' +
       S.docs
         .map((d) =>
@@ -1855,7 +2704,7 @@ function openDialog() {
         )
         .join('') +
       (!ps.length ? note('未连接酒馆预设管理器，仍可使用本地文件。') : '') +
-      (w ? button('dropDoc', '移除当前工作副本', 'danger') : ''),
+      (w ? button('dropDoc', '移除当前本地草稿', 'danger') : ''),
   );
 }
 function openFile(right = false) {
@@ -1944,63 +2793,95 @@ function saveDialog() {
   );
 }
 function parameterEditor() {
-  const keys = {
-    temperature: '温度',
-    top_p: 'Top P',
-    top_k: 'Top K',
-    top_a: 'Top A',
-    min_p: 'Min P',
-    frequency_penalty: '频率惩罚',
-    presence_penalty: '存在惩罚',
-    repetition_penalty: '重复惩罚',
-    openai_max_context: '上下文上限',
-    openai_max_tokens: '回复上限',
-    stream_openai: '流式回复',
-    seed: '种子',
-    wi_format: '世界书模板',
-    scenario_format: '场景模板',
-    personality_format: '性格模板',
-    new_chat_prompt: '新聊天',
-    new_group_chat_prompt: '新群聊',
-    new_example_chat_prompt: '示例聊天',
-    continue_nudge_prompt: '继续提示',
-    impersonation_prompt: '代写提示',
-    send_if_empty: '空消息替代',
-    reasoning_effort: '推理强度',
+  parameterPage = true;
+  tab = 0;
+  const defs = {
+    temperature: ['温度', '越高越随机，模型支持范围各异。'],
+    top_p: ['Top P · 核采样', '控制候选词概率总和。'],
+    top_k: ['Top K · 候选数量', '限制候选词数量。'],
+    top_a: ['Top A', '部分后端支持的采样参数。'],
+    min_p: ['Min P', '相对于最可能词的最低概率。'],
+    frequency_penalty: ['频率惩罚', '减少高频重复词。'],
+    presence_penalty: ['存在惩罚', '鼓励引入新内容。'],
+    repetition_penalty: ['重复惩罚', '减少重复生成。'],
+    openai_max_context: ['上下文上限', '发送给模型的上下文 Token 上限。'],
+    openai_max_tokens: ['回复上限', '单次生成的 Token 上限。'],
+    stream_openai: ['流式回复', '边生成边显示。'],
+    seed: ['随机种子', '部分服务用于复现，-1 通常表示随机。'],
+    reasoning_effort: ['推理强度', '不同模型支持不同档位；自动由服务决定。'],
+    wi_format: ['世界书模板', '包装世界书内容，{0} 代表世界书正文。'],
+    scenario_format: ['场景模板', '包装角色卡的场景描述。'],
+    personality_format: ['性格模板', '包装角色卡的性格说明。'],
+    new_chat_prompt: ['新聊天', '新对话开始时发送的提示。'],
+    new_group_chat_prompt: ['新群聊', '群聊开场提示，group 宏填充参与者。'],
+    new_example_chat_prompt: ['示例聊天', '标识角色卡示例对话的提示。'],
+    continue_nudge_prompt: ['继续提示', '点击继续生成时发送。'],
+    impersonation_prompt: ['代写提示', '请求模型代写用户消息时发送。'],
+    send_if_empty: ['空消息替代', '用户发送空消息时使用。'],
   };
-  const known = Object.keys(keys).filter(
+  const known = Object.keys(defs).filter(
     (k) => Object.hasOwn(w.data, k) && ['string', 'number', 'boolean'].includes(typeof w.data[k]),
   );
-  pop(
-    '预设设置',
-    note('这里修改整份草稿。后端特有参数和扩展字段可在全部字段中编辑。') +
-      '<div class="bar">' +
-      button('fullJson', '全部字段 · JSON') +
-      button('native', '返回酒馆原生设置') +
-      '</div><div class="grid">' +
-      known
-        .map((k) =>
-          typeof w.data[k] === 'boolean'
-            ? box(k, keys[k], w.data[k])
-            : typeof w.data[k] === 'string'
-              ? '<label class="field">' + keys[k] + area(k, w.data[k], 3) + '</label>'
-              : field(k, keys[k], w.data[k], 'number'),
-        )
-        .join('') +
-      '</div>',
-    () => {
-      transact('预设参数', (d) => {
-        for (const k of known) {
-          let v = typeof d[k];
-          if (v === 'number' && V(k) === '') throw Error('参数不能为空');
-          d[k] = v === 'boolean' ? C(k) : v === 'number' ? +V(k) : lineEnd(V(k), d[k]);
-        }
+  const renderField = (k) => {
+    const v = w.data[k],
+      [name, desc] = defs[k];
+    let control;
+    if (k === 'reasoning_effort') {
+      const choices = [
+        ['auto', '自动'],
+        ['min', '最低'],
+        ['low', '低'],
+        ['medium', '中'],
+        ['high', '高'],
+        ['max', '最高'],
+      ];
+      // Source values are read from the installed Tavern if it exposes additional choices.
+      const names = { none: '关闭', minimal: '极低', xhigh: '极高', maximum: '最高', minimum: '最低' };
+      for (const o of document.querySelectorAll('#openai_reasoning_effort option'))
+        if (!choices.some((x) => x[0] === o.value)) choices.push([o.value, names[o.value] || o.textContent]);
+      if (!choices.some((x) => x[0] === String(v))) choices.push([v, '原设置（' + v + '）']);
+      control = sel(k, choices, v);
+    } else if (typeof v === 'boolean') control = box(k, '启用', v);
+    else if (typeof v === 'number')
+      control = '<input id="' + esc(k) + '" type="number" step="any" value="' + esc(v) + '">';
+    else control = area(k, v, 3);
+    return (
+      '<label class="field paramField"><b>' + esc(name) + ' ' + helpTip(desc) + '</b>' + control + '</label>'
+    );
+  };
+  const basic = known.filter((k) => Object.keys(defs).indexOf(k) <= 12),
+    templates = known.filter((k) => !basic.includes(k));
+  $('main').innerHTML =
+    '<div class="title">' +
+    button('returnEdit', '← 返回正文', 'soft') +
+    '<h2>预设设置</h2><i></i><small>修改自动保存到草稿</small>' +
+    button('native', '酒馆原生设置') +
+    '</div><div class="scrollpad params-page"><h3>生成参数</h3><div class="param-grid">' +
+    basic.map(renderField).join('') +
+    '</div><details open><summary>提示词模板（' +
+    templates.length +
+    '项）</summary><p class="muted">这些内容由酒馆在组装消息时使用。无需调整时保留原值。</p><div class="param-grid templates">' +
+    templates.map(renderField).join('') +
+    '</div></details><details><summary>高级设置</summary><p>所有原始字段都保留在预设里。</p>' +
+    button('fullJson', '编辑完整 JSON') +
+    '</details></div>';
+  $('.params-page').addEventListener('change', (e) => {
+    const k = e.target.id;
+    if (!known.includes(k)) return;
+    try {
+      transact('预设参数 · ' + defs[k][0], (d) => {
+        const v = d[k];
+        if (typeof v === 'number') {
+          if (V(k) === '' || !Number.isFinite(+V(k))) throw Error('请输入有效数值');
+          d[k] = +V(k);
+        } else if (typeof v === 'boolean') d[k] = C(k);
+        else d[k] = k === 'reasoning_effort' ? V(k) : lineEnd(V(k), v);
       });
-      render();
-    },
-    '更新草稿',
-    true,
-  );
+    } catch (e) {
+      warn(e);
+      parameterEditor();
+    }
+  });
 }
 function rawEditor(one = false) {
   if (one) guard();
@@ -2033,7 +2914,7 @@ function summary() {
     ' 至今</small><i></i>' +
     button('copySummary', '复制清单') +
     button('ops', '操作记录') +
-    button('archive', '结束编辑') +
+    button('archive', '归档本轮，开始新一轮') +
     '</div><div class="scrollpad"><p>共 ' +
     arr.length +
     ' 项变化　 ·　 多次改写只显示最终结果</p>' +
@@ -2072,10 +2953,10 @@ function snapshot() {
 }
 function archive(drop = false) {
   return ask(
-    drop ? '移除当前草稿' : '结束这一轮编辑',
+    drop ? '仅移除本地草稿 · ' + w.name : '归档本轮并开始新一轮',
     drop
-      ? '移除本地工作副本。会保留归档和版本，不删除酒馆文件。'
-      : '保存起始原稿与最终稿，归档本次操作。当前正文将作为下一轮的起点。',
+      ? '仅移除这份校墨草稿，保留起始和最终版本。不会删除酒馆预设、其他对比稿或收藏。'
+      : '起始版和最终版会存入本地历史，当前稿成为新的对比起点，清空本轮撤销和审稿标记。不会写入酒馆。',
     async () => {
       finish();
       const d = w;
@@ -2126,7 +3007,7 @@ async function history() {
     ) +
     '<i></i>' +
     button('snapshot', '保存版本', 'primary') +
-    button('backup', '完整备份') +
+    button('backup', '完整备份 · 全部校墨数据') +
     '</div><div class="scrollpad"><input id="histQuery" placeholder="搜索旧句、版本名或备注"><div id="histRows"></div></div>';
   histList();
 }
@@ -2220,7 +3101,7 @@ async function backup() {
   await queue;
   const h = await db.all(),
     all = new Map(h.concat(tasks).map((t) => [t.id, t]));
-  download('校墨_完整工作备份_' + Date.now() + '.json', {
+  download('校墨_全部数据备份_' + Date.now() + '.json', {
     format: 'jiaomo-backup-1',
     workspace: S,
     history: [...all.values()],
@@ -2230,7 +3111,7 @@ function restoreBackup() {
   chooseFile(async (s) => {
     const x = E.parse(s);
     if (x?.format !== 'jiaomo-backup-1' || !Array.isArray(x.workspace?.docs) || !Array.isArray(x.history))
-      throw Error('请选择校墨完整工作备份。');
+      throw Error('请选择「备份全部校墨数据」导出的文件，预设 JSON 请在「打开」中导入。');
     for (const d of x.workspace.docs) {
       validate(d.data);
       validate(d.base);
@@ -2241,7 +3122,7 @@ function restoreBackup() {
       if (r.before) validate(r.before);
     }
     ask(
-      '合并完整备份',
+      '从备份追加副本',
       '将导入 ' +
         x.workspace.docs.length +
         ' 份草稿、' +
@@ -2290,8 +3171,8 @@ function collect() {
     a = chosen().map(clone);
   if (rg && !selected.size)
     a = [E.make(pNow().name + ' · 选段', (tab === 1 ? view.a : textOf(pNow())).slice(...rg))];
-  if (!a.length) return;
-  pop(
+  if (!a.length) return toast('请先选择要收藏的条目');
+  panel(
     '加入资料库',
     field('itemName', '名称', a.length > 1 ? w.name + ' · ' + a.length + ' 项' : a[0].name) +
       field('tag', '标签', '') +
@@ -2318,7 +3199,7 @@ function library() {
     '<div class="title"><h2>资料库</h2><i></i>' +
     button('libSave', '收藏整份预设') +
     button('libNew', '新建素材') +
-    button('backup', '完整备份') +
+    button('backup', '完整备份 · 全部校墨数据') +
     '</div><div class="body"><div class="scrollpad grow"><input id="libFind" placeholder="搜索名称、正文、标签或来源"><div id="items"></div></div><div class="bucket"><h3>临时拼接</h3><div id="basket"></div></div></div>';
   libItems();
   bucket();
@@ -2411,7 +3292,7 @@ function formatDialog() {
   const arr = chosen().filter((p) => !p.marker && !w.locks.includes(p.identifier));
   if (!arr.length) throw Error('没有可编辑的条目');
   const rg = tab === 0 && arr.length === 1 && arr[0] === pNow() ? currentRange('a') : null;
-  pop(
+  panel(
     '一键排版',
     note('只处理普通正文。跳过代码块、宏所在行、标签、列表、缩进敏感内容和 <noformat> 保护区。先检查预览。') +
       '<div class="bar wrap">段间 ' +
@@ -2475,7 +3356,7 @@ function formatDialog() {
       .map(([p, s]) => '<h3>' + esc(p.name) + '</h3><pre>' + esc(s) + '</pre>')
       .join('');
   }
-  $('.mb').onchange = () => {
+  $('.dock-content').onchange = () => {
     try {
       prev();
     } catch (e) {
@@ -2603,6 +3484,398 @@ function replaceDialog() {
     }
   };
 }
+function safePreview(preview, source) {
+  preview.replaceChildren();
+  // Only create a restricted set of elements. Never import HTML, URLs, attributes or event handlers.
+  let parent = preview;
+  for (let token of source
+    .slice(0, 8000)
+    .split(/(<\/?(?:details|summary|div|p|b|br|span|strong)\b[^>]*>)/gi)) {
+    let tag = token.match(/^<(\/?)(details|summary|div|p|b|br|span|strong)\b[^>]*>$/i);
+    if (!tag) {
+      parent.append(document.createTextNode(token));
+      continue;
+    }
+    if (tag[1]) {
+      if (parent !== preview) parent = parent.parentElement;
+      continue;
+    }
+    let el = document.createElement(tag[2].toLowerCase());
+    for (let [, k, v] of token.matchAll(
+      /\b(background|color|padding|border-radius|font-size)\s*:\s*(#[a-fA-F0-9]{6}|\d\d?px)(?=[;"'])/g,
+    ))
+      el.style.setProperty(k, v);
+    parent.append(el);
+    if (el.tagName !== 'BR') parent = el;
+  }
+}
+
+const plans = new WeakMap();
+const styles = {
+  fold: ['折叠，点击展开'],
+  hide: ['隐藏整段'],
+  plain: ['去掉外层标签'],
+  bamboo: ['竹青信息栏', '#e4f1e7', '#244735', '12px', '10px'],
+  paper: ['暖色便笺', '#fff0d8', '#70401f', '14px', '5px'],
+  night: ['夜间卡片', '#243444', '#eaf4ff', '16px', '14px'],
+  badge: ['淡紫圆角标签', '#ede7fb', '#4c3565', '6px', '22px'],
+  bold: ['加粗文字'],
+};
+const keyTarget = (t) => t.kind + '|' + t.text;
+function targetName(t) {
+  return t.kind === 'tag' ? '<' + t.text + '> 内的内容' : '原样文字「' + t.text.slice(0, 30) + '」';
+}
+function makeEffect(g) {
+  const each = g.targets.map((t) => {
+    const str = t.text.replace(/[.*+?^$()|[\]{}\\/]/g, '\\$&').replace(/\r?\n/g, '\\r?\\n');
+    return t.kind === 'tag'
+      ? '<' + str + '(?:\\s[^<>]*?)?>([\\s\\S]*?)<\\/' + str + '\\s*>'
+      : '(' + str + ')';
+  });
+  const [label, bg, fg, pad, border] = styles[g.effect];
+  let val = g.targets.map((_, i) => '$' + (i + 1)).join('');
+  if (bg)
+    val =
+      '<div style="white-space:pre-wrap;background:' +
+      bg +
+      ';color:' +
+      fg +
+      ';padding:' +
+      pad +
+      ';border-radius:' +
+      border +
+      ';font-size:16px;">' +
+      val +
+      '</div>';
+  if (g.effect === 'bold') val = '<strong>' + val + '</strong>';
+  if (g.effect === 'hide') val = '';
+  if (g.effect === 'fold') val = '<details><summary>展开查看</summary>' + val + '</details>';
+  return {
+    id: g.id,
+    scriptName: g.name || label + ' · ' + g.targets.map(targetName).join('、').slice(0, 64),
+    findRegex: '/(?:' + each.join('|') + ')/g',
+    replaceString: val,
+    trimStrings: [],
+    placement: [2],
+    disabled: false,
+    markdownOnly: true,
+    promptOnly: false,
+    runOnEdit: true,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+  };
+}
+function effects(kind = 'regex') {
+  const rootDoc = w;
+  let plan = plans.get(w);
+  const getSel = () => {
+    const el = $('#editor');
+    if (!el) return '';
+    return el.value.slice(el.selectionStart, el.selectionEnd);
+  };
+  const picked = getSel();
+  const tags = new Map();
+  for (const p of [pNow(), ...w.data.prompts]) {
+    if (!p) continue;
+    for (const m of textOf(p).matchAll(/<([a-zA-Z_\u3400-\u9fff][\w\u3400-\u9fff:.-]*)(?:\s[^<>]*?)?>/g)) {
+      if (tags.has(m[1])) continue;
+      const end = textOf(p).indexOf('</' + m[1] + '>', m.index + m[0].length);
+      tags.set(
+        m[1],
+        end < 0
+          ? ''
+          : textOf(p)
+              .slice(m.index + m[0].length, end)
+              .trim()
+              .slice(0, 600),
+      );
+    }
+  }
+  const fallback = { kind: 'tag', text: tags.keys().next().value || 'timebar' };
+  const fromText = (s) => {
+    const m = s.trim().match(/^<([\w\u3400-\u9fff:.-]+)(?:\s[^<>]*?)?>(?:[\s\S]*<\/\1>)?$/);
+    return m ? { kind: 'tag', text: m[1] } : { kind: 'text', text: s };
+  };
+  const demo = (t) =>
+    t.kind === 'tag'
+      ? '<' + t.text + '>' + (tags.get(t.text) || '七月十七日 · 01:15　听泉轩') + '</' + t.text + '>'
+      : t.text;
+  const newGroup = (t) => ({
+    id: uid(),
+    targets: [t],
+    effect: kind === 'regex' ? 'fold' : 'bamboo',
+    name: '',
+  });
+  if (!plan) {
+    plan = { groups: [newGroup(picked ? fromText(picked) : fallback)], i: 0 };
+    plans.set(w, plan);
+  } else if (
+    (kind === 'style') !==
+    ['bamboo', 'paper', 'night', 'badge', 'bold'].includes(plan.groups[plan.i].effect)
+  )
+    plan.groups[plan.i].effect = kind === 'style' ? 'bamboo' : 'fold';
+  const group = () => plan.groups[plan.i];
+  const small = (a, t, k = '') => button(a, t, 'plain', k);
+  const label = (i) => String.fromCharCode(65 + i);
+  const fx = ['bamboo', 'paper', 'night', 'badge', 'bold'];
+  panel(
+    '正则与美化',
+    '<div id="wizard">' +
+      '<small>只改变 AI 回复在聊天里的显示，不改预设正文、聊天原文或发送给模型的内容。</small>' +
+      '<h4>1　选要处理的内容</h4><div id="groups"></div><div id="parts"></div>' +
+      '<select id="sourceType" aria-label="选择内容来源"></select>' +
+      area('literal', picked, 2) +
+      '<div class="bar wrap">' +
+      small('readSel', '读取新选区') +
+      small('setOne', '替换本组目标') +
+      small('withA', '加入本组') +
+      small('newB', '另建一组') +
+      '</div>' +
+      '<small>下拉选好后，点替换、加入本组或另建一组。同组共用效果。</small>' +
+      '<h4>2　挑选效果</h4><div id="modes" class="bar wrap"></div><div id="looks" class="bar wrap"></div>' +
+      '<small id="fxHelp"></small><h4>3　查看实际匹配</h4><div class="bar wrap">' +
+      small('resetDemo', '填入示例') +
+      small('testFx', '重新测试') +
+      '</div>' +
+      area('trial', '', 4) +
+      '<small id="hits"></small><div id="look"></div><p id="fxStatus"></p>' +
+      '<div class="bar wrap">' +
+      button('saveFx', '添加到预设草稿', 'primary') +
+      small('clearFx', '重新设计') +
+      '</div>' +
+      '<small>添加后在「保存到酒馆」生效，需酒馆允许此预设的正则。不同主题可能改变样式。</small>' +
+      '<details><summary>已绑定规则与高级设置</summary><div id="fxSaved"></div>' +
+      small('expert', '高级正则编辑与测试') +
+      '</details></div>',
+  );
+  const pane = $('#wizard');
+  const live = document.createElement('section');
+  live.className = 'liveFx';
+  live.append($('#hits'), $('#look'), $('#fxStatus'), $('[data-act=saveFx]').parentElement);
+  $('#dock').append(live);
+  const chooser = $('#sourceType'),
+    sample = $('#trial');
+  const choices = [
+    ['literal', '指定文字 · 只匹配一模一样的这段'],
+    ['custom', '自己填写标签名称'],
+    ...[...tags.keys()].map((t) => ['tag:' + t, '标签 <' + t + '> … </' + t + '>']),
+  ];
+  const init = picked ? fromText(picked) : group().targets[0];
+  chooser.innerHTML = opt(
+    choices,
+    init.kind === 'text' ? 'literal' : tags.has(init.text) ? 'tag:' + init.text : 'custom',
+  );
+  $('#literal').value = init.text;
+  const sync = () => {
+    const type = chooser.value;
+    $('#literal').hidden = type.startsWith('tag:');
+    $('#literal').placeholder = type === 'custom' ? '标签名，如 timebar' : '输入原样文字或先拖选正文';
+  };
+  sync();
+  function capture() {
+    const v = chooser.value;
+    const t = {
+      kind: v === 'literal' ? 'text' : 'tag',
+      text: v.startsWith('tag:') ? v.slice(4) : V('literal'),
+    };
+    if (t.kind === 'tag') {
+      t.text = t.text.trim().replace(/^<|>$/g, '');
+      if (!/^[a-zA-Z_\u3400-\u9fff][\w\u3400-\u9fff:.-]*$/.test(t.text))
+        throw Error('请填单个标签名，如 timebar');
+    }
+    if (!t.text.trim() || t.text.length > 5000) throw Error('请选择 1 至 5000 字的目标');
+    return t;
+  }
+  function put(a) {
+    const t = capture();
+    if (
+      plan.groups.some(
+        (g) => (a !== 'setOne' || g !== group()) && g.targets.some((x) => keyTarget(x) === keyTarget(t)),
+      )
+    )
+      throw Error('这个目标已经添加过了');
+    if (a === 'newB') {
+      if (plan.groups.length >= 26) throw Error('本次最多设计 26 组');
+      plan.groups.push(newGroup(t));
+      plan.i = plan.groups.length - 1;
+    } else if (a === 'withA') {
+      if (group().targets.length >= 9) throw Error('每组最多 9 项，请另建一组');
+      group().targets.push(t);
+    } else group().targets = [t];
+    draw(true);
+  }
+  function pendingTarget() {
+    let pending = true;
+    try {
+      const t = capture();
+      pending = !group().targets.some((x) => keyTarget(x) === keyTarget(t));
+    } catch {}
+    live.querySelector('[data-act=saveFx]').disabled = pending;
+    $('#fxStatus').textContent = pending
+      ? '新目标尚未加入。请在第 1 步点替换、加入本组或另建一组。'
+      : '将保存 ' + plan.groups.length + ' 组显示规则。';
+  }
+  chooser.onchange = () => {
+    sync();
+    pendingTarget();
+  };
+  $('#literal').oninput = pendingTarget;
+  let seq = 0;
+  async function preview() {
+    const ticket = ++seq;
+    const res = await runRules(sample.value, plan.groups.map(makeEffect));
+    if (!pane.isConnected || ticket !== seq) return null;
+    $('#hits').textContent = res.trace
+      .map((t, i) => label(i) + ' 组命中 ' + t.匹配.length + (t.匹配.length === 100 ? '+' : '') + ' 处')
+      .join('　');
+    safePreview($('#look'), res.source);
+    if (!res.source) $('#look').textContent = '（处理后没有可见文字）';
+    return res;
+  }
+  const update = () => preview().catch(warn);
+  sample.oninput = () => {
+    clearTimeout(sample.timer);
+    sample.timer = setTimeout(update, 200);
+  };
+  function draw(reset = false) {
+    const g = group();
+    $('#groups').innerHTML = plan.groups
+      .map((item, i) =>
+        button('pickFx', label(i) + ' · ' + styles[item.effect][0], i === plan.i ? 'soft' : 'plain', i),
+      )
+      .join('');
+    $('#parts').innerHTML = g.targets
+      .map(
+        (t, i) =>
+          '<div class="bar"><span>' +
+          esc(targetName(t)) +
+          '</span><i></i>' +
+          (g.targets.length > 1 || plan.groups.length > 1 ? small('minusTarget', '移除', i) : '') +
+          '</div>',
+      )
+      .join('');
+    $('#modes').innerHTML = ['regex', 'style']
+      .map((k, i) => button('modeFx', i ? '美化样式' : '正则处理', k === kind ? 'soft' : 'plain', k))
+      .join('');
+    $('#looks').innerHTML = (kind === 'regex' ? ['fold', 'hide', 'plain'] : fx)
+      .map((x) => button('styleFx', styles[x][0], x === g.effect ? 'primary' : '', x))
+      .join('');
+    $('#fxHelp').textContent =
+      g.effect === 'plain'
+        ? '只去掉标签，保留里面的文字。原样文字会保持不变。'
+        : g.effect === 'hide'
+          ? '命中部分从显示中隐藏。'
+          : '正则自动找到目标，再应用所选效果。预览区可以直接展开折叠。';
+    if (reset) sample.value = plan.groups.flatMap((g) => g.targets.map(demo)).join('\n\n');
+    $('#fxSaved').textContent =
+      (w.data.extensions?.regex_scripts || [])
+        .map((r) => r.scriptName + (r.disabled ? '（停用）' : ''))
+        .join('、') || '还没有绑定规则';
+    pendingTarget();
+    update();
+  }
+  pane.onclick = async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    e.stopPropagation();
+    const a = btn.dataset.act,
+      k = btn.dataset.k;
+    try {
+      if (a === 'readSel') {
+        const t = getSel();
+        if (!t) throw Error('请在正文拖选一段文字');
+        const parsed = fromText(t);
+        chooser.value =
+          parsed.kind === 'text' ? 'literal' : tags.has(parsed.text) ? 'tag:' + parsed.text : 'custom';
+        $('#literal').value = parsed.text;
+        sync();
+        pendingTarget();
+        return;
+      }
+      if (['setOne', 'newB', 'withA'].includes(a)) {
+        put(a);
+        group().touched = true;
+        return;
+      }
+      if (a === 'pickFx') {
+        plan.i = +k;
+        kind = fx.includes(group().effect) ? 'style' : 'regex';
+        const t = group().targets[0];
+        chooser.value = t.kind === 'text' ? 'literal' : tags.has(t.text) ? 'tag:' + t.text : 'custom';
+        $('#literal').value = t.text;
+        sync();
+      }
+      if (a === 'styleFx') {
+        group().effect = k;
+        group().touched = true;
+      }
+      if (a === 'modeFx') {
+        kind = k;
+        if (fx.includes(group().effect) !== (kind === 'style'))
+          group().effect = kind === 'style' ? 'bamboo' : 'fold';
+        group().touched = true;
+      }
+      if (a === 'minusTarget')
+        return ask('移除设计目标', targetName(group().targets[+k]) + '，仅移出本次设计。', () => {
+          group().targets.splice(+k, 1);
+          if (!group().targets.length) {
+            plan.groups.splice(plan.i, 1);
+            plan.i = 0;
+          }
+          kind = fx.includes(group().effect) ? 'style' : 'regex';
+          const t = group().targets[0];
+          chooser.value = t.kind === 'text' ? 'literal' : tags.has(t.text) ? 'tag:' + t.text : 'custom';
+          $('#literal').value = t.text;
+          sync();
+          draw(true);
+        });
+      if (a === 'clearFx')
+        return ask('重新设计', '清空本次选择，已加入预设的规则保持原样。', () => {
+          plans.delete(w);
+          effects(kind);
+        });
+      if (a === 'expert') {
+        undock();
+        return regexDialog();
+      }
+      if (a === 'saveFx') {
+        if (btn.disabled) return;
+        const rules = plan.groups.map(makeEffect);
+        const test = await preview();
+        if (!test || w !== rootDoc || btn.disabled) return;
+        if (test.trace.some((x) => !x.匹配.length))
+          throw Error('有目标组未命中。请先点「填入示例」并核对结果。');
+        transact(
+          '添加显示规则',
+          (data) => {
+            data.extensions ??= {};
+            const arr = (data.extensions.regex_scripts ??= []);
+            if (!Array.isArray(arr)) throw Error('请核对预设的原始规则');
+            for (const r of rules) {
+              const n = arr.findIndex((x) => x.id === r.id);
+              if (n < 0) arr.push(r);
+              else arr[n] = r;
+            }
+          },
+          w,
+          true,
+        );
+        draw();
+        $('#fxStatus').textContent = '已写入草稿。继续换样式再添加会更新同一组。';
+        toast('已更新预设草稿中的显示规则');
+        return;
+      }
+      draw(a === 'resetDemo');
+    } catch (err) {
+      warn(err);
+    }
+  };
+  live.onclick = pane.onclick;
+  if (picked && group().targets[0]?.text !== init.text) $('#literal').value = init.text;
+  draw(true);
+}
+
 function regexDialog() {
   let saved = w.data.extensions?.regex_scripts || [];
   if (!Array.isArray(saved)) throw Error('未知正则存储结构，请查看完整字段');
@@ -2712,29 +3985,7 @@ function regexDialog() {
       '\n\n匹配详情（最多 100 处）\n' +
       json(res.trace).slice(0, 9000);
     const preview = $('#look');
-    preview.replaceChildren();
-    // Only create a restricted set of elements. Never import HTML, URLs, attributes or event handlers.
-    let parent = preview;
-    for (let token of res.source
-      .slice(0, 8000)
-      .split(/(<\/?(?:details|summary|div|p|b|br|span|strong)\b[^>]*>)/gi)) {
-      let tag = token.match(/^<(\/?)(details|summary|div|p|b|br|span|strong)\b[^>]*>$/i);
-      if (!tag) {
-        parent.append(document.createTextNode(token));
-        continue;
-      }
-      if (tag[1]) {
-        if (parent !== preview) parent = parent.parentElement;
-        continue;
-      }
-      let el = document.createElement(tag[2].toLowerCase());
-      for (let [, k, v] of token.matchAll(
-        /\b(background|color|padding|border-radius|font-size)\s*:\s*(#[a-fA-F0-9]{6}|\d\d?px)(?=[;"'])/g,
-      ))
-        el.style.setProperty(k, v);
-      parent.append(el);
-      if (el.tagName !== 'BR') parent = el;
-    }
+    safePreview(preview, res.source);
   };
   $('#rule').onchange = () => {
     if (V('rule') === '') {
@@ -2765,74 +4016,9 @@ function regexDialog() {
   build();
   test(false).catch(warn);
 }
-function mergeDialog() {
-  if (S.docs.length < 3)
-    return pop(
-      '三方合并',
-      note('请先打开作者旧版、作者新版和个人版三份预设，再从个人版发起合并。') + button('open', '打开预设'),
-    );
-  const choices = options().filter(([k]) => k !== w.key);
-  pop(
-    '三方合并 · ' + w.name,
-    '<p>作者旧版（共同起点）</p>' +
-      sel('old', choices, choices[0][0]) +
-      '<p>作者新版</p>' +
-      sel('fresh', choices, choices[1][0]) +
-      note('将以当前草稿为个人版，按相同 ID 和字段合并。没有共同版本时请用普通对比。'),
-    () => {
-      const old = doc(V('old')),
-        fresh = doc(V('fresh'));
-      if (old === fresh) throw Error('请选择不同文稿');
-      const run = (o) => E.merge3(old.data, w.data, fresh.data, o);
-      const r = run({});
-      pop(
-        '合并预览',
-        note(
-          '可直接合并 ' +
-            r.accepted.length +
-            ' 项。冲突 ' +
-            r.conflicts.length +
-            ' 项。冲突默认保留个人内容。将生成独立草稿。',
-        ) +
-          '<details><summary>查看自动合并项</summary><pre>' +
-          esc(r.accepted.join('\n')) +
-          '</pre></details>' +
-          r.conflicts
-            .map(
-              (v, i) =>
-                '<h3>' +
-                esc(v.label) +
-                '</h3>' +
-                sel('pick' + i, ['用我的', '用新版', '手动填写 JSON 值'], '用我的') +
-                '<details><summary>查看旧版</summary><pre>' +
-                esc(json(v.old)) +
-                '</pre></details>' +
-                compareJSON(v.l, v.r, '我的 / 作者新版') +
-                area('fix' + i, json(v.l), 2),
-            )
-            .join(''),
-        () => {
-          let o = {};
-          for (let [i, v] of r.conflicts.entries()) {
-            if (V('pick' + i) === '用新版') o[i] = v.r;
-            if (V('pick' + i) === '手动填写 JSON 值') o[i] = E.parse(V('fix' + i));
-          }
-          const data = run(o).result;
-          for (const g of data.prompt_order)
-            if (g.order.some((e) => !by(data, e.identifier)))
-              throw Error('合并后存在悬空顺序，请检查顺序组选项');
-          create(data, w.name + ' · 合并稿');
-        },
-        '建立合并稿',
-        true,
-      );
-    },
-    '分析差异',
-  );
-}
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.1.1',
+    '设置 · 浮生录·校墨 1.1.3',
     '<h3>外观与阅读</h3>' +
       sel(
         'theme',
@@ -2862,15 +4048,15 @@ function settingsDialog() {
       box('count', '用酒馆估算 Token', S.count) +
       box('hideBear', '隐藏侧栏头像', S.hideBear) +
       '<h3>历史与备份</h3><div class="grid">' +
-      field('days', '结束编辑后保留操作明细（天）', S.days, 'number') +
+      field('days', '归档或移除草稿后保留操作明细（天）', S.days, 'number') +
       field('long', '自动版本及归档保留（天）', S.long, 'number') +
       '</div>' +
       note(
         '填 0 不自动清理。手动保存、加星、进行中的草稿与资料库不自动过期。按当前网站、浏览器与酒馆账号分开保存。清除站点数据有丢失风险。',
       ) +
       '<div id="usage"></div><div class="bar wrap">' +
-      button('backup', '完整备份') +
-      button('restoreBackup', '合并备份') +
+      button('backup', '完整备份 · 全部校墨数据') +
+      button('restoreBackup', '从备份追加草稿与历史') +
       button('cleanup', '清理过期历史') +
       '</div>',
     async () => {
@@ -2922,12 +4108,24 @@ function help() {
       '点击「打开」选择酒馆已保存的聊天补全预设，或导入 JSON。新建以当前预设为模板，保留内置占位符与参数。外部面板未保存的变化请先保存。左上角可收起目录。全程使用独立草稿。',
     ],
     [
-      '粘贴修改稿，逐字检查',
-      '选中原条目，点「粘贴对比」。单段可先在原文选中对应文字并勾选只比较选区。粘贴多个标题可拆分。对比默认全文，点高亮切换位置，点「专注审稿」可单看当前句。「仅看差异」一次显示当前差异所在段。',
+      '先看两份预设差在哪里',
+      '在「对比」页选两份预设，默认列出有变化的条目。按名称、正文、移动、配置或单侧独有筛选。点一行查看，左右栏顶部可直接换条目。相似配对需核对，选错可在修改稿条目列表恢复自动匹配。编辑页的「本轮改动」只和本轮打开时相比。',
     ],
     [
-      '替换一句、一个字或左右任意选区',
-      '作用范围默认「这一处」。选择当前句、段或整个正文也可替换。先后拖选两栏文字，选自选范围，在「改后再用」核对并编辑定稿。「更多」可以反向替换、手动配对或查看纯净全文。使用「本次修改」随时看打开时的原文。',
+      '条目设置和预设设置',
+      '设置直接在页内修改，点问号看用途。条目标识用于关联顺序和跨版本匹配。「哪些操作会发送这条提示？」全部不勾时，每次生成都发送。只勾「继续」时，普通回复就不会带上这条。私人整理可加目录分组和备忘，供自己查找，不会发给模型。推理强度从中文列表选择，具体支持取决于模型。',
+    ],
+    [
+      '顺序组和批量移除',
+      '通常使用聊天补全主顺序。各组独立保存顺序和启用状态，同一条目的正文共享。Ctrl 或 ⌘ 加选，Shift 连选，拖动或 Alt 加上下方向键移动。移出只影响当前组，删除影响全部组。批量只确认一次，误操作可点底栏撤销。',
+    ],
+    [
+      '粘贴修改稿，逐字检查',
+      '选中原条目，点「粘贴对比」。单段可先在原文选中对应文字并勾选只比较选区。粘贴多个标题可拆分。对比默认全文，点高亮切换位置，点「专注审稿」可单看当前句。「仅看正文差异」列出所有改动段落。进入对比先选左右预设，差异总览可按正文、独有条目和相同条目筛选。点任意条目查看。',
+    ],
+    [
+      '改哪边、替换哪里？',
+      '点高亮选中差异。底部显示两段摘录，按钮箭头指向被改的那一栏。双击正文就地修改，保留标记。可直接按「修改稿 → 原文」。两边分别拖选会自动切到选区，点互换选区对调内容。整条覆盖和明确删除会确认。',
     ],
     [
       '移动、拆分与合并',
@@ -2935,20 +4133,37 @@ function help() {
     ],
     [
       '多选与缝合',
-      '点序号、Ctrl 加选或 Shift 连选。拖动一项移动整组，或在条目管理中指定位置。「复制到」可选择另一份草稿。按原 ID 或唯一同名匹配。内置条目不可删除，复制内置正文时会转换为普通条目。',
+      '点序号、Ctrl 加选或 Shift 连选。拖动一项移动整组，或在条目管理中指定位置。「复制到」可选择另一份草稿。先依照条目标识，再依唯一同名和文字相似度自动配对；相似配对需人工核对。内置条目不可删除，复制内置正文时会转换为普通条目。',
     ],
     [
       '排版、宏、正则与美化',
-      '排版预览按行判断，含特殊标记的内容请先核对。「插入宏」可按用途查询。正则测试使用示例文本，显示命中、捕获组和结果，规则链测试仅按启用顺序。内置样式用标签名生成，再检查并加入草稿。不执行脚本、宏和外部资源，不模拟全部酒馆运行条件。',
+      '排版预览按行判断，含特殊标记的内容请先核对。「插入宏」可按用途查询。高级正则可看捕获组和替换结果。不执行脚本、宏和外部资源，不模拟全部酒馆运行条件。',
     ],
     [
       '本次修改、历史与恢复',
-      '关窗口、保存到酒馆不会结束编辑。连续输入停笔约 2 秒存档。结束后操作记录默认留 30 天，自动版本从建立、归档从结束起默认 180 天。手动版本和加星项不按时间清理。在历史页搜索旧句，选「查看 / 取回」再对比当前条目，局部取用即可。',
+      '关窗口和保存到酒馆都会保留本轮记录。连续输入停笔约 2 秒存档。归档或移除草稿后，操作记录默认再留 30 天。自动版本和归档默认各存 180 天。手动版本和加星项不按时间清理。在历史页搜索旧句，选「查看 / 取回」再对比当前条目，局部取用即可。',
     ],
     [
-      '在作者新版保留自己的修改',
-      '打开共同旧版、新版和个人版。进入个人版，点「更多 → 三方合并」。按字段合并，重叠修改逐项选择；顺序数组冲突整体决定。先在新草稿核对，再另存。',
+      '检查标签与重复',
+      '检查当前顺序组会发送的静态文字。跨条目成对的标签会列在正常项里。核对项会提示缺少配对、嵌套顺序或重复文字等。不会改稿，也不会向模型发送请求。',
     ],
+    [
+      '锁定正文',
+      '锁定整条正文，插宏、排版、改写和删除都会受限。仍能复制、设置角色或启用状态、为聊天显示添加规则。锁只在本地校墨里生效。',
+    ],
+    [
+      '审稿和对齐',
+      '“保留并跳过”标为已审，原文不变。选当前段可一次保留该段差异。“标记待复看”会单独记下，点“待复看”循环回看。忽略空格等只影响差异标记。对齐时补的是显示空白，不会写入正文。',
+    ],
+    [
+      '新手正则和美化',
+      '先框选文字，点正则选折叠或隐藏。要处理内容会变化的标签，选标签名，点「替换本组目标」。点「美化样式」可挑选配色。预览满意后添加到草稿。选 B 后点“加入本组”沿用 A 的效果，或“另建一组”给 B 单独设样式。仅影响 AI 回复显示。',
+    ],
+    [
+      '归档、移除与备份',
+      '导出预设 JSON 只带一份预设。完整备份包含所有本地草稿、私人资料库和历史。从备份追加会生成副本。归档将本轮首尾存入历史，再以当前稿重新开始。移除仅移除当前本地草稿。两者都不会写入或删除酒馆预设。',
+    ],
+
     [
       '备份、存储和分享',
       'IndexedDB 存在当前浏览器和站点，清除数据、更换浏览器或设备可能无法找回。完整备份含原始参数和私人记录，请妥善保管。分享只导出预设，先检查链接、密码、请求头、脚本和私人正文。导入不运行脚本。',
@@ -2962,7 +4177,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.1.1</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.1.3</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存到酒馆」并确认才会写入。') +
       entries
         .map(
@@ -2972,28 +4187,167 @@ function help() {
         .join(''),
   );
 }
-function extra() {
-  pop(
-    '更多操作',
-    '<div class="grid">' +
-      [
-        ['merge', '三方合并'],
-        ['pairs', '整份对比'],
-        ['group', '顺序组'],
-        ['params', '预设设置'],
-        ['fullJson', '完整 JSON'],
-        ['native', '酒馆原生管理'],
-        ['backup', '完整工作备份'],
-        ['restoreBackup', '合并工作备份'],
-        ['archive', '结束编辑'],
-        ['dropDoc', '移除工作副本'],
-      ]
-        .map(([a, t]) => button(a, t))
-        .join('') +
-      '</div>' +
-      note('酒馆原生管理可重命名或删除服务器预设。校墨移除工作副本只影响本地草稿。'),
+
+let dockFn;
+function undock() {
+  $('#dock').hidden = true;
+  $('#dock').replaceChildren();
+  dockFn = null;
+}
+function panel(title, body, fn = null, ok = '应用到草稿') {
+  const el = $('#dock');
+  dockFn = fn;
+  el.hidden = false;
+  el.innerHTML =
+    '<div class="bar"><b>' +
+    esc(title) +
+    '</b><i></i>' +
+    button('undock', '×', 'plain', '', '收起面板') +
+    '</div><div class="dock-content">' +
+    body +
+    '</div>' +
+    (fn ? button('dockApply', ok, 'primary') : '');
+}
+function manage() {
+  if ($('#manager')) return undock();
+  const arr = chosen(),
+    lock = arr.some((p) => w.locks.includes(p.identifier) || p.marker);
+  const cannotRemove = lock || arr.some(builtin);
+  const group = (label, ...rows) =>
+    '<h4>' +
+    label +
+    '</h4><div class="grid">' +
+    rows
+      .map(([a, name, off]) =>
+        button(a, name, a === 'delete' ? 'danger' : '').replace(
+          '<button',
+          '<button ' + (off || !arr.length ? 'disabled' : ''),
+        ),
+      )
+      .join('') +
+    '</div>';
+  panel(
+    '条目管理 · ' + arr.length + ' 项',
+    '<div id="manager">' +
+      note(arr.map((p) => p.name).join('、') || '请勾选条目序号') +
+      group(
+        '顺序与复制',
+        ['move', '移动到…'],
+        ['duplicate', '复制到…'],
+        ['enable', '启用'],
+        ['disable', '禁用'],
+      ) +
+      group(
+        '正文与属性',
+        ['batchProps', '批量改属性'],
+        ['split', '拆出原文选区', lock || arr.length !== 1],
+        ['join', '合并条目', lock || arr.length < 2],
+        ['format', '排版', lock],
+      ) +
+      group(
+        '私人整理',
+        ['collect', '收藏为组合'],
+        ['groupName', '目录分组'],
+        ['pin', '置顶 / 取消置顶'],
+        ['lock', arr.every((p) => w.locks.includes(p.identifier)) ? '解锁正文' : '锁定正文'],
+      ) +
+      group(
+        '移除前会确认',
+        ['unused', '仅移出本组', cannotRemove],
+        ['delete', '从全部组删除', cannotRemove],
+      ) +
+      '<p>勾序号多选，Shift 连选。拖动其中一项可移动整组。</p></div>',
   );
 }
+function extra() {
+  if ($('#extras')) return undock();
+  const line = (a, t, desc) => button(a, t, 'soft') + '<small>' + esc(desc) + '</small>';
+  panel(
+    '更多操作',
+    '<div id="extras">' +
+      line('pairs', '返回预设对比总览', '查看两份预设有哪些条目不同。') +
+      line('native', '暂时收起，打开酒馆管理', '按 Alt + Shift + J 回到校墨。') +
+      line('group', '切换编辑的顺序组', '只切换当前查看的顺序和启用状态。') +
+      line('params', '打开预设设置', '调整温度、推理强度和模板。') +
+      line('fullJson', '编辑当前预设 JSON', '当前预设的完整字段，不包含历史和私人收藏。') +
+      line('export', '导出当前预设 JSON', '供酒馆导入或分享。') +
+      line('backup', '备份全部校墨数据', '下载全部本地草稿、历史、私人批注、收藏及设置。请勿公开分享。') +
+      line(
+        'restoreBackup',
+        '从校墨备份追加副本',
+        '选择上一步生成的备份文件。追加草稿、收藏和历史，保留现有数据及界面设置。',
+      ) +
+      line('archive', '归档本轮，开始新一轮', '将本轮起始版和最终版存入本地历史，不写入酒馆。') +
+      line('dropDoc', '仅移除当前本地草稿', '仅移除「' + w.name + '」，保留历史、其他草稿和酒馆预设。') +
+      '</div>',
+  );
+}
+function inspectOrder() {
+  panel(
+    '检查标签、重复段落和宏',
+    '<p>选择一次生成操作，按发送顺序检查这一组启用的条目。只读检查，不发请求。</p>' +
+      sel(
+        'trig',
+        [
+          ['normal', '普通回复'],
+          ['continue', '继续生成'],
+          ['impersonate', '代写用户'],
+          ['swipe', '滑动换回复'],
+          ['regenerate', '重新生成'],
+          ['quiet', '静默生成'],
+        ],
+        'normal',
+      ) +
+      '<div id="checks"></div>',
+  );
+  const fill = () => {
+    const list = E.check(w.data, w.g, V('trig')),
+      ok = list.filter((x) => x.startsWith('已配对')),
+      dynamic = list.filter((x) => x.startsWith('未展开')),
+      issues = list.filter((x) => !ok.includes(x) && !dynamic.includes(x));
+    $('#checks').innerHTML =
+      '<h4>' +
+      (issues.length ? '建议核对 ' + issues.length + ' 处' : '未发现明显异常') +
+      '</h4>' +
+      issues.map(note).join('') +
+      '<details><summary>已正常配对 ' +
+      ok.length +
+      ' 组</summary><p>开始和结束标签可以分在不同条目。箭头表示它们各自所在的条目。</p>' +
+      ok.map(note).join('') +
+      '</details>' +
+      (dynamic.length
+        ? '<details><summary>哪些内容无法静态检查？</summary>' + dynamic.map(note).join('') + '</details>'
+        : '') +
+      '<p>若提示嵌套顺序，请看内层标签是否先闭合。示例文字也可能被识别为标签，按需核对。</p>';
+  };
+  $('#trig').onchange = fill;
+  fill();
+}
+function verifyLocks(d, before, next) {
+  for (const id of d.locks || []) {
+    const old = by(before, id),
+      future = by(next, id);
+    if (old && (!future || textOf(old) !== textOf(future)))
+      throw Error('「' + old.name + '」正文已锁定，解锁后才能改写。');
+  }
+}
+function fastCollect() {
+  const rg = currentRange('a'),
+    text = rg ? view.a.slice(...rg) : view.a;
+  if (!text) throw Error('请先选择原文');
+  S.items.unshift({
+    id: uid(),
+    name: pNow().name + (rg ? ' · 选段' : ' · 正文'),
+    tags: '',
+    source: w.name,
+    note: '',
+    time: Date.now(),
+    entries: [E.make(pNow().name, text)],
+  });
+  schedule();
+  toast('已收藏到资料库');
+}
+
 async function act(a, k, e) {
   if (
     !w &&
@@ -3024,6 +4378,13 @@ async function act(a, k, e) {
     r = () => historyRows.find((r) => r.id === k),
     item = () => S.items.find((t) => t.id === k);
   switch (a) {
+    case 'dockApply': {
+      const fn = dockFn;
+      if (fn && (await fn()) !== false && fn === dockFn) undock();
+      return;
+    }
+    case 'undock':
+      return undock();
     case 'submit':
       return submit();
     case 'dismiss':
@@ -3038,7 +4399,18 @@ async function act(a, k, e) {
       if (!w) return openDialog();
       rememberScroll();
       leaveEntry();
+      if (tab !== +k) {
+        selected.clear();
+        multiMode = false;
+        lastPick = null;
+      }
       tab = +k;
+      if (tab === 1 && !doc(w.right.key) && w.right.text == null && S.docs.some((d) => d !== w))
+        return openComparison([...S.docs].reverse().find((d) => d !== w).key);
+      parameterPage = false;
+      entryProps = false;
+      rightOnlyId = '';
+      compareOverview = tab === 1;
       readSide = '';
       inFocus = false;
       lastRange = {};
@@ -3118,7 +4490,16 @@ async function act(a, k, e) {
       $('#saveName').value = w.source;
       return;
     case 'params':
-      return parameterEditor();
+      dismiss();
+      finish();
+      parameterPage = true;
+      tab = 0;
+      entryProps = false;
+      refOpen = false;
+      return render();
+    case 'returnEdit':
+      parameterPage = false;
+      return render();
     case 'native':
       close();
       document.querySelector('#ai-config-button .drawer-toggle:not(:has(.openIcon))')?.click();
@@ -3146,7 +4527,7 @@ async function act(a, k, e) {
     case 'pick':
       return pick(k, e.shiftKey);
     case 'select':
-      if (e.ctrlKey || e.metaKey || e.shiftKey) return pick(k, e.shiftKey);
+      if (multiMode || e.ctrlKey || e.metaKey || e.shiftKey) return pick(k, e.shiftKey);
       selected.clear();
       return selectEntry(k);
     case 'peek':
@@ -3155,8 +4536,22 @@ async function act(a, k, e) {
       onlyDiff = !onlyDiff;
       return sidebar();
     case 'multi':
+      multiMode = !(multiMode || selected.size);
+      if (!multiMode) selected.clear();
+      return sidebar();
     case 'manage':
       return manage();
+    case 'groups':
+      groupMenu = !groupMenu;
+      return sidebar();
+    case 'rowToggle': {
+      transact('切换启用状态', () => {
+        const row = entry(w.data, k, w.g);
+        if (row) row.enabled = !row.enabled;
+        else insertRow(w, k, '', true);
+      });
+      return render();
+    }
     case 'all':
     case 'none':
       selected = new Set(a === 'all' ? showList().map((p) => p.identifier) : []);
@@ -3174,28 +4569,28 @@ async function act(a, k, e) {
     case 'split':
     case 'pin':
     case 'lock':
+      if (a === 'lock' && e.target.closest('main') && tab === 0) {
+        selected.clear();
+        multiMode = false;
+      }
     case 'groupName':
       return batch(a);
     case 'group':
-      return pop(
-        '条目顺序组',
-        note('默认打开 100001。切换顺序组只影响编辑视图，正文与属性由同一 ID 的条目共享。') +
-          sel(
-            'groupId',
-            w.data.prompt_order.map((g, i) => [i, (g.character_id ?? i) + ' · ' + g.order.length + ' 项']),
-            w.g,
-          ),
-        () => {
-          w.g = +V('groupId');
-          selected.clear();
-          render();
-          schedule();
-        },
-      );
+      dismiss();
+      tab = 0;
+      groupMenu = true;
+      showSide = true;
+      parameterPage = false;
+      return render();
     case 'new':
       return newEntry();
     case 'props':
-      return props();
+      entryProps = !entryProps;
+      if (entryProps) {
+        refOpen = false;
+        drawer();
+      }
+      return render();
     case 'toggle':
       if (!pNow()) return;
       transact('切换启用状态', (d) => {
@@ -3228,12 +4623,16 @@ async function act(a, k, e) {
       return render();
     case 'focus':
       rememberScroll();
+      S.only = false;
       inFocus = !inFocus;
       readSide = '';
       st.goto = true;
       return render();
+    case 'fullMode':
     case 'only':
-      S.only = !S.only;
+      inFocus = false;
+      S.only = a === 'only';
+      lastRange = {};
       st.goto = true;
       render();
       schedule();
@@ -3252,25 +4651,15 @@ async function act(a, k, e) {
       schedule();
       return;
     case 'filters':
-      return pop(
-        '忽略差异',
-        note('忽略只改变标记。插入和替换仍保留所选文字的原始形式。') +
-          Object.entries({
-            space: '空格与制表符',
-            breaks: '空行与换行',
-            punct: '标点',
-            width: '全角和半角',
-            lower: '英文字母大小写',
-          })
-            .map(([k, n]) => box(k, n, S.filter[k]))
-            .join(''),
-        () => {
-          for (let k of ['space', 'breaks', 'punct', 'width', 'lower']) S.filter[k] = C(k);
-          resetReview();
-          render();
-          schedule();
-        },
-      );
+      ignoreOpen = !ignoreOpen;
+      rememberScroll();
+      return review();
+    case 'resetFilter':
+      S.filter = { mode: S.filter.mode };
+      resetPosition();
+      review();
+      schedule();
+      return;
     case 'prev':
     case 'next':
       return step(a === 'prev' ? -1 : 1);
@@ -3281,18 +4670,34 @@ async function act(a, k, e) {
       return newIndex(+k);
     case 'keep':
     case 'later':
-      if (h) st.marks[h.key] = a;
-      delete st.draft;
-      return step(1, true);
-    case 'custom':
-      return openDraft();
+      return markReview(a);
+    case 'revisit': {
+      for (let i = 1; i <= view.hs.length; i++) {
+        const j = (st.idx + i) % view.hs.length;
+        if (st.marks[view.hs[j].key] === 'later') return newIndex(j);
+      }
+      return toast('还没有标记待复看的差异');
+    }
+    case 'savePiece':
+      return fastCollect();
+    case 'fastFormat': {
+      const fmt = { ...(S.fmt || {}) };
+      if (fmt.blank === 3) fmt.blank = /\n\s*\n/.test(view.raw) ? 1 : 0;
+      return writeLeft(E.format(view.raw, fmt), '对比时排版原文');
+    }
+    case 'exchange':
+      return exchange();
+    case 'undoExchange':
+      return undoExchange();
     case 'use':
       return use();
     case 'both':
       dismiss();
       return use(true);
     case 'advanced':
-      return advanced();
+      quickOpen = !quickOpen;
+      rememberScroll();
+      return review();
     case 'nextTodo':
       dismiss();
       return step(1, true);
@@ -3304,16 +4709,8 @@ async function act(a, k, e) {
       review();
       schedule();
       return;
-    case 'reverse': {
-      if (view.r.missing) throw Error('请先选择修改稿');
-      const [l, r] = ranges();
-      return pop(
-        '反向替换 · 写入右边草稿',
-        area('reverse', splice(view.b, ...r, view.a.slice(...l)), 12),
-        () => rightWrite(V('reverse'), '反向替换'),
-        '确认替换',
-      );
-    }
+    case 'reverse':
+      return reverseWrite();
     case 'swap': {
       const right = view.r;
       if (!right.d || !right.p || view.part) throw Error('仅可交换两份已打开的完整条目');
@@ -3326,44 +4723,10 @@ async function act(a, k, e) {
       return setRight({ key: before.key, id: oldId });
     }
     case 'writeSide': {
-      if (k === 'a') guard();
-      const pane = (i, title) =>
-        '<section><b>' +
-        title +
-        (k === i ? ' · 可编辑' : ' · 对照') +
-        '</b>' +
-        area(k === i ? 'sideEdit' : 'sideRead', i === 'a' ? view.a : view.b, 13) +
-        '</section>';
-      pop(
-        k === 'a' ? '编辑左侧草稿' : '编辑右侧草稿',
-        '<div class="sideBySide">' + pane('a', '原文') + pane('b', '修改稿') + '</div>',
-        () => {
-          if (k === 'a')
-            writeLeft(
-              view.part
-                ? splice(view.raw, view.part.start, view.part.end, lineEnd(V('sideEdit'), view.raw))
-                : lineEnd(V('sideEdit'), view.a),
-              '编辑左栏',
-            );
-          else rightWrite(V('sideEdit'), '编辑右栏');
-        },
-        '更新并对比',
-        true,
-      );
-      const ed = $('#sideEdit'),
-        ref = $('#sideRead');
-      ref.readOnly = true;
-      ed.focus();
-      for (const side of ['a', 'b']) {
-        const node = side === k ? ed : ref;
-        const pos = h ? (side === 'a' ? h.a : h.b) : 0;
-        const original = side === 'a' ? view.a : view.b;
-        const at = original.slice(0, pos).replace(/\r\n/g, '\n').length;
-        node.setSelectionRange(at, at);
-        requestAnimationFrame(() => {
-          node.scrollTop = $('#' + side)?.scrollTop || 0;
-        });
-      }
+      if (writing?.side === k) return endWriting();
+      const el = $('#' + k + ' .active')?.closest('[data-from]') || fragments(k)[0];
+      if (el) beginWriting(el);
+      else toast('当前没有可编辑的差异，请切换全文。');
       return;
     }
     case 'undoRight':
@@ -3374,48 +4737,47 @@ async function act(a, k, e) {
         delete w.tempUndo;
       }
       return;
-    case 'previewDraft':
-    case 'pure':
-      return pop(
-        '完整正文 · ' + pNow().name,
-        area('fullDraft', a === 'pure' ? view.raw : prepared().next, 16) +
-          note('确认后将更新整个条目的正文。'),
-        () => {
-          w.right.part = null;
-          writeLeft(lineEnd(V('fullDraft'), view.raw), '采用定稿全文');
-        },
-        '更新整条正文',
-        true,
+    case 'readBase':
+      return panel(
+        '本轮打开时的原文',
+        '<div class="pure">' + esc(textOf(by(w.base, w.id)) || '本轮新增条目，打开时没有正文。') + '</div>',
       );
-    case 'fillNew':
-    case 'fillOld':
-      st.draft.s = a === 'fillNew' ? view.b.slice(...st.draft.r) : view.a.slice(...st.draft.l);
-      draftUI();
-      schedule();
-      return;
-    case 'hideDraft':
-      delete st.draft;
-      $('#draft').hidden = true;
-      schedule();
-      return;
+    case 'pure':
+      return panel('原文 · 只读', '<div class="pure">' + esc(view.raw) + '</div>');
+    case 'resumeText':
+      return selectEntry(w.right.forId);
     case 'pairs':
       return pairList();
+    case 'addExclusive':
+      return batchPairs(doc(w.right.key), [[null, rightOnlyId]]);
     case 'bulkPair':
       return batchPairs(
         doc(V('cmpDoc')),
         all('.pairpick:checked').map((e) => JSON.parse(e.value)),
       );
+    case 'pairStep': {
+      const list = filteredPairs(doc(w.right.key));
+      const i = list.findIndex((r) =>
+        rightOnlyId ? r.q?.identifier === rightOnlyId : r.p?.identifier === w.id,
+      );
+      const pos = pairRows(doc(w.right.key));
+      const current = pos.findIndex((r) =>
+        rightOnlyId ? r.q?.identifier === rightOnlyId : r.p?.identifier === w.id,
+      );
+      const next =
+        i >= 0
+          ? list[i + +k]
+          : +k > 0
+            ? list.find((r) => pos.indexOf(r) > current)
+            : [...list].reverse().find((r) => pos.indexOf(r) < current);
+      if (!next) return toast(list.length ? '已到列表边界' : '可切换到全部条目');
+      choosePair(next.p?.identifier, next.q?.identifier);
+      $('.pair-side.current')?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     case 'pairGo': {
-      const d = doc(V('cmpDoc')),
-        [id, j] = JSON.parse(k);
-      if (!id) return batchPairs(d, [[null, j]]);
-      dismiss();
-      w.id = id;
-      if (!j) {
-        tab = 0;
-        return render();
-      }
-      return setRight({ key: d.key, id: j });
+      const [id, j] = JSON.parse(k);
+      return choosePair(id, j);
     }
     case 'pairConfig':
     case 'pairOrder': {
@@ -3457,6 +4819,11 @@ async function act(a, k, e) {
       return;
     }
     case 'ref':
+      if (entryProps) {
+        entryProps = false;
+        refOpen = true;
+        return render();
+      }
       refOpen = !refOpen;
       if (refOpen && !$('#drawer')) {
         tab = 0;
@@ -3496,21 +4863,10 @@ async function act(a, k, e) {
       $('#mac').value = k;
       return;
     case 'regex':
-      return regexDialog();
-    case 'check': {
-      pop(
-        '检查当前顺序组',
-        sel('trig', ['normal', 'continue', 'impersonate', 'swipe', 'regenerate', 'quiet'], 'normal') +
-          note('按正文与当前启用顺序检查。动态占位、跨行宏、代码示例和第三方脚本可能影响实际发送结果。') +
-          '<div id="checks"></div>',
-      );
-      const fill = () =>
-        ($('#checks').innerHTML =
-          E.check(w.data, w.g, V('trig')).map(note).join('') || note('没有发现明显异常'));
-      fill();
-      $('#trig').onchange = fill;
-      return;
-    }
+    case 'beauty':
+      return effects(a === 'regex' ? 'regex' : 'style');
+    case 'check':
+      return inspectOrder();
     case 'copySummary':
       return copy(listId.text);
     case 'ops':
@@ -3613,8 +4969,7 @@ async function act(a, k, e) {
         render();
       });
     }
-    case 'merge':
-      return mergeDialog();
+
     case 'collect':
       return collect();
     case 'libNew':
@@ -3680,29 +5035,68 @@ async function act(a, k, e) {
     case 'minus': {
       const i = +k,
         j = a === 'up' ? i - 1 : i + 1;
-      if (a === 'minus') basket.splice(i, 1);
+      if (a === 'minus')
+        return ask('移出拼接区', '仅移出这项临时素材，资料库和预设原文仍保留。', () => {
+          basket.splice(i, 1);
+          bucket();
+        });
       else if (basket[j]) [basket[i], basket[j]] = [basket[j], basket[i]];
       bucket();
       return;
     }
   }
 }
-shadow.addEventListener('pointerup', () => {
-  rememberRange();
+shadow.addEventListener('pointerup', (e) => {
+  if (e.target.closest('.difftext,#editor,#refbody')) rememberRange();
+  if (tab === 1 && !compareOverview && !rightOnlyId && $('#scope')) {
+    const side = e.target.closest('#a,#b')?.id;
+    if (side && currentRange(side)) {
+      state().scope = $('#scope').value = 'selection';
+      delete state().draft;
+    }
+    updateScope();
+  }
+});
+shadow.addEventListener('dblclick', (e) => {
+  const el = e.target.closest('.difftext [data-from]');
+  if (!el || !['a', 'b'].includes(el.closest('.difftext').id)) return;
+  if (!writing?.el.contains(e.target) && e.target.closest('[data-idx]'))
+    selectMark(+e.target.closest('[data-idx]').dataset.idx);
+  beginWriting(el, e);
+});
+shadow.addEventListener('input', (e) => {
+  if (writing?.el === e.target) recordTyping();
 });
 shadow.addEventListener('click', (e) => {
+  const tip = e.target.closest('.hint');
+  if (tip) {
+    e.preventDefault();
+    toast(tip.title, 5500);
+    return;
+  }
   const b = e.target.closest('[data-act]'),
     m = e.target.closest('[data-idx]');
+  if (writing?.el.contains(e.target)) {
+    if (!writing.dirty && m && e.detail < 2 && !currentRange(writing.side)) selectMark(+m.dataset.idx);
+    return;
+  }
   if (b) {
+    if (writing && b.dataset.act !== 'writeSide') endWriting(false);
     act(b.dataset.act, b.dataset.k, e).catch(warn);
     return;
   }
-  if (m) {
+  if (m && e.detail < 2) {
     const rg = rangeFrom(m.closest('.difftext'));
-    if (!rg || rg[0] === rg[1]) newIndex(+m.dataset.idx);
+    if (!rg || rg[0] === rg[1]) selectMark(+m.dataset.idx);
   }
 });
+
 shadow.addEventListener('input', (e) => {
+  if (e.target.id === 'pairSearch') {
+    filter = e.target.value;
+    if (compareOverview) overviewList();
+    else pairSideList();
+  }
   if (e.target.id === 'find') {
     filter = V('find');
     list();
@@ -3712,20 +5106,98 @@ shadow.addEventListener('input', (e) => {
   if (e.target.id === 'histQuery') histList();
 });
 shadow.addEventListener('change', (e) => {
+  if (writing) endWriting(false);
+  if (e.target.id.startsWith('ignore_')) {
+    S.filter[e.target.id.slice(7)] = e.target.checked;
+    resetPosition();
+    review();
+    schedule();
+    return;
+  }
   switch (e.target.id) {
+    case 'cmpLeft': {
+      const old = w.right.key,
+        left = w.key;
+      let key = e.target.value;
+      if (key.startsWith('saved:')) {
+        const n = key.slice(6);
+        key = create(livePreset(n), n, true, false).key;
+      }
+      switchDoc(key);
+      tab = 1;
+      compareOverview = true;
+      const other = old && old !== w.key ? old : left;
+      if (w.right.key !== other) openComparison(other);
+      else {
+        autoMatch();
+        render();
+        schedule();
+      }
+      break;
+    }
+    case 'cmpDoc':
+      openComparison(e.target.value);
+      break;
+    case 'pairFilter':
+      compareFilter = e.target.value;
+      if (compareOverview) overviewList();
+      else pairSideList();
+      break;
+    case 'leftEntry':
+      selectEntry(e.target.value);
+      break;
+    case 'matchLeft':
+    case 'rightEntry': {
+      const fromRight = e.target.id === 'matchLeft';
+      const id = fromRight ? rightOnlyId : e.target.value;
+      if (fromRight) {
+        if (!e.target.value) return;
+        w.id = e.target.value;
+        rightOnlyId = '';
+        inFocus = false;
+        readSide = '';
+      }
+      w.right.overrides ??= {};
+      for (const [key, v] of Object.entries(w.right.overrides))
+        if (id && v === id) delete w.right.overrides[key];
+      if (id) w.right.overrides[w.id] = id;
+      else delete w.right.overrides[w.id];
+      pairCache = null;
+      autoMatch();
+      delete w.reviews[w.id];
+      pairCache = null;
+      lastRange = {};
+      render();
+      schedule();
+      break;
+    }
+    case 'diffJump':
+      if (e.target.value !== '') newIndex(+e.target.value);
+      break;
+    case 'groupId': {
+      finish();
+      w.g = +e.target.value;
+      selected.clear();
+      groupMenu = false;
+      pairCache = null;
+      render();
+      schedule();
+      break;
+    }
     case 'docs':
       switchDoc(e.target.value);
       break;
     case 'mode':
       S.filter.mode = e.target.value;
-      resetReview();
+      resetPosition();
       review();
       schedule();
       break;
     case 'scope':
       state().scope = e.target.value;
       delete state().draft;
-      $('#draft').hidden = true;
+
+      updateScope();
       schedule();
       break;
     case 'refsel':
@@ -3779,10 +5251,17 @@ document.addEventListener(
       return;
     }
     if (root.hidden) return;
+    if (e.isComposing) return;
+    if (writing && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return endWriting();
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!$('#layer').hidden) dismiss();
+      else if (!$('#dock').hidden) undock();
       else if (refOpen) {
         refOpen = false;
         drawer();
@@ -3792,9 +5271,42 @@ document.addEventListener(
       } else close();
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
+      endWriting(false);
       if ($('#layer').hidden) saveDialog();
-    } else if (tab === 1 && e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key) && $('#layer').hidden) {
+    } else if (
+      tab === 0 &&
+      !parameterPage &&
+      $('#layer').hidden &&
+      e.altKey &&
+      ['ArrowUp', 'ArrowDown'].includes(e.key) &&
+      !['INPUT', 'TEXTAREA', 'SELECT'].includes(shadow.activeElement?.tagName)
+    ) {
       e.preventDefault();
+      const ids0 = chosen().map((p) => p.identifier),
+        o = order(w.data, w.g).map((p) => p.identifier);
+      const pos = o.map((id, i) => (ids0.includes(id) ? i : -1)).filter((i) => i >= 0);
+      if (!pos.length) return;
+      const down = e.key === 'ArrowDown',
+        target = o[down ? Math.max(...pos) + 1 : Math.min(...pos) - 1];
+      if (target)
+        try {
+          const saved = [...selected];
+          move(ids0, target, down);
+          selected = new Set(saved);
+          sidebar();
+        } catch (err) {
+          warn(err);
+        }
+    } else if (
+      tab === 1 &&
+      !compareOverview &&
+      !rightOnlyId &&
+      e.altKey &&
+      ['ArrowUp', 'ArrowDown'].includes(e.key) &&
+      $('#layer').hidden
+    ) {
+      e.preventDefault();
+      endWriting(false);
       step(e.key === 'ArrowUp' ? -1 : 1);
     }
   },
