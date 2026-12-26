@@ -1762,3 +1762,229 @@ button:disabled {
     line-height: 1.3;
   }
 }
+.audit {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 15px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.audit small {
+  margin-right: 6px;
+}
+#app .audit button {
+  font-size: 13px;
+  padding: 6px 8px;
+}
+#app aside .audit {
+  padding: 2px 0 8px;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#app aside .audit small {
+  text-align: center;
+  font-size: 12px;
+  margin: 0;
+}
+#app aside .audit button {
+  font-size: 12px;
+  padding: 5px 2px;
+}
+#app aside .sfoot button {
+  font-size: 12px;
+  padding: 7px 3px;
+}
+#app .progressText {
+  display: block;
+  font-weight: 500;
+  color: var(--fg);
+  font-size: 13px;
+}
+#app .pair-side small {
+  color: var(--main);
+}
+#app .pair-kind {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app #dock:has(#filesPage) {
+  width: min(50vw, 540px);
+}
+#filesPage h3 {
+  font-size: 16px;
+  margin: 18px 0 4px;
+  overflow-wrap: anywhere;
+}
+#filesPage section {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+#filesPage p {
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 6px 0 0;
+}
+#filesPage button {
+  font-weight: 600;
+}
+#app #scopeInfo {
+  border-bottom: 1px solid var(--line);
+}
+#app .actions {
+  flex-wrap: wrap;
+}
+#app .actions button {
+  padding: 7px 6px;
+}
+#app .actions [data-act='use'] {
+  font-weight: 600;
+}
+#app .actions i {
+  min-width: 0;
+}
+#app .actions > [data-act='jumpKeep'],
+#app .actions > [data-act='revisit'],
+#app .actions > [data-act='nextTodo'] {
+  font-size: 12px;
+}
+@media (max-width: 1150px) {
+  #app header [data-act='native'] {
+    display: none;
+  }
+  #app .actions > small {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  #app #dock:has(#filesPage) {
+    width: 100%;
+  }
+  #app .audit {
+    padding: 4px 6px;
+    overflow: auto;
+    flex-wrap: nowrap;
+  }
+  #app .audit small {
+    display: none;
+  }
+  #app .audit button {
+    flex-shrink: 0;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+  #app footer {
+    overflow-x: auto;
+  }
+  #app footer button {
+    flex-shrink: 0;
+    font-size: 12px;
+    padding: 5px 4px;
+  }
+  #app .actions button {
+    padding: 4px;
+  }
+}
+
+#app #macroBrowser .bar input {
+  flex: 1;
+  min-width: 80px;
+}
+#macroBrowser p,
+#macHint,
+#wizard #fxCode {
+  font-size: 13px;
+  line-height: 1.55;
+}
+#macros .block {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  width: 100%;
+  margin-top: 5px;
+}
+#app #macroBrowser #mac {
+  font-size: 15px;
+}
+#wizard #fxCode pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 135px;
+  overflow: auto;
+}
+#app #wizard #looks {
+  gap: 5px;
+  max-height: 155px;
+  overflow: auto;
+  padding: 4px 0;
+}
+#app #wizard #looks button {
+  font-size: 13px;
+  padding: 6px 8px;
+}
+#app #wizard #fxSettings {
+  margin: 5px 0;
+}
+#app #wizard #fxSettings label {
+  font-size: 13px;
+}
+#fxSettings input[type='color'] {
+  width: 58px;
+  padding: 1px;
+  height: 34px;
+}
+#wizard #groups:empty {
+  display: none;
+}
+#app #wizard #groups small {
+  align-self: center;
+}
+#app #wizard #fxSettings .bar {
+  align-items: flex-end;
+}
+#app #wizard #fxSettings .field {
+  flex: 1;
+}
+#app #wizard #fxSettings input[type='text'] {
+  padding: 6px;
+}
+#app #wizard #fxSettings select {
+  max-width: 75px;
+  display: block;
+}
+#app #wizard details {
+  margin: 9px 0;
+}
+#app #wizard #parts {
+  font-size: 14px;
+  font-weight: 600;
+}
+#app #wizard #looks button:hover {
+  border-color: var(--main);
+}
+
+#app #wizard #looks {
+  max-height: none;
+  overflow: visible;
+}
+#wizard #fxSaved pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+}
+#app .audit small {
+  white-space: nowrap;
+}
+#app #wizard #groups {
+  align-items: center;
+  flex-wrap: wrap;
+}
+#app #macroBrowser #macros button {
+  line-height: 1.5;
+}
+#app .pair-side small {
+  line-height: 1.5;
+}

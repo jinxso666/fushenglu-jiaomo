@@ -78,7 +78,7 @@ let compareOverview = true,
   parameterPage = false,
   groupMenu = false,
   multiMode = false,
-  compareFilter = 'changed',
+  compareFilter = 'round',
   pairCache = null;
 let db,
   S,
@@ -295,6 +295,7 @@ function create(data, name, saved = false, activate = true) {
     session: uid(),
     right: {},
     reviews: {},
+    audit: {},
     pin: [],
     notes: {},
     locks: [],
@@ -508,7 +509,7 @@ function close() {
 }
 function header() {
   $('header').innerHTML =
-    `<button data-act="side" class="brand" title="显示或收起条目目录">${icon}<strong>浮生录·校墨</strong></button><nav>${modes.map((m, i) => button('tab', m, tab === i ? 'on' : '', i).replace('>' + m, '>' + svg(glyph[i]) + m)).join('')}</nav><i></i><small id="saveStatus">${writeFailed ? '未保存！' : '本地草稿'}</small>${button('open', '打开')}${button('save', '保存到酒馆', 'primary')}${button('help', '说明', 'plain')}${button('settings', '设置', 'plain')}${button('close', '×', 'plain big', '', '关闭校墨')}</button>`.replace(
+    `<button data-act="side" class="brand" title="显示或收起条目目录">${icon}<strong>浮生录·校墨</strong></button><nav>${modes.map((m, i) => button('tab', m, tab === i ? 'on' : '', i).replace('>' + m, '>' + svg(glyph[i]) + m)).join('')}</nav><i></i><small id="saveStatus">${writeFailed ? '未保存！' : '本地草稿'}</small>${button('open', '打开')}${button('save', '保存到酒馆', 'primary', '', '保存当前原预设草稿到酒馆并切换使用，默认另存。')}${button('native', '收起到酒馆', 'plain', '', '打开酒馆原生管理，按 Alt + Shift + J 回到校墨') + button('help', '说明', 'plain')}${button('settings', '设置', 'plain')}${button('close', '×', 'plain big', '', '关闭校墨')}</button>`.replace(
       '</button></button>',
       '</button>',
     );
@@ -516,12 +517,12 @@ function header() {
 function footer() {
   $('footer').innerHTML =
     button('side', '☰', 'plain', '', '条目目录') +
-    button('undo', '↶ 撤销', 'plain') +
+    button('undo', tab === 1 && !compareOverview ? '↶ 撤销原文' : '↶ 撤销', 'plain') +
     button('redo', '↷ 重做', 'plain') +
     '<small id="stat"></small><i></i>' +
-    button('snapshot', '保存版本', 'plain') +
-    button('export', '导出预设', 'plain') +
-    button('more', '更多 ⋯', 'plain');
+    button('snapshot', '保存版本', 'plain', '', '仅存入当前浏览器的校墨历史，不写入酒馆') +
+    button('more', '导出与备份', 'plain', '', '导出预设 JSON、备份所有数据、归档或移除本地草稿') +
+    button('goBack', '← 返回', 'plain', '', '先收起侧栏，再回到上次查看的页面或条目。不会撤销正文。');
   stat();
 }
 function stat() {
@@ -913,9 +914,219 @@ function resetReview() {
   lastRange = {};
   inFocus = false;
 }
+// Reviews are local to a pair of drafts, order lists and mapped entries.
+function ledger(d) {
+  const key = JSON.stringify([d.key, w.g, d.g]);
+  w.audit ??= {};
+  return (w.audit[key] ??= { items: {}, overrides: {} });
+}
+function reviewState(d, left, right) {
+  const items = ledger(d).items,
+    k = JSON.stringify([left || null, right || null]);
+  if (!items[k]) {
+    const old = left && w.reviews?.[left];
+    items[k] = old?.marks ? clone(old) : { idx: 0, marks: {}, manual: [] };
+    if (old) delete w.reviews[left];
+  }
+  return items[k];
+}
 function state() {
+  const d = doc(w.right.key);
+  if (d) return reviewState(d, w.id, w.right.id);
   const k = w.id || '_';
   return (w.reviews[k] ??= { idx: 0, marks: {}, manual: [] });
+}
+function signatures(a, b, manual) {
+  const changes = E.compare(a, b, S.filter, manual);
+  const freq = new Map();
+  for (const [i, h] of changes.entries()) {
+    const key = fingerprint(h, a, b),
+      n = freq.get(key) || 0;
+    h.key = n ? key + '-' + n : key;
+    freq.set(key, n + 1);
+    h.index = i;
+  }
+  return changes;
+}
+// Count per entry, keeping structural decisions separate from text decisions.
+const countMemo = new WeakMap();
+// Retain a decision when a nearby edit only shifts its offsets. Never guess
+// which identical phrase moved when an edit intersects the reviewed text.
+function relocate(before, after) {
+  let n = 0,
+    end = before.length,
+    last = after.length;
+  if (before === after) return (a, b) => [a, b];
+  while (n < end && n < last && before[n] === after[n]) n++;
+  while (end > n && last > n && before[end - 1] === after[last - 1]) {
+    end--;
+    last--;
+  }
+  return (a, b) => (b <= n ? [a, b] : a >= end ? [a + last - end, b + last - end] : null);
+}
+function carryMarks(st, prev, a, b, hs) {
+  if (!prev || (prev.a === a && prev.b === b) || !prev.hs.some((z) => st.marks[z.key])) return;
+  const l = relocate(prev.a, a),
+    r = relocate(prev.b, b);
+  const now = new Map(hs.map((z) => [[z.type, z.a, z.x, z.b, z.y].join('|'), z.key]));
+  for (const old of prev.hs) {
+    const flag = st.marks[old.key];
+    if (!flag) continue;
+    const x = l(old.a, old.x),
+      y = r(old.b, old.y);
+    if (!x || !y) continue;
+    const key = now.get([old.type, ...x, ...y].join('|'));
+    if (key && !st.marks[key]) st.marks[key] = flag;
+  }
+}
+function tally(d, r) {
+  const st = reviewState(d, r.p?.identifier, r.q?.identifier);
+  if (r.types.length) st.seen = true;
+  const a = textOf(r.p),
+    b = textOf(r.q);
+  const opt = JSON.stringify([S.filter, st.manual]);
+  let memo = countMemo.get(st);
+  if (!memo || memo.a !== a || memo.b !== b || memo.opt !== opt) {
+    const hs = r.types.includes('正文') ? signatures(a, b, st.manual) : [];
+    carryMarks(st, memo, a, b, hs);
+    memo = { a, b, opt, hs, keys: hs.map((h) => h.key) };
+    countMemo.set(st, memo);
+  }
+  const keys = memo.keys,
+    keep = keys.filter((k) => st.marks[k] === 'keep').length,
+    later = keys.filter((k) => st.marks[k] === 'later').length;
+  const structural = r.types.filter((t) => t !== '正文');
+  const meta = (p) => p && { ...p, content: r.p && r.q ? undefined : p.content };
+  const sig = structural.length
+    ? JSON.stringify([
+        structural,
+        meta(r.p),
+        meta(r.q),
+        r.i,
+        r.j,
+        entry(w.data, r.p?.identifier, w.g)?.enabled,
+        entry(d.data, r.q?.identifier, d.g)?.enabled,
+      ])
+    : '';
+  const decision = !!sig && sig === st.accepted;
+  const hidden = r.types.includes('正文') && !keys.length;
+  const pending = keys.length - keep - later;
+  const open = pending > 0 || (!!sig && !decision) || hidden;
+  const settled = !r.types.length && !!st.seen;
+  const parts = [];
+  if (pending) parts.push('未审 ' + pending);
+  if (later) parts.push('待复看 ' + later);
+  if (keep) parts.push('已保留 ' + keep);
+  if (hidden) parts.push('差异已过滤');
+  if (sig) parts.push(decision ? '已保留条目差异' : structural.join('、') + '待审');
+  if (settled) parts.push('✓ 已对齐');
+  return {
+    st,
+    sig,
+    decision,
+    open,
+    settled,
+    later,
+    keep,
+    hidden,
+    pending,
+    kept: keep > 0 || decision,
+    text: parts.join(' · ') || '相同',
+  };
+}
+function auditedRows(d) {
+  const rows = pairRows(d);
+  for (const row of rows) row.progress = tally(d, row);
+  return rows;
+}
+function reviewCounts(d) {
+  const rows = auditedRows(d);
+  const n = (k) => rows.filter((r) => r.progress[k]).length;
+  return [
+    ['round', '本轮', rows.filter((r) => r.progress.st.seen).length],
+    ['pending', '未审', n('open')],
+    ['again', '待复看', n('later')],
+    ['kept', '已保留', n('kept')],
+    ['settled', '已对齐', n('settled')],
+  ];
+}
+function totals(d) {
+  const counts = reviewCounts(d),
+    remaining = pairRows(d).filter((r) => r.progress.open || r.progress.later).length;
+  return (
+    '<div class="audit" title="按条目统计。同一条可以有未审、待复看和已保留的不同内容。"><small>剩 ' +
+    remaining +
+    ' 条</small>' +
+    counts
+      .map(([key, name, n]) =>
+        button(
+          'auditFilter',
+          name + ' ' + n,
+          key === compareFilter ? 'soft' : 'plain',
+          key,
+          '查看' + name + '条目',
+        ),
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function matchRow(row) {
+  return rightOnlyId ? row.q?.identifier === rightOnlyId : row.p?.identifier === w.id;
+}
+function nextAudit() {
+  const d = doc(w.right.key);
+  if (!d) return;
+  const rows = auditedRows(d),
+    i = rows.findIndex(matchRow);
+  const ordered = rows.slice(i + 1).concat(rows.slice(0, i + 1));
+  const next = ordered.find((r) => r.progress.open) || ordered.find((r) => r.progress.later);
+  if (!next) return toast('本轮条目已全部核对。');
+  if (next.progress.hidden) toast('有差异被过滤，点「忽略格式与标点」中的「全部显示」核对。');
+  compareFilter = 'round';
+  filter = '';
+  choosePair(next.p?.identifier, next.q?.identifier);
+}
+function decisionButton(r) {
+  if (!r?.progress.sig) return '';
+  return button(
+    'confirmRow',
+    r.progress.decision ? '取消保留条目差异' : '保留' + r.types.filter((t) => t !== '正文').join('、'),
+    'soft',
+    pairKey(r),
+    '只标记这条的非正文差异，不改动任何预设',
+  );
+}
+function decideRow(k) {
+  const d = doc(w.right.key),
+    r = auditedRows(d).find((x) => pairKey(x) === k);
+  if (!r?.progress.sig) return;
+  r.progress.st.accepted = r.progress.decision ? '' : r.progress.sig;
+  schedule();
+  render();
+}
+function refreshIndex() {
+  if (tab !== 1 || compareOverview || !doc(w.right.key) || !$('#pairFilter')) return;
+  const top = $('#list')?.scrollTop || 0;
+  comparisonSidebar(top);
+}
+function filterAudit(k) {
+  compareFilter = k;
+  const d = doc(w.right.key);
+  if (!d) return;
+  if (compareOverview) {
+    $('#pairFilter').value = k;
+    $('.audit').outerHTML = totals(d);
+    overviewList();
+  } else comparisonSidebar();
+}
+function goKept() {
+  const { hs, st } = view;
+  for (let i = 1; i <= hs.length; i++) {
+    const j = (i + st.idx) % hs.length;
+    if (st.marks[hs[j].key] === 'keep') return newIndex(j);
+  }
+  toast('点「保留」可标明故意留下的差异。');
 }
 function autoMatch() {
   const d = doc(w.right.key);
@@ -1116,11 +1327,11 @@ function compute() {
   }
   let a = part ? raw.slice(part.start, part.end) : raw,
     b = r.s;
-  const hs = r.missing ? [] : E.compare(a, b, S.filter, st.manual);
-  hs.forEach((h, k) => {
-    h.key = fingerprint(h, a, b);
-    h.index = k;
-  });
+  const hs = r.missing ? [] : signatures(a, b, st.manual);
+  if (r.d) {
+    const row = pairRows(r.d).find(matchRow);
+    if (row) tally(r.d, row);
+  }
   if (st.anchor != null) {
     const i = hs.findIndex((h) => h.a >= st.anchor && !st.marks[h.key]);
     st.idx =
@@ -1280,7 +1491,6 @@ function changeCaption(z) {
 }
 function review() {
   endWriting(false);
-  endWriting(false);
   undock();
   if (!pNow()) {
     tab = 0;
@@ -1290,17 +1500,18 @@ function review() {
   compute();
   let { a, b, raw, r, hs, h, st, part } = view;
   const d = doc(w.right.key);
-  const pair = d ? pairRows(d).find((row) => row.p?.identifier === w.id) : null;
+  const pair = d ? auditedRows(d).find(matchRow) : null;
+  if (d) refreshIndex();
   const done = hs.filter((x) => st.marks[x.key]).length,
     later = hs.filter((x) => st.marks[x.key] === 'later').length;
   const pane = (
     side,
     name,
     desc,
-  ) => `<div class="pane"><div class="bar"><b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '双击修改', 'plain', side, '双击正文原位修改，或点这里开始。直接写入本栏草稿。')}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane"><div class="bar"><b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '双击修改', 'plain', side, '双击正文原位修改，或点这里开始。直接写入本栏草稿。')}${side === 'b' ? button('undoRight', '↶ 撤销', 'plain', '', '撤销修改稿操作') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   $('main').innerHTML =
-    `<div class="title">${d ? button('pairs', '← 返回对比总览', 'soft') : button('compare', '选择预设')}<h2>${esc(pNow().name || '对比')}</h2><small>${esc(part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : w.name)}</small><i></i>${button('ref', '查阅')}${d ? '' : button('paste', '粘贴对比')}${button('focus', inFocus ? '返回全文' : '专注审稿', 'soft')}</div>
+    `<div class="title">${d ? button('pairs', '← 返回对比总览', 'soft') : button('compare', '选择预设')}<h2>${esc(pNow().name || '对比')}</h2><small>${esc(part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : w.name)}</small><i></i>${decisionButton(pair)}${button('ref', '查阅')}${d ? '' : button('paste', '粘贴对比')}${button('focus', inFocus ? '返回全文' : '专注审稿', 'soft')}</div>
  ${d ? cmpToolbar() : ''}<div class="tools">
  ${sel(
    'mode',
@@ -1323,9 +1534,11 @@ function review() {
   if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin', button('undoExchange', '撤销互换', 'soft'));
   if (refOpen) drawer();
   requestAnimationFrame(() => {
-    if (tab !== 1 || compareOverview || rightOnlyId || writing) return;
+    if (tab !== 1 || compareOverview || rightOnlyId || writing || st !== view.st) return;
     align();
-    let bypass = false;
+    let bypass = false,
+      locating = true;
+    requestAnimationFrame(() => (locating = false));
     for (let side of ['a', 'b']) {
       const el = $('#' + side);
       if (!el) continue;
@@ -1334,7 +1547,7 @@ function review() {
         if (bypass) return;
         let other = $('#' + (side === 'a' ? 'b' : 'a'));
         if (!inFocus && !S.only) st[side + 'Scroll'] = el.scrollTop;
-        if (!S.sync || !other || inFocus || S.only || view.h?.type === '移动') return;
+        if (locating || !S.sync || !other || inFocus || S.only || view.h?.type === '移动') return;
         bypass = true;
         other.scrollTop = el.scrollTop;
         requestAnimationFrame(() => (bypass = false));
@@ -1476,6 +1689,7 @@ function reviewBar(h, hs, st, done, later) {
           '标记并转到下一处未审差异',
         ) +
         button('nextTodo', '未审 ' + (hs.length - done), 'plain', '', '跳到下一处未审差异') +
+        button('jumpKeep', '已保留 ' + (done - later), 'plain', '', '逐处查看有意保留的原文') +
         button('revisit', '待复看 ' + later, later ? 'soft' : 'plain', '', '循环回到标记的差异')
       : '') +
     '<i></i><small>操作范围</small>' +
@@ -1575,6 +1789,8 @@ function updateScope() {
   const move = h?.type === '移动' && !['selection', 'whole'].includes(scope);
   useBtn.textContent = move ? '原文按修改稿移位' : '修改稿 → 原文';
   rev.textContent = '原文 → 修改稿';
+  rev.title = '用左侧原文替换右侧框内文字';
+  useBtn.title = move ? '把原文段落移到修改稿对应位置' : '用右侧修改稿替换左侧框内文字';
   ex.hidden = scope !== 'selection';
   const both = btn('both');
   if (both) {
@@ -1592,12 +1808,22 @@ function updateScope() {
     rev.disabled = !!lockedSide('b') || move;
     ex.disabled = !!(rev.disabled || useBtn.disabled || !currentRange('a') || !currentRange('b'));
     if (l[0] === l[1] && r[0] !== r[1]) {
-      useBtn.textContent = '插入原文';
-      rev.textContent = '删除修改稿框内文字';
+      useBtn.textContent = '补到原文';
+      useBtn.title = '把右侧框内文字补到左侧空位';
+      rev.textContent = '删除修改稿选文';
+      rev.title = '只删除右侧框内文字';
+    } else if (r[0] === r[1] && l[0] !== l[1]) {
+      useBtn.textContent = '删除原文选文';
+      useBtn.title = '只删除左侧框内文字';
+      rev.textContent = '补到修改稿';
+      rev.title = '把左侧框内文字补到右侧空位';
+    } else if (!move) {
+      useBtn.textContent = '替换原文';
+      rev.textContent = '替换修改稿';
     }
-    if (r[0] === r[1] && l[0] !== l[1]) {
-      useBtn.textContent = '删除原文框内文字';
-      rev.textContent = '插入修改稿';
+    if (scope === 'whole') {
+      useBtn.textContent = view.part ? '覆盖原文选区' : '覆盖整条原文';
+      rev.textContent = view.part ? '覆盖修改稿选区' : '覆盖整条修改稿';
     }
   } catch (e) {
     paintRanges();
@@ -1750,6 +1976,7 @@ function endWriting(repaint = true) {
     b.classList.remove('soft');
   }
   finish();
+  if (dirty && tab === 1) refreshIndex();
   if (repaint && dirty) {
     rememberScroll();
     render();
@@ -1802,8 +2029,6 @@ function reverseWrite() {
     rightWrite(next, '原文 → 修改稿');
     toast('已写入修改稿，可点修改稿栏的撤销。');
   };
-  if (state().scope === 'whole') return ask('用原文覆盖修改稿的全部对比内容', '只改修改稿，不动原文。', go);
-  if (!value && r[1] > r[0]) return ask('删除修改稿框内文字', view.b.slice(...r), go);
   go();
 }
 function exchange() {
@@ -1905,21 +2130,8 @@ function writeLeft(next, label) {
 }
 function use(both = false) {
   if (view.r.missing) throw Error('请先选择修改稿');
-  const { next, scope } = prepared(both);
+  const { next } = prepared(both);
   const doit = () => writeLeft(next, '采用 · ' + view.r.name + ' → ' + pNow().name);
-  if (
-    scope === 'whole' ||
-    (scope !== 'selection' && view.h?.type === '删除') ||
-    (!next && view.raw) ||
-    (view.b.slice(...ranges()[1]) === '' && next.length < view.raw.length && view.h?.type !== '移动')
-  )
-    return pop(
-      '确认替换 · ' + pNow().name,
-      note('请核对替换后的完整正文，其他属性不会更改。') + area('final', next, 14),
-      () => writeLeft(lineEnd(V('final'), view.raw), '确认替换 · ' + view.r.name),
-      '确认写入草稿',
-      true,
-    );
   doit();
 }
 function diffList() {
@@ -2155,7 +2367,13 @@ function pairRows(d) {
   return rows;
 }
 function filteredPairs(d, query = filter) {
-  return pairRows(d).filter((r) => {
+  return auditedRows(d).filter((r) => {
+    const t = r.progress;
+    if (compareFilter === 'round' && !t.st.seen) return false;
+    if (compareFilter === 'pending' && !t.open) return false;
+    if (compareFilter === 'again' && !t.later) return false;
+    if (compareFilter === 'kept' && !t.kept) return false;
+    if (compareFilter === 'settled' && !t.settled) return false;
     if (compareFilter === 'changed' && !r.types.length) return false;
     if (compareFilter === 'left' && r.q) return false;
     if (compareFilter === 'right' && r.p) return false;
@@ -2197,11 +2415,11 @@ function openComparison(key) {
   }
   const d = doc(key);
   if (!d || d === w) throw Error('请选择另一份预设');
-  w.right = { key: d.key };
+  w.right = { key: d.key, overrides: ledger(d).overrides };
   resetReview();
   rightOnlyId = '';
   compareOverview = true;
-  compareFilter = 'changed';
+  compareFilter = 'round';
   filter = '';
   tab = 1;
   showSide = true;
@@ -2227,6 +2445,7 @@ function cmpFilters(d) {
   return sel(
     'pairFilter',
     [
+      ...reviewCounts(d).map(([k, name, n]) => [k, name + ' ' + n]),
       ['changed', '有差异 ' + rows.filter((r) => r.types.length).length],
       ['all', '全部 ' + rows.length],
       ...['正文', '移动', '配置', '名称'].map((t) => [
@@ -2254,7 +2473,8 @@ function overview() {
     '</div>' +
     cmpToolbar() +
     (d
-      ? '<div class="tools overview-tools">' +
+      ? totals(d) +
+        '<div class="tools overview-tools">' +
         cmpFilters(d) +
         '<input id="pairSearch" placeholder="搜索两份预设的标题或正文" value="' +
         esc(filter) +
@@ -2289,6 +2509,9 @@ function overviewList() {
           esc(r.how === '相似正文' ? '文字相似配对，需核对' : r.how || '') +
           '">' +
           esc(r.types.join(' · ') || '相同') +
+          '<b class="progressText">' +
+          esc(r.progress.text) +
+          '</b>' +
           (r.how === '相似正文' ? '<small>相似配对 ' + Math.round(r.score * 100) + '%</small>' : '') +
           '</span><button class="pair-name" data-act="pairGo" data-k="' +
           esc(pairKey(r)) +
@@ -2318,8 +2541,10 @@ function comparisonSidebar(top = 0) {
     esc(filter) +
     '">' +
     cmpFilters(d) +
+    totals(d) +
     '</div><div id="list"></div><div class="bar sfoot">' +
     button('pairStep', '↑ 上一条', 'plain', '-1') +
+    button('nextAudit', '下个未审', 'soft') +
     button('pairStep', '下一条 ↓', 'plain', '1') +
     '</div>';
   pairSideList();
@@ -2341,9 +2566,14 @@ function pairSideList() {
           '" title="' +
           esc((r.p?.name || '—') + ' / ' + (r.q?.name || '—')) +
           '"><span>' +
-          esc(r.p?.name || r.q?.name || '') +
+          esc(
+            (r.i >= 0 ? r.i + 1 : '—') +
+              ' · ' +
+              (r.p?.name || r.q?.name || '') +
+              (r.q && r.p && r.q.name !== r.p.name ? ' → ' + r.q.name : ''),
+          ) +
           '</span><small>' +
-          esc(r.types.join(' · ') || '相同') +
+          esc(r.progress.text) +
           (r.how === '相似正文' ? ' · 相似' : '') +
           '</small></button>',
       )
@@ -2367,9 +2597,16 @@ function choosePair(id, j) {
   if (id) {
     w.id = id;
     w.right.id = j || '';
-    state().idx = 0;
+    const row = pairRows(d).find(matchRow);
+    const st = state();
+    st.goto = true;
+    const keys = row ? (tally(d, row), countMemo.get(st)?.keys || []) : [];
+    const flag = compareFilter === 'again' ? 'later' : compareFilter === 'kept' ? 'keep' : '';
+    const idx = keys.findIndex((k) => (st.marks[k] || '') === flag);
+    st.idx = idx >= 0 ? idx : 0;
   }
   render();
+  $('.pair-side.current')?.scrollIntoView({ block: 'nearest' });
   schedule();
 }
 function previewExclusive() {
@@ -2385,6 +2622,7 @@ function previewExclusive() {
     '<h2>' +
     esc(p.name) +
     '</h2><small>修改稿独有</small><i></i>' +
+    decisionButton(auditedRows(d).find(matchRow)) +
     (builtin(p)
       ? note('酒馆内置条目不能重复添加')
       : button('addExclusive', '加入原预设（默认禁用）', 'primary')) +
@@ -2914,7 +3152,7 @@ function summary() {
     ' 至今</small><i></i>' +
     button('copySummary', '复制清单') +
     button('ops', '操作记录') +
-    button('archive', '归档本轮，开始新一轮') +
+    button('archive', '归档本轮，继续编辑', '', '', archiveInfo()) +
     '</div><div class="scrollpad"><p>共 ' +
     arr.length +
     ' 项变化　 ·　 多次改写只显示最终结果</p>' +
@@ -2954,12 +3192,11 @@ function snapshot() {
 function archive(drop = false) {
   return ask(
     drop ? '仅移除本地草稿 · ' + w.name : '归档本轮并开始新一轮',
-    drop
-      ? '仅移除这份校墨草稿，保留起始和最终版本。不会删除酒馆预设、其他对比稿或收藏。'
-      : '起始版和最终版会存入本地历史，当前稿成为新的对比起点，清空本轮撤销和审稿标记。不会写入酒馆。',
+    drop ? '仅移除这份校墨草稿，保留起始和最终版本。不会删除酒馆预设、其他对比稿或收藏。' : archiveInfo(),
     async () => {
       finish();
       const d = w;
+      trails.delete(d);
       record(d, '本次修改 · 起始版', 'archive', d.base);
       record(d, '本次修改 · 最终版', 'archive', d.data, '', { before: clone(d.base) });
       S.expiry[d.session] = Date.now();
@@ -2970,6 +3207,7 @@ function archive(drop = false) {
         undo: [],
         redo: [],
         reviews: {},
+        audit: {},
         right: {},
         changed: false,
       });
@@ -3111,7 +3349,7 @@ function restoreBackup() {
   chooseFile(async (s) => {
     const x = E.parse(s);
     if (x?.format !== 'jiaomo-backup-1' || !Array.isArray(x.workspace?.docs) || !Array.isArray(x.history))
-      throw Error('请选择「备份全部校墨数据」导出的文件，预设 JSON 请在「打开」中导入。');
+      throw Error('请选择「下载校墨完整备份 JSON」导出的文件，预设 JSON 请在「打开」中导入。');
     for (const d of x.workspace.docs) {
       validate(d.data);
       validate(d.base);
@@ -3141,6 +3379,13 @@ function restoreBackup() {
           d.disk = null;
           d.undo = [];
           d.redo = [];
+          if (d.audit)
+            d.audit = Object.fromEntries(
+              Object.entries(d.audit).map(([key, v]) => {
+                const [peer, i, j] = JSON.parse(key);
+                return [JSON.stringify([id(peer), i, j]), v];
+              }),
+            );
           if (d.right.key) d.right.key = id(d.right.key);
           S.docs.push(d);
         }
@@ -3161,7 +3406,7 @@ function restoreBackup() {
         }
         await flush();
         render();
-        toast('已合并，保留当前界面偏好');
+        toast('已追加独立副本，保留当前界面偏好');
       },
     );
   });
@@ -3382,34 +3627,218 @@ const macros = [
   ['注释', '// 注释内容', '发送前移除'],
   ['清除相邻换行', 'trim', '去除相邻换行'],
 ];
+function catalogue() {
+  const labels = {
+    utility: '排版与条件',
+    random: '随机与骰子',
+    names: '人物称呼',
+    character: '角色卡',
+    chat: '聊天记录',
+    time: '日期与时间',
+    variable: '变量',
+    prompts: '提示词',
+    state: '运行状态',
+    misc: '其他',
+    uncategorized: '扩展',
+  };
+  const cn = {
+    lastMessageId: '最后一条消息编号',
+    lastCharMessage: '最后一条角色消息',
+    firstIncludedMessageId: '包含的第一条消息编号',
+    firstDisplayedMessageId: '显示的第一条消息编号',
+    lastSwipeId: '最后一条候选回复编号',
+    currentSwipeId: '当前候选回复编号',
+    allChatRange: '聊天消息范围',
+    space: '空格',
+    noop: '空内容',
+    if: '条件判断',
+    else: '否则',
+    input: '输入框文字',
+    maxPrompt: '提示词上限',
+    maxContext: '上下文上限',
+    maxResponse: '回复长度上限',
+    reverse: '反转文字',
+    roll: '掷骰子',
+    pick: '按聊天固定选择',
+    banned: '禁用词',
+    outlet: '世界书出口',
+    group: '群聊成员',
+    groupNotMuted: '未静音成员',
+    notChar: '当前角色以外的成员',
+    charPrompt: '角色主提示词',
+    charInstruction: '角色历史后指令',
+    charDescription: '角色描述',
+    charPersonality: '性格',
+    charScenario: '情景',
+    persona: '用户设定',
+    mesExamplesRaw: '原始对话示例',
+    mesExamples: '对话示例',
+    charDepthPrompt: '角色深度提示词',
+    charCreatorNotes: '创作者备注',
+    charFirstMessage: '角色开场白',
+    charVersion: '角色卡版本',
+    model: '当前模型',
+    original: '原始提示词',
+    isMobile: '是否使用手机',
+    systemPrompt: '系统提示词',
+    lastGenerationType: '上次生成方式',
+    hasExtension: '检查扩展',
+    weekday: '星期',
+    isotime: '标准时间',
+    isodate: '标准日期',
+    datetimeformat: '自定日期时间格式',
+    idleDuration: '空闲时长',
+    timeDiff: '时间间隔',
+  };
+  const extra = [
+    ['排版与条件', 'space::2', '两个空格'],
+    ['排版与条件', 'reverse::示例', '例示'],
+    ['排版与条件', 'noop', '输出空内容'],
+    ['日期与时间', 'weekday', '今天是星期几'],
+    ['日期与时间', 'isodate', '年-月-日'],
+    ['日期与时间', 'isotime', '时分'],
+    ['日期与时间', 'datetimeformat::YYYY-MM-DD HH:mm', '自定义显示格式'],
+    ['日期与时间', 'idleDuration', '距离上次消息的时间'],
+    ['随机与骰子', 'roll::1d6', '1 至 6'],
+    ['随机与骰子', 'pick::甲::乙', '当前聊天中固定选择'],
+    ['人物称呼', 'group', '群聊角色名单'],
+    ['人物称呼', 'groupNotMuted', '可发言的成员'],
+    ['人物称呼', 'notChar', '其他参与者'],
+    ...[
+      'charDescription',
+      'charPersonality',
+      'charScenario',
+      'persona',
+      'mesExamplesRaw',
+      'mesExamples',
+      'charDepthPrompt',
+      'charCreatorNotes',
+      'charFirstMessage',
+      'charVersion',
+      'charPrompt',
+      'charInstruction',
+    ].map((x) => ['角色卡', x, '来自角色或用户设定']),
+    ...[
+      'lastMessageId',
+      'lastCharMessage',
+      'firstIncludedMessageId',
+      'firstDisplayedMessageId',
+      'currentSwipeId',
+      'lastSwipeId',
+    ].map((x) => ['聊天记录', x, '来自当前对话']),
+    ...['model', 'isMobile', 'lastGenerationType', 'maxPrompt', 'maxContext', 'maxResponse', 'input'].map(
+      (x) => ['运行状态', x, '由酒馆提供'],
+    ),
+  ];
+  const entries = new Map();
+  function item(category, title, k, detail) {
+    const name = k.split(/::| /)[0].toLowerCase();
+    entries.set(name, { category, title, code: '{{' + k + '}}', detail });
+  }
+  for (const [name, k, eg] of macros) item('常用', name, k, eg);
+  for (const [cat, k, hint] of extra) item(cat, cn[k.split('::')[0]], k, hint);
+  for (const global of ['', 'global'])
+    for (const [op, title, arg] of [
+      ['get', '读取', ''],
+      ['set', '设置', '::值'],
+      ['has', '检查是否存在', ''],
+      ['add', '增加', '::1'],
+      ['inc', '加一', ''],
+      ['dec', '减一', ''],
+      ['delete', '删除', ''],
+      ['getkey', '读取指定键', '::键名'],
+      ['setkey', '写入指定键', '::键名::值'],
+    ]) {
+      const token = op.replace('key', '') + global + 'var' + (op.endsWith('key') ? 'key' : '');
+      item(
+        '变量',
+        title + (global ? '全局' : '聊天') + '变量',
+        token + '::变量名' + arg,
+        (/^(get|has)/.test(op) ? '读取' : '执行会更改') + (global ? '跨聊天变量' : '当前聊天变量'),
+      );
+    }
+  let list = [];
+  try {
+    list = ctx()?.macros?.registry?.getAllMacros?.({ excludeHiddenAliases: true }) || [];
+  } catch {}
+  for (const m of list) {
+    if (!m?.name) continue;
+    const key = m.name.toLowerCase(),
+      old = entries.get(key);
+    const sample = m.exampleUsage?.find?.(
+      (x) => typeof x === 'string' && x.startsWith('{{') && x.endsWith('}}'),
+    );
+    const args = (m.unnamedArgDefs || []).slice(0, m.minArgs || 0).map((x) => x.name || '参数');
+    const code = old?.code || sample || '{{' + [m.name, ...args].join('::') + '}}';
+    const category = labels[m.category] || '扩展';
+    entries.set(key, {
+      category: old?.category || category,
+      title: old?.title || cn[m.name] || category + ' · ' + m.name,
+      code,
+      detail: old?.detail || m.description || '请核对扩展参数',
+      registered: true,
+    });
+  }
+  return [...entries.values()];
+}
 function macro() {
   guard();
-  const ed = $('#editor');
-  let [l, r] = lastRange.a || [textOf(pNow()).length, textOf(pNow()).length];
-  pop(
+  const ed = $('#editor'),
+    p = pNow(),
+    saved = textOf(p);
+  const pos = (i) => lineEnd(ed.value.slice(0, i), saved).length;
+  const l = pos(ed.selectionStart),
+    r = pos(ed.selectionEnd),
+    list = catalogue();
+  const cats = [...new Set(list.map((x) => x.category))];
+  panel(
     '插入宏',
-    '<input id="mq" placeholder="中文用途或宏名"><div id="macros"></div>' +
-      field('mac', '将插入以下内容，可调整参数', '{{user}}') +
-      note('示例值只作说明，不读取聊天内容，不运行宏。完整列表可在酒馆输入 /? macros 查看。'),
+    '<div id="macroBrowser"><div class="bar"><input id="mq" placeholder="搜中文用途或宏名">' +
+      sel('mCat', [['', '全部 ' + list.length], ...cats], '') +
+      '</div>' +
+      '<p>点宏查看写法，可改参数。这里只显示示例，不会执行。' +
+      (list.some((x) => x.registered) ? '已读取酒馆公开的宏。' : '当前显示内置示例。') +
+      '</p>' +
+      area('mac', '{{user}}', 2) +
+      '<small id="macHint">插入到原文光标位置。选中文字时将替换选区。</small><div id="macros"></div></div>',
     () => {
-      const p = pNow();
-      transact('插入宏', () => (p.content = splice(textOf(p), l, r, V('mac'))));
+      guard();
+      if (p !== pNow() || saved !== textOf(p)) throw Error('原文已变，请重新选择插入位置。');
+      const v = V('mac');
+      if (!v.trim()) throw Error('请选择一个宏');
+      transact('插入宏', () => (p.content = splice(saved, l, r, lineEnd(v, saved))));
       edit();
-      $('#editor').focus();
-      $('#editor').setSelectionRange(l + V('mac').length, l + V('mac').length);
+      const editor = $('#editor'),
+        i = saved.slice(0, l).replaceAll('\r', '').length + v.length;
+      editor.focus();
+      editor.setSelectionRange(i, i);
+      lastRange = {};
       schedule();
     },
-    '插入',
+    l === r ? '插入到光标位置' : '用宏替换所选文字',
   );
-  const fill = () =>
-    ($('#macros').innerHTML = macros
-      .filter((v) => v.join('').toLowerCase().includes(V('mq').toLowerCase()))
-      .map(([name, k, eg]) =>
-        button('macroPick', name + '　{{' + k + '}}　→　' + eg, 'block', '{{' + k + '}}'),
-      )
-      .join(''));
-  fill();
+  const fill = () => {
+    const q = V('mq').toLowerCase();
+    $('#macros').innerHTML =
+      list
+        .filter(
+          (t) =>
+            (!V('mCat') || t.category === V('mCat')) &&
+            [t.category, t.title, t.code, t.detail].join(' ').toLowerCase().includes(q),
+        )
+        .map((t) => button('macroPick', t.title + '　' + t.code, 'block', t.code, t.detail))
+        .join('') || note('没有匹配的宏。');
+  };
   $('#mq').oninput = fill;
+  $('#mCat').onchange = fill;
+  fill();
+  $('#macros').onclick = (e) => {
+    const el = e.target.closest('button');
+    if (!el) return;
+    e.stopPropagation();
+    $('#mac').value = el.dataset.k;
+    $('#macHint').textContent = el.title;
+  };
 }
 function runRules(source, rules) {
   return new Promise((resolve, reject) => {
@@ -3490,8 +3919,8 @@ function safePreview(preview, source) {
   let parent = preview;
   for (let token of source
     .slice(0, 8000)
-    .split(/(<\/?(?:details|summary|div|p|b|br|span|strong)\b[^>]*>)/gi)) {
-    let tag = token.match(/^<(\/?)(details|summary|div|p|b|br|span|strong)\b[^>]*>$/i);
+    .split(/(<\/?(?:details|summary|div|p|b|br|span|strong|em|u|s)\b[^>]*>)/gi)) {
+    let tag = token.match(/^<(\/?)(details|summary|div|p|b|br|span|strong|em|u|s)\b[^>]*>$/i);
     if (!tag) {
       parent.append(document.createTextNode(token));
       continue;
@@ -3505,22 +3934,127 @@ function safePreview(preview, source) {
       /\b(background|color|padding|border-radius|font-size)\s*:\s*(#[a-fA-F0-9]{6}|\d\d?px)(?=[;"'])/g,
     ))
       el.style.setProperty(k, v);
+    if (el.tagName === 'DETAILS' && /^<details\s+open[ >]/i.test(token)) el.open = true;
+    for (const [, key, value] of token.matchAll(
+      /\b(display|white-space|border(?:-left|-bottom|-top)?|font-family|line-height|text-align|font-weight|letter-spacing|border-bottom-left-radius)\s*:\s*(inline-block|inline|pre-wrap|center|bold|monospace|serif|2|\dpx|\dpx (?:solid|dashed) #[0-9a-f]{6})(?=[;"'])/gi,
+    ))
+      el.style.setProperty(key, value);
     parent.append(el);
     if (el.tagName !== 'BR') parent = el;
   }
 }
 
 const plans = new WeakMap();
-const styles = {
-  fold: ['折叠，点击展开'],
-  hide: ['隐藏整段'],
-  plain: ['去掉外层标签'],
-  bamboo: ['竹青信息栏', '#e4f1e7', '#244735', '12px', '10px'],
-  paper: ['暖色便笺', '#fff0d8', '#70401f', '14px', '5px'],
-  night: ['夜间卡片', '#243444', '#eaf4ff', '16px', '14px'],
-  badge: ['淡紫圆角标签', '#ede7fb', '#4c3565', '6px', '22px'],
-  bold: ['加粗文字'],
+const behaviors = {
+  fold: ['折叠', '默认收起，点预览标题可展开。'],
+  opened: ['默认展开', '初始显示正文，可以点标题收起。'],
+  hide: ['隐藏整段', '匹配到的整段在聊天显示中隐藏。'],
+  plain: ['去掉外层标签', '只显示标签里面的文字，指定原样文字则保持原样。'],
+  alias: ['替换成提示', '匹配部分只显示你填写的提示。'],
+  prefix: ['加前缀', '在匹配内容前加上自定文字。'],
+  suffix: ['加后缀', '在匹配内容后加上自定文字。'],
+  separate: ['独立成段', '在前后补换行，单独显示这一段。'],
+  quote: ['加引号', '用中文引号包裹匹配内容。'],
+  paren: ['加括号', '用圆括号包裹匹配内容。'],
 };
+const layouts = {
+  bamboo: ['竹青信息栏', '#e4f1e7', '#244735', 12, 10],
+  paper: ['暖色便笺', '#fff0d8', '#70401f', 14, 5],
+  night: ['夜间卡片', '#243444', '#eaf4ff', 16, 14],
+  badge: ['淡紫圆角标签', '#ede7fb', '#4c3565', 6, 22, 'display:inline-block;'],
+  bold: ['加粗文字'],
+  italic: ['斜体旁注'],
+  under: ['下划线'],
+  strike: ['删除线'],
+  marker: ['重点标黄', '#fff1a8', '#513d0b', 2, 3, 'display:inline;'],
+  memo: ['批注竖线', '#f1f5fc', '#234770', 12, 3, 'border-left:4px solid #648bb8;'],
+  alert: ['重要提醒', '#fff0ea', '#762e1f', 12, 8, 'border:1px solid #db9480;'],
+  note: ['虚线备忘', '#fffdf4', '#694f27', 14, 6, 'border:1px dashed #b98a45;'],
+  time: ['时间地点', '#e9f5f5', '#174e54', 8, 6, 'text-align:center;letter-spacing:1px;'],
+  heading: [
+    '章节标题',
+    '#f0efe9',
+    '#403c2c',
+    12,
+    0,
+    'text-align:center;font-weight:bold;border-bottom:2px solid #948762;',
+  ],
+  talk: ['对白气泡', '#e5edf9', '#27466b', 12, 16, 'display:inline-block;border-bottom-left-radius:2px;'],
+  code: ['等宽记录', '#292939', '#efedf9', 12, 8, 'font-family:monospace;'],
+  letter: ['信笺正文', '#f8f3e8', '#4d4334', 18, 4, 'font-family:serif;line-height:2;'],
+  quiet: ['小字补充', '#f0f1f1', '#555d62', 8, 6, 'font-size:13px;'],
+  list: ['状态面板', '#e9f2eb', '#234535', 12, 5, 'border-top:3px solid #48845e;line-height:2;'],
+  ink: [
+    '水墨题签',
+    '#f4f4ee',
+    '#363c35',
+    10,
+    0,
+    'font-family:serif;letter-spacing:2px;border-left:3px solid #51634c;',
+  ],
+  custom: ['自定颜色与间距'],
+};
+const styles = { ...behaviors, ...layouts };
+const fx = Object.keys(layouts);
+const fxDefaults = {
+  alias: '已隐藏',
+  prefix: '提示：',
+  suffix: '（完）',
+  fold: '展开查看',
+  opened: '点击收起',
+};
+function decoration(g, val) {
+  const k = g.effect;
+  if (['bold', 'italic', 'under', 'strike'].includes(k)) {
+    const tag = { bold: 'strong', italic: 'em', under: 'u', strike: 's' }[k];
+    return '<' + tag + '>' + val + '</' + tag + '>';
+  }
+  const [, bg, fg, pad, corner, extra = ''] =
+    k === 'custom' ? ['自定', g.bg || '#e4f1e7', g.fg || '#244735', g.pad ?? 12, g.corner ?? 8] : styles[k];
+  if (bg)
+    return (
+      '<div style="white-space:pre-wrap;background:' +
+      bg +
+      ';color:' +
+      fg +
+      ';padding:' +
+      pad +
+      'px;border-radius:' +
+      corner +
+      'px;font-size:16px;' +
+      extra +
+      '">' +
+      val +
+      '</div>'
+    );
+  return val;
+}
+function finalEffect(g, val) {
+  const k = g.effect;
+  const title = esc(g.caption ?? fxDefaults[k] ?? '展开查看')
+    .replaceAll('$', '&#36;')
+    .replaceAll('{', '&#123;')
+    .replaceAll('}', '&#125;');
+  if (k === 'hide') return '';
+  if (k === 'alias') return title;
+  if (k === 'prefix') return title + val;
+  if (k === 'suffix') return val + title;
+  if (k === 'separate') return '\n\n' + val + '\n\n';
+  if (k === 'quote') return '“' + val + '”';
+  if (k === 'paren') return '（' + val + '）';
+  const content = decoration(g, val);
+  if (k === 'fold' || k === 'opened' || (fx.includes(k) && g.fold))
+    return (
+      '<details' +
+      (k === 'opened' ? ' open' : '') +
+      '><summary>' +
+      title +
+      '</summary>' +
+      content +
+      '</details>'
+    );
+  return content;
+}
 const keyTarget = (t) => t.kind + '|' + t.text;
 function targetName(t) {
   return t.kind === 'tag' ? '<' + t.text + '> 内的内容' : '原样文字「' + t.text.slice(0, 30) + '」';
@@ -3532,24 +4066,9 @@ function makeEffect(g) {
       ? '<' + str + '(?:\\s[^<>]*?)?>([\\s\\S]*?)<\\/' + str + '\\s*>'
       : '(' + str + ')';
   });
-  const [label, bg, fg, pad, border] = styles[g.effect];
+  const [label] = styles[g.effect];
   let val = g.targets.map((_, i) => '$' + (i + 1)).join('');
-  if (bg)
-    val =
-      '<div style="white-space:pre-wrap;background:' +
-      bg +
-      ';color:' +
-      fg +
-      ';padding:' +
-      pad +
-      ';border-radius:' +
-      border +
-      ';font-size:16px;">' +
-      val +
-      '</div>';
-  if (g.effect === 'bold') val = '<strong>' + val + '</strong>';
-  if (g.effect === 'hide') val = '';
-  if (g.effect === 'fold') val = '<details><summary>展开查看</summary>' + val + '</details>';
+  val = finalEffect(g, val);
   return {
     id: g.id,
     scriptName: g.name || label + ' · ' + g.targets.map(targetName).join('、').slice(0, 64),
@@ -3610,15 +4129,15 @@ function effects(kind = 'regex') {
   if (!plan) {
     plan = { groups: [newGroup(picked ? fromText(picked) : fallback)], i: 0 };
     plans.set(w, plan);
-  } else if (
-    (kind === 'style') !==
-    ['bamboo', 'paper', 'night', 'badge', 'bold'].includes(plan.groups[plan.i].effect)
-  )
-    plan.groups[plan.i].effect = kind === 'style' ? 'bamboo' : 'fold';
+  } else if ((kind === 'style') !== fx.includes(plan.groups[plan.i].effect)) {
+    const g = plan.groups[plan.i];
+    g.effect = kind === 'style' ? g.lastStyle || 'bamboo' : g.lastRule || 'fold';
+    g.caption = g.captions?.[g.effect];
+  }
   const group = () => plan.groups[plan.i];
   const small = (a, t, k = '') => button(a, t, 'plain', k);
   const label = (i) => String.fromCharCode(65 + i);
-  const fx = ['bamboo', 'paper', 'night', 'badge', 'bold'];
+
   panel(
     '正则与美化',
     '<div id="wizard">' +
@@ -3632,9 +4151,9 @@ function effects(kind = 'regex') {
       small('withA', '加入本组') +
       small('newB', '另建一组') +
       '</div>' +
-      '<small>下拉选好后，点替换、加入本组或另建一组。同组共用效果。</small>' +
+      '<small>同组共用一种效果。新选的内容可替换本组全部目标、加入本组或另建一组。</small>' +
       '<h4>2　挑选效果</h4><div id="modes" class="bar wrap"></div><div id="looks" class="bar wrap"></div>' +
-      '<small id="fxHelp"></small><h4>3　查看实际匹配</h4><div class="bar wrap">' +
+      '<div id="fxSettings"></div><small id="fxHelp"></small><h4>3　查看实际匹配</h4><div class="bar wrap">' +
       small('resetDemo', '填入示例') +
       small('testFx', '重新测试') +
       '</div>' +
@@ -3645,6 +4164,12 @@ function effects(kind = 'regex') {
       small('clearFx', '重新设计') +
       '</div>' +
       '<small>添加后在「保存到酒馆」生效，需酒馆允许此预设的正则。不同主题可能改变样式。</small>' +
+      '<details id="fxCode"><summary>查看和复制本组代码</summary><p>查找正则</p><pre id="fxFind"></pre>' +
+      small('copyFind', '复制正则') +
+      '<p>替换内容 · 可含美化 HTML</p><pre id="fxReplace"></pre>' +
+      small('copyReplace', '复制替换内容') +
+      small('copyRule', '复制整条规则 JSON') +
+      '</details>' +
       '<details><summary>已绑定规则与高级设置</summary><div id="fxSaved"></div>' +
       small('expert', '高级正则编辑与测试') +
       '</details></div>',
@@ -3723,11 +4248,19 @@ function effects(kind = 'regex') {
   $('#literal').oninput = pendingTarget;
   let seq = 0;
   async function preview() {
+    clearTimeout(sample.timer);
     const ticket = ++seq;
     const res = await runRules(sample.value, plan.groups.map(makeEffect));
     if (!pane.isConnected || ticket !== seq) return null;
     $('#hits').textContent = res.trace
-      .map((t, i) => label(i) + ' 组命中 ' + t.匹配.length + (t.匹配.length === 100 ? '+' : '') + ' 处')
+      .map(
+        (t, i) =>
+          (plan.groups.length === 1 ? '' : label(i) + ' 组') +
+          '命中 ' +
+          t.匹配.length +
+          (t.匹配.length === 100 ? '+' : '') +
+          ' 处',
+      )
       .join('　');
     safePreview($('#look'), res.source);
     if (!res.source) $('#look').textContent = '（处理后没有可见文字）';
@@ -3736,19 +4269,35 @@ function effects(kind = 'regex') {
   const update = () => preview().catch(warn);
   sample.oninput = () => {
     clearTimeout(sample.timer);
-    sample.timer = setTimeout(update, 200);
+    sample.timer = setTimeout(() => {
+      if (pane.isConnected) update();
+    }, 200);
   };
+  function refreshCode() {
+    const rule = makeEffect(group());
+    $('#fxFind').textContent = rule.findRegex;
+    $('#fxReplace').textContent = rule.replaceString || '（留空，隐藏匹配内容）';
+  }
   function draw(reset = false) {
     const g = group();
-    $('#groups').innerHTML = plan.groups
-      .map((item, i) =>
-        button('pickFx', label(i) + ' · ' + styles[item.effect][0], i === plan.i ? 'soft' : 'plain', i),
-      )
-      .join('');
+    $('#groups').innerHTML =
+      plan.groups.length > 1
+        ? '<small>切换目标组</small>' +
+          plan.groups
+            .map((item, i) =>
+              button(
+                'pickFx',
+                label(i) + ' 组 · ' + item.targets.length + ' 项',
+                i === plan.i ? 'soft' : 'plain',
+                i,
+              ),
+            )
+            .join('')
+        : '';
     $('#parts').innerHTML = g.targets
       .map(
         (t, i) =>
-          '<div class="bar"><span>' +
+          '<div class="bar"><span>已选　' +
           esc(targetName(t)) +
           '</span><i></i>' +
           (g.targets.length > 1 || plan.groups.length > 1 ? small('minusTarget', '移除', i) : '') +
@@ -3758,20 +4307,85 @@ function effects(kind = 'regex') {
     $('#modes').innerHTML = ['regex', 'style']
       .map((k, i) => button('modeFx', i ? '美化样式' : '正则处理', k === kind ? 'soft' : 'plain', k))
       .join('');
-    $('#looks').innerHTML = (kind === 'regex' ? ['fold', 'hide', 'plain'] : fx)
+    $('#looks').innerHTML = (kind === 'regex' ? Object.keys(behaviors) : fx)
       .map((x) => button('styleFx', styles[x][0], x === g.effect ? 'primary' : '', x))
       .join('');
-    $('#fxHelp').textContent =
-      g.effect === 'plain'
-        ? '只去掉标签，保留里面的文字。原样文字会保持不变。'
-        : g.effect === 'hide'
-          ? '命中部分从显示中隐藏。'
-          : '正则自动找到目标，再应用所选效果。预览区可以直接展开折叠。';
+    $('#fxHelp').textContent = behaviors[g.effect]?.[1] || '选择样式可直接试看，也可以让卡片默认折叠。';
+    $('#fxSettings').innerHTML =
+      (fx.includes(g.effect) ? box('wrapFx', '同时折叠，点击展开', !!g.fold) : '') +
+      (g.effect === 'custom'
+        ? '<div class="bar wrap">' +
+          field('fxBg', '背景', g.bg || '#e4f1e7', 'color') +
+          field('fxFg', '文字', g.fg || '#244735', 'color') +
+          '<label>内边距' +
+          sel('fxPad', [0, 4, 8, 12, 16, 20, 24], g.pad ?? 12) +
+          '</label><label>圆角' +
+          sel('fxRadius', [0, 4, 8, 12, 18, 24], g.corner ?? 8) +
+          '</label></div>'
+        : '') +
+      (Object.hasOwn(fxDefaults, g.effect) || (fx.includes(g.effect) && g.fold)
+        ? field(
+            'captionFx',
+            g.effect === 'alias'
+              ? '显示这句话'
+              : ['prefix', 'suffix'].includes(g.effect)
+                ? '附加文字'
+                : '折叠标题',
+            g.caption ?? fxDefaults[g.effect] ?? '展开查看',
+          )
+        : '');
+    const updateLive = () => {
+      refreshCode();
+      clearTimeout(sample.timer);
+      sample.timer = setTimeout(() => {
+        if (pane.isConnected) update();
+      }, 150);
+    };
+    if ($('#wrapFx'))
+      $('#wrapFx').onchange = () => {
+        g.fold = C('wrapFx');
+        draw();
+      };
+    if ($('#captionFx'))
+      $('#captionFx').oninput = () => {
+        g.caption = V('captionFx');
+        g.captions ??= {};
+        g.captions[g.effect] = g.caption;
+        updateLive();
+      };
+    for (const [id, key] of [
+      ['fxBg', 'bg'],
+      ['fxFg', 'fg'],
+      ['fxPad', 'pad'],
+      ['fxRadius', 'corner'],
+    ]) {
+      const el = $('#' + id);
+      if (el)
+        el.oninput = () => {
+          g[key] = el.type === 'color' ? el.value : +el.value;
+          updateLive();
+        };
+    }
+    refreshCode();
     if (reset) sample.value = plan.groups.flatMap((g) => g.targets.map(demo)).join('\n\n');
-    $('#fxSaved').textContent =
-      (w.data.extensions?.regex_scripts || [])
-        .map((r) => r.scriptName + (r.disabled ? '（停用）' : ''))
-        .join('、') || '还没有绑定规则';
+    const existing = w.data.extensions?.regex_scripts;
+    $('#fxSaved').innerHTML =
+      Array.isArray(existing) && existing.length
+        ? existing
+            .map(
+              (r, i) =>
+                '<details><summary>' +
+                esc((r.scriptName || '规则 ' + (i + 1)) + (r.disabled ? '（停用）' : '')) +
+                '</summary><small>查找正则</small><pre>' +
+                esc(r.findRegex) +
+                '</pre><small>替换内容</small><pre>' +
+                esc(r.replaceString || '（留空）') +
+                '</pre>' +
+                small('copyBound', '复制规则 JSON', i) +
+                '</details>',
+            )
+            .join('')
+        : '还没有绑定规则';
     pendingTarget();
     update();
   }
@@ -3782,6 +4396,10 @@ function effects(kind = 'regex') {
     const a = btn.dataset.act,
       k = btn.dataset.k;
     try {
+      if (a === 'copyBound') return copy(json(w.data.extensions.regex_scripts[+k]));
+      if (a === 'copyFind') return copy(makeEffect(group()).findRegex);
+      if (a === 'copyReplace') return copy(makeEffect(group()).replaceString);
+      if (a === 'copyRule') return copy(json(makeEffect(group())));
       if (a === 'readSel') {
         const t = getSel();
         if (!t) throw Error('请在正文拖选一段文字');
@@ -3807,13 +4425,23 @@ function effects(kind = 'regex') {
         sync();
       }
       if (a === 'styleFx') {
-        group().effect = k;
+        const g = group();
+        g.captions ??= {};
+        g.captions[g.effect] = g.caption;
+        g.effect = k;
+        g.caption = g.captions[k];
+        g[kind === 'style' ? 'lastStyle' : 'lastRule'] = k;
         group().touched = true;
       }
       if (a === 'modeFx') {
         kind = k;
-        if (fx.includes(group().effect) !== (kind === 'style'))
-          group().effect = kind === 'style' ? 'bamboo' : 'fold';
+        if (fx.includes(group().effect) !== (kind === 'style')) {
+          const g = group();
+          g.captions ??= {};
+          g.captions[g.effect] = g.caption;
+          g.effect = kind === 'style' ? g.lastStyle || 'bamboo' : g.lastRule || 'fold';
+          g.caption = g.captions[g.effect];
+        }
         group().touched = true;
       }
       if (a === 'minusTarget')
@@ -4018,7 +4646,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.1.3',
+    '设置 · 浮生录·校墨 1.1.4',
     '<h3>外观与阅读</h3>' +
       sel(
         'theme',
@@ -4125,7 +4753,11 @@ function help() {
     ],
     [
       '改哪边、替换哪里？',
-      '点高亮选中差异。底部显示两段摘录，按钮箭头指向被改的那一栏。双击正文就地修改，保留标记。可直接按「修改稿 → 原文」。两边分别拖选会自动切到选区，点互换选区对调内容。整条覆盖和明确删除会确认。',
+      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。单条正文操作不弹确认，左边用底栏撤销，右边用栏头撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
+    ],
+    [
+      '如何接着审稿？',
+      '总览与左栏共用进度。剩余条目包含未审和待复看，每条只算一次。筛选「已保留」可找出故意留下的差异，点正文底部「已保留」逐处查看。已对齐指原有差异现在已完全相同。筛选只改变列表，不会代替你确认。「返回」先收起面板，再回上次查看的位置，不撤销改字。',
     ],
     [
       '移动、拆分与合并',
@@ -4157,11 +4789,11 @@ function help() {
     ],
     [
       '新手正则和美化',
-      '先框选文字，点正则选折叠或隐藏。要处理内容会变化的标签，选标签名，点「替换本组目标」。点「美化样式」可挑选配色。预览满意后添加到草稿。选 B 后点“加入本组”沿用 A 的效果，或“另建一组”给 B 单独设样式。仅影响 AI 回复显示。',
+      '先框选文字，点正则选折叠或隐藏。要处理内容会变化的标签，选标签名，点「替换本组目标」。点「美化样式」可挑选配色。预览满意后添加到草稿。A、B 表示不同目标组。选 B 后点「加入本组」共用效果，或「另建一组」单独设置。美化可同时折叠，下方可查看正则、替换代码或复制规则。宏按类别查找，示例可改参数。仅影响 AI 回复显示。',
     ],
     [
       '归档、移除与备份',
-      '导出预设 JSON 只带一份预设。完整备份包含所有本地草稿、私人资料库和历史。从备份追加会生成副本。归档将本轮首尾存入历史，再以当前稿重新开始。移除仅移除当前本地草稿。两者都不会写入或删除酒馆预设。',
+      '底栏「导出与备份」内可导出当前预设 JSON，仅含这一份预设。完整备份包含所有本地草稿、私人资料库和历史。从备份追加会生成副本。归档将本轮首尾存入历史，再以当前稿重新开始。移除仅移除当前本地草稿。两者都不会写入或删除酒馆预设。',
     ],
 
     [
@@ -4177,7 +4809,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.1.3</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.1.4</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存到酒馆」并确认才会写入。') +
       entries
         .map(
@@ -4259,28 +4891,156 @@ function manage() {
       '<p>勾序号多选，Shift 连选。拖动其中一项可移动整组。</p></div>',
   );
 }
+function duration(n) {
+  return Number(n) ? n + ' 天' : '不按时间清理';
+}
+function archiveInfo() {
+  return (
+    '仅存校墨本地。起始版和最终版保留 ' +
+    duration(S.long) +
+    '，中间操作记录从归档起' +
+    (Number(S.days) ? '再留 ' : '') +
+    duration(S.days) +
+    '。连续输入会合并记录。当前草稿继续使用，重置本轮审稿标记和撤销列表，不写入酒馆。'
+  );
+}
 function extra() {
-  if ($('#extras')) return undock();
-  const line = (a, t, desc) => button(a, t, 'soft') + '<small>' + esc(desc) + '</small>';
+  if ($('#filesPage')) return undock();
+  const line = (a, t, desc, cls = '') =>
+    '<section>' + button(a, t, cls) + '<p>' + esc(desc) + '</p></section>';
   panel(
-    '更多操作',
-    '<div id="extras">' +
-      line('pairs', '返回预设对比总览', '查看两份预设有哪些条目不同。') +
-      line('native', '暂时收起，打开酒馆管理', '按 Alt + Shift + J 回到校墨。') +
-      line('group', '切换编辑的顺序组', '只切换当前查看的顺序和启用状态。') +
-      line('params', '打开预设设置', '调整温度、推理强度和模板。') +
-      line('fullJson', '编辑当前预设 JSON', '当前预设的完整字段，不包含历史和私人收藏。') +
-      line('export', '导出当前预设 JSON', '供酒馆导入或分享。') +
-      line('backup', '备份全部校墨数据', '下载全部本地草稿、历史、私人批注、收藏及设置。请勿公开分享。') +
+    '导出、备份与归档',
+    '<div id="filesPage"><h3>当前草稿 · ' +
+      esc(w.name) +
+      '</h3>' +
+      line(
+        'export',
+        '导出这份预设 JSON',
+        '下载当前草稿的正文、顺序、参数和绑定规则，供酒馆导入。不含校墨历史、批注、审稿进度或私人收藏。分享前检查私密字段。',
+        'soft',
+      ) +
+      line(
+        'snapshot',
+        '保存一个本地版本',
+        '把当前草稿存进校墨历史，可命名、写备注。手动版本不按时间清理，不下载文件。',
+      ) +
+      '<h3>全部本地数据</h3>' +
+      line(
+        'backup',
+        '下载校墨完整备份 JSON',
+        '包含全部 ' +
+          S.docs.length +
+          ' 份草稿、各自的对比进度、历史、私人批注、资料库及设置。用于迁移或恢复，含私人内容，请勿公开。',
+      ) +
       line(
         'restoreBackup',
-        '从校墨备份追加副本',
-        '选择上一步生成的备份文件。追加草稿、收藏和历史，保留现有数据及界面设置。',
+        '从完整备份追加副本',
+        '选择校墨备份 JSON。草稿以独立副本加入，同时追加收藏和历史。原有草稿与界面偏好不变，副本的撤销列表重新开始。',
       ) +
-      line('archive', '归档本轮，开始新一轮', '将本轮起始版和最终版存入本地历史，不写入酒馆。') +
-      line('dropDoc', '仅移除当前本地草稿', '仅移除「' + w.name + '」，保留历史、其他草稿和酒馆预设。') +
+      '<h3>结束本轮</h3>' +
+      line('archive', '归档本轮，继续编辑', archiveInfo()) +
+      line(
+        'dropDoc',
+        '移除这份本地草稿',
+        '只移除「' +
+          w.name +
+          '」及随稿保存的本地整理信息。起始版、最终版和操作按归档期限保留。其他草稿、收藏和酒馆预设不受影响。',
+        'danger',
+      ) +
       '</div>',
   );
+}
+// Record view locations, never snapshots of the text. Back must not undo an edit.
+const trails = new WeakMap();
+function notePage() {
+  if (!w) return;
+  const stack = trails.get(w) || [];
+  const loc = {
+    tab,
+    id: w.id,
+    right: w.right.key || '',
+    other: w.right.id || '',
+    compareOverview,
+    rightOnlyId,
+    parameterPage,
+    entryProps,
+    showSide,
+    inFocus,
+    readSide,
+    filter,
+    compareFilter,
+    only: S.only,
+    index: state().idx,
+    top: $('#list')?.scrollTop || 0,
+    overviewTop: $('#overviewList')?.scrollTop || 0,
+  };
+  if (!eq(stack.at(-1), loc)) stack.push(loc);
+  if (stack.length > 60) stack.shift();
+  trails.set(w, stack);
+}
+function goBack() {
+  if (!$('#dock').hidden) return undock();
+  if (refOpen) {
+    refOpen = false;
+    return render();
+  }
+  if (entryProps && tab === 0) {
+    entryProps = false;
+    return render();
+  }
+  const stack = trails.get(w);
+  while (stack?.length) {
+    const prev = stack.pop();
+    if (
+      prev.tab === tab &&
+      prev.id === w.id &&
+      prev.parameterPage === parameterPage &&
+      prev.compareOverview === compareOverview &&
+      prev.inFocus === inFocus &&
+      prev.readSide === readSide &&
+      prev.only === S.only &&
+      prev.rightOnlyId === rightOnlyId
+    )
+      continue;
+    if (prev.id && !by(w.data, prev.id)) continue;
+    if (prev.tab === 1 && prev.right !== (w.right.key || '')) continue;
+    if (prev.tab === 1 && !prev.compareOverview && !prev.right && w.right.forId && prev.id !== w.right.forId)
+      continue;
+    leaveEntry();
+    selected.clear();
+    multiMode = false;
+    lastRange = {};
+    tab = prev.tab;
+    w.id = prev.id;
+    parameterPage = prev.parameterPage;
+    entryProps = prev.entryProps;
+    compareOverview = prev.compareOverview;
+    rightOnlyId = prev.rightOnlyId;
+    if (tab === 1 && prev.right) w.right.id = prev.other;
+    else if (tab === 1 && w.right.base) w.right.id = w.id;
+    showSide = prev.showSide;
+    inFocus = prev.inFocus;
+    readSide = prev.readSide;
+    filter = prev.filter;
+    compareFilter = prev.compareFilter;
+    S.only = prev.only;
+    state().idx = prev.index;
+    render();
+    if ($('#list')) $('#list').scrollTop = prev.top;
+    if ($('#overviewList')) $('#overviewList').scrollTop = prev.overviewTop;
+    schedule();
+    return;
+  }
+  if (tab === 1 && !compareOverview) return selectCompare();
+  if (tab !== 0 || parameterPage) {
+    tab = 0;
+    parameterPage = false;
+    reset();
+    render();
+    schedule();
+    return;
+  }
+  toast('已在最初的编辑页。');
 }
 function inspectOrder() {
   panel(
@@ -4377,7 +5137,27 @@ async function act(a, k, e) {
     h = view.h,
     r = () => historyRows.find((r) => r.id === k),
     item = () => S.items.find((t) => t.id === k);
+  if (
+    [
+      'params',
+      'pairGo',
+      'pairStep',
+      'nextAudit',
+      'focus',
+      'only',
+      'expand',
+      'pairs',
+      'base',
+      'ops',
+      'compare',
+    ].includes(a) ||
+    (a === 'tab' && (+k !== tab || (tab === 1 && !compareOverview))) ||
+    (a === 'select' && k !== w.id && !multiMode && !e.ctrlKey && !e.metaKey && !e.shiftKey)
+  )
+    notePage();
   switch (a) {
+    case 'goBack':
+      return goBack();
     case 'dockApply': {
       const fn = dockFn;
       if (fn && (await fn()) !== false && fn === dockFn) undock();
@@ -4668,6 +5448,14 @@ async function act(a, k, e) {
     case 'gotoDiff':
       dismiss();
       return newIndex(+k);
+    case 'confirmRow':
+      return decideRow(k);
+    case 'jumpKeep':
+      return goKept();
+    case 'auditFilter':
+      return filterAudit(k);
+    case 'nextAudit':
+      return nextAudit();
     case 'keep':
     case 'later':
       return markReview(a);
@@ -5139,11 +5927,10 @@ shadow.addEventListener('change', (e) => {
       openComparison(e.target.value);
       break;
     case 'pairFilter':
-      compareFilter = e.target.value;
-      if (compareOverview) overviewList();
-      else pairSideList();
+      filterAudit(e.target.value);
       break;
     case 'leftEntry':
+      notePage();
       selectEntry(e.target.value);
       break;
     case 'matchLeft':
@@ -5158,6 +5945,7 @@ shadow.addEventListener('change', (e) => {
         readSide = '';
       }
       w.right.overrides ??= {};
+      ledger(doc(w.right.key)).overrides = w.right.overrides;
       for (const [key, v] of Object.entries(w.right.overrides))
         if (id && v === id) delete w.right.overrides[key];
       if (id) w.right.overrides[w.id] = id;
