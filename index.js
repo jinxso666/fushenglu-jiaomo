@@ -416,7 +416,9 @@ async function undo(redo = false, d = w) {
   record(d, (redo ? '重做' : '撤销') + ' · ' + r.label, 'op', before, '', { after: clone(d.data) });
   repair(d);
   d.changed = true;
-  resetPosition();
+  if (tab === 1 && $('.review-nav') && view.st === state()) {
+    keepResult(redo ? '重做' : '撤销');
+  } else resetPosition();
   state().manual = [];
   render();
   schedule();
@@ -545,6 +547,7 @@ function render() {
   undock();
   paintRanges();
   if (!S) return;
+  if (tab !== 1 || compareOverview || rightOnlyId) recent = null;
   S.tab = tab;
   theme();
   header();
@@ -901,15 +904,16 @@ function props() {
   });
 }
 function resetPosition() {
+  recent = null;
   lastRange = {};
   const st = state();
   st.scope = 'diff';
   st.idx = 0;
   st.goto = true;
   delete st.draft;
-  delete st.anchor;
 }
 function resetReview() {
+  recent = null;
   w.reviews = {};
   lastRange = {};
   inFocus = false;
@@ -1123,7 +1127,7 @@ function filterAudit(k) {
 function goKept() {
   const { hs, st } = view;
   for (let i = 1; i <= hs.length; i++) {
-    const j = (i + st.idx) % hs.length;
+    const j = (i + st.idx - (recent ? 1 : 0)) % hs.length;
     if (st.marks[hs[j].key] === 'keep') return newIndex(j);
   }
   toast('点「保留」可标明故意留下的差异。');
@@ -1308,6 +1312,106 @@ function fingerprint(h, a, b) {
   for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619);
   return String(x >>> 0);
 }
+// Only the current comparison keeps a before/after preview. No extra draft
+// or history entry, and no automatic selection of a different change.
+let recent = null;
+function changedSpan(before, after) {
+  let start = 0, end = before.length, stop = after.length;
+  while (start < end && start < stop && before[start] === after[start]) ++start;
+  while (end > start && stop > start && before[end-1] === after[stop-1]) {
+    --end;
+    --stop;
+  }
+  return { start, end, stop };
+}
+function keepResult(label, before = view, target = null) {
+  const st = state(), part = w.right.part?.id === w.id ? w.right.part : null;
+  const raw = textOf(pNow());
+  const after = { a: part ? raw.slice(part.start, part.end) : raw, b: other().s };
+  const edits = [];
+  const pair = {};
+  for (const side of ['a', 'b']) {
+    const old = before[side], now = after[side];
+    if (old === now) continue;
+    const {start, end, stop} = changedSpan(old, now);
+    let l = start, r = stop;
+    let from = old.slice(start, end), to = now.slice(start, stop);
+    if (target?.move && side === 'a') {
+      const m = target.move, [p, q] = E.lineRange(old, m.a, m.x);
+      const dest = m.to >= q ? m.to - (q - p) : m.to;
+      from = old.slice(m.a, m.x);
+      to = target.both ? target.value : from;
+      const pos = now.indexOf(to, dest);
+      if (pos >= 0) { l = pos; r = pos + to.length; }
+    }
+    pair[side] = [l, r];
+    edits.push({side, from, to, line: now.slice(0,l).split('\n').length});
+  }
+  if (!edits.length) { rememberScroll(); return; }
+  rememberScroll();
+  const h = before.h;
+  const ref = target?.ranges || (h && [[h.a,h.x], [h.b,h.y]]);
+  for (const [i,side] of ['a','b'].entries()) {
+    if (pair[side]) continue;
+    const pos = Math.min(after[side].length, pair[side === 'a' ? 'b' : 'a'][0]);
+    pair[side] = ref?.[i] || [pos, pos];
+  }
+  recent = {
+    st, label, edits, pair, after,
+    cursor: target?.ranges?.[0][0] ?? (pair.a[0]),
+    moved: !!target?.move,
+    moveNote: target?.move ? '第' + (target.move.i + 1) + '段 → 第' + (target.move.j + 1) +
+      '段 · ' + (target.both ? '位置和文字已更新' : '仅移动位置') : '',
+  };
+  st.scope = 'diff';
+  lastRange = {};
+  delete st.goto;
+  delete st.draft;
+}
+function resultSummary() {
+  const format = (v) => v ? '「' + esc(v.slice(0, 65).replace(/\r?\n/g,'↵')) + (v.length > 65 ? '…' : '') + '」' : '空位';
+  return recent.edits.map(e => {
+    let {from, to} = e;
+    if (recent.moved && from !== to) {
+      const {start,end,stop} = changedSpan(from,to);
+      from = from.slice(start,end);
+      to = to.slice(start,stop);
+    }
+    return '<span><b>' + (e.side === 'a' ? '原文' : '修改稿') + ' · ' +
+      (recent.moveNote || ('第' + e.line + '行')) + '</b> ' +
+      (from === to ? format(to) : format(from) + ' → ' + format(to)) + '</span>';
+  }).join('');
+}
+function inspectResult() {
+  if (!recent) return;
+  const text = (val, cls) => '<div class="result-text ' + cls + '">' + (val ? esc(val) : '<small>空位</small>') + '</div>';
+  pop(recent.moveNote || recent.label, recent.edits.map(e =>
+    '<h3>' + (e.side === 'a' ? '原文' : '修改稿') + ' · 第' + e.line + '行</h3><h4>改前</h4>' +
+    text(e.from,'was') + '<h4>改后</h4>' + text(e.to,'now')).join(''), null, '', true);
+}
+function resultPosition() {
+  if (!recent) return;
+  for (const side of ['a','b']) {
+    const pane = $('#' + side);
+    if (!pane) continue;
+    const pos = recent.pair[side][0];
+    const block = fragments(side).find(el => pos >= +el.dataset.from && pos <= +el.dataset.from + el.textContent.length);
+    if (!block) continue;
+    const node = document.createRange();
+    node.setStart(...nodePos(block, pos - Number(block.dataset.from)));
+    node.collapse(true);
+    const rect = node.getClientRects()[0] || block.getBoundingClientRect();
+    pane.scrollTop += rect.top - pane.getBoundingClientRect().top - pane.clientHeight * 0.38;
+  }
+  rememberScroll();
+  bindReviewScroll(view.st);
+}
+function jumpOptions(hs, st) {
+  const list = hs.map((z, i) => [i, i + 1 + ' / ' + hs.length + ' · ' +
+    (st.marks[z.key] === 'keep' ? '已保留' : st.marks[z.key] === 'later' ? '待复看' : changeCaption(z))]);
+  if (recent) list.unshift(['', '刚刚修改 · 剩 ' + hs.length + ' 处']);
+  return list.length ? list : [['', '无正文差异']];
+}
 function compute() {
   const raw = textOf(pNow()),
     r = other(),
@@ -1332,19 +1436,13 @@ function compute() {
     const row = pairRows(r.d).find(matchRow);
     if (row) tally(r.d, row);
   }
-  if (st.anchor != null) {
-    const i = hs.findIndex((h) => h.a >= st.anchor && !st.marks[h.key]);
-    st.idx =
-      i < 0
-        ? Math.max(
-            0,
-            hs.findIndex((h) => !st.marks[h.key]),
-          )
-        : i;
-    delete st.anchor;
+  if (recent && (recent.st !== st || recent.after.a !== a || recent.after.b !== b)) recent = null;
+  if (recent) {
+    const i = hs.findIndex(z => z.a >= recent.cursor);
+    st.idx = i < 0 ? 0 : i;
   }
   st.idx = Math.min(st.idx, Math.max(0, hs.length - 1));
-  const h = hs[st.idx],
+  const h = recent ? null : hs[st.idx],
     key = h?.key || 'all';
   if (st.scope === 'selection' && !currentRange('a') && !currentRange('b')) st.scope = 'diff';
   view = { raw, a, b, r, st, part, hs, h, key, offsets: {} };
@@ -1404,7 +1502,7 @@ function chunk(side) {
   let { a, b, h } = view,
     s = side === 'a' ? a : b;
   if (S.only && !inFocus) {
-    if (!view.hs.length)
+    if (!view.hs.length && !recent)
       return (
         '<div class="diff-empty">' + (view.r.missing ? '未匹配到对应条目' : '当前正文没有差异') + '</div>'
       );
@@ -1417,14 +1515,20 @@ function chunk(side) {
       if (same) same[2].push(change.index);
       else groups.push([bounds[0], bounds[1], [change.index]]);
     }
+    if (recent) {
+      const [l, r] = E.blockRange(s, ...recent.pair[side], '段落');
+      if (!groups.some(g => g[0] <= l && g[1] >= r)) {
+        const i = groups.findIndex(g => g[2][0] >= view.st.idx);
+        groups.splice(i < 0 || (!view.st.idx && view.hs[0]?.a < recent.cursor) ? groups.length : i, 0, [l,r,[]]);
+      }
+    }
     return groups
       .map(
         ([l, r, indices]) =>
-          '<section class="diff-fragment"><button class="fragment-title" data-act="gotoDiff" data-k="' +
-          indices[0] +
-          '">差异 ' +
-          indices.map((i) => i + 1).join('、') +
-          '</button><div data-from="' +
+          '<section class="diff-fragment">' +
+          (indices.length ? button('gotoDiff', '差异 ' + indices.map(i => i + 1).join('、'), 'fragment-title', indices[0])
+            : button('inspectResult', '刚刚修改', 'fragment-title soft')) +
+          '<div data-from="' +
           l +
           '">' +
           (marked(s, side, l, r) || '<span class="empty-fragment" title="此侧为空"></span>') +
@@ -1432,17 +1536,57 @@ function chunk(side) {
       )
       .join('');
   }
-  if (!h || !inFocus) return '<div data-from="0">' + marked(s, side) + '</div>';
-  let partial = side === 'a' ? [h.a, h.x] : [h.b, h.y],
+  if ((!h && !recent) || !inFocus) return '<div data-from="0">' + marked(s, side) + '</div>';
+  let partial = recent ? recent.pair[side] : side === 'a' ? [h.a, h.x] : [h.b, h.y],
     r = E.blockRange(s, ...partial, inFocus ? '句子' : '段落');
   view.offsets[side] = r[0];
   return '<div data-from="' + r[0] + '">' + marked(s, side, ...r) + '</div>';
 }
+// Restore both viewports independently. A jump can put corresponding passages
+// at very different offsets. Keep that anchor when the user starts scrolling.
+function scrollKey(side) {
+  return side + (inFocus ? 'FocusScroll' : S.only ? 'OnlyScroll' : 'Scroll');
+}
 function rememberScroll() {
-  if (!w) return;
+  if (!w || !view.st) return;
   for (const side of ['a', 'b']) {
-    const n = $('#' + side);
-    if (n && !inFocus && !S.only) state()[side + 'Scroll'] = n.scrollTop;
+    const el = $('#' + side);
+    if (el) view.st[scrollKey(side)] = el.scrollTop;
+  }
+}
+function bindReviewScroll(st) {
+  const panes = { a: $('#a'), b: $('#b') };
+  const expected = {}, anchor = {};
+  const extent = el => Math.max(0, el.scrollHeight - el.clientHeight);
+  const record = side => {
+    const el = panes[side];
+    expected[side] = st[scrollKey(side)] = el.scrollTop;
+  };
+  for (const [side, el] of Object.entries(panes)) {
+    if (el) el.scrollTop = st[scrollKey(side)] || 0;
+  }
+  if (st.goto && !recent) locate();
+  delete st.goto;
+  for (const [side, el] of Object.entries(panes)) {
+    if (!el) continue;
+    record(side);
+    anchor[side] = extent(el) ? el.scrollTop / extent(el) : 0;
+    el.onscroll = () => {
+      if (!el.isConnected || st !== view.st || el.scrollTop === expected[side]) return;
+      record(side);
+      const peer = side === 'a' ? 'b' : 'a', other = panes[peer];
+      if (!S.sync || !other || !extent(el) || !extent(other)) return;
+      const t = Math.max(0, Math.min(1, el.scrollTop / extent(el)));
+      const x = anchor[side], y = anchor[peer];
+      // Interpolate from the current pair to either endpoint. If one pane is
+      // already at an edge, use proportional travel instead of a dead zone.
+      let u = t;
+      if (x > 0 && x < 1 && y > 0 && y < 1)
+        u = t < x ? y * t / x : y + (1 - y) * (t - x) / (1 - x);
+      other.scrollTop = u * extent(other);
+      // Suppress only this exact mirrored event, never the next user frame.
+      record(peer);
+    };
   }
 }
 function align() {
@@ -1532,7 +1676,7 @@ function review() {
  ${d ? toggle('sources', '换稿', '选择预设、导入 JSON 或粘贴文字') : button('paste', '粘贴对比', 'plain')}
  ${toggle('tools', '工具', '忽略规则、对齐段落、字号、选段和排版')}${button('clean', '净屏', 'plain', '', '只显示对比栏，按 Esc 退出')}
  ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
- <i></i><div class="review-jump"> ${button('prev', '上一处', 'plain')}${sel('diffJump', hs.length ? hs.map((z, i) => [i, i + 1 + ' / ' + hs.length + ' · ' + (st.marks[z.key] === 'keep' ? '已保留' : st.marks[z.key] === 'later' ? '待复看' : changeCaption(z))]) : [['', '无正文差异']], st.idx)}${button('next', '下一处', 'plain')}</div><i></i>
+ <i></i><div class="review-jump"> ${button('prev', '上一处', 'plain')}${sel('diffJump', jumpOptions(hs, st), recent ? '' : st.idx)}${button('next', '下一处', 'plain')}</div><i></i>
  ${sel(
    'mode',
    [
@@ -1555,34 +1699,16 @@ function review() {
   updateScope();
   if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin', button('undoExchange', '撤销互换', 'soft'));
   if (refOpen) drawer();
+  const currentPanes = $('.review .panes');
   requestAnimationFrame(() => {
-    if (tab !== 1 || compareOverview || rightOnlyId || writing || st !== view.st) return;
+    if (!currentPanes?.isConnected || tab !== 1 || compareOverview || rightOnlyId || st !== view.st) return;
     align();
-    let bypass = false,
-      locating = true;
-    requestAnimationFrame(() => (locating = false));
-    for (let side of ['a', 'b']) {
-      const el = $('#' + side);
-      if (!el) continue;
-      if (!inFocus && !S.only) el.scrollTop = st[side + 'Scroll'] || 0;
-      el.onscroll = () => {
-        if (bypass) return;
-        let other = $('#' + (side === 'a' ? 'b' : 'a'));
-        if (!inFocus && !S.only) st[side + 'Scroll'] = el.scrollTop;
-        if (locating || !S.sync || !other || inFocus || S.only || view.h?.type === '移动') return;
-        bypass = true;
-        other.scrollTop = el.scrollTop;
-        requestAnimationFrame(() => (bypass = false));
-      };
-    }
-    if (st.goto || inFocus) {
-      locate();
-      delete st.goto;
-    }
+    bindReviewScroll(st);
   });
 }
 function newIndex(i) {
   endWriting(false);
+  recent = null;
   const st = state();
   rememberScroll();
   st.idx = i;
@@ -1597,7 +1723,7 @@ function step(delta, unseen = false) {
   const { st, hs } = view;
   if (!hs.length) return;
   for (let i = 1; i <= hs.length; i++) {
-    const j = (st.idx + delta * i + hs.length) % hs.length;
+    const j = (st.idx + delta * i + hs.length - (recent && delta > 0 ? 1 : 0)) % hs.length;
     if (!unseen || !st.marks[hs[j].key]) return newIndex(j);
   }
   toast('已审完。点「待复看」回到已标记的差异。');
@@ -1691,6 +1817,8 @@ function extraLine() {
 function reviewBar(h, hs, st, done, later) {
   return (
     '<div id="scopeInfo" aria-live="polite"></div><div class="bar actions">' +
+    (recent ? button('inspectResult', '查看改前改后', 'soft') +
+      button('resultPosition', recent.moved ? '查看新位置' : '定位刚才的修改', 'plain') : '') +
     (h
       ? button(
           'keep',
@@ -1705,7 +1833,8 @@ function reviewBar(h, hs, st, done, later) {
           'plain',
           '',
           '标记并转到下一处未审差异',
-        ) +
+        ) : '') +
+    (hs.length ?
         button('nextTodo', '未审 ' + (hs.length - done), 'plain', '', '跳到下一处未审差异') +
         button('jumpKeep', '已保留 ' + (done - later), 'plain', '', '逐处查看有意保留的原文') +
         button('revisit', '待复看 ' + later, later ? 'soft' : 'plain', '', '循环回到标记的差异')
@@ -1817,6 +1946,12 @@ function updateScope() {
     both.hidden = !move;
     both.disabled = !!lockedSide('a');
   }
+  if (recent && !h && !['selection','whole'].includes(scope)) {
+    hint.innerHTML = resultSummary();
+    paintRanges([recent.pair.a, recent.pair.b]);
+    useBtn.disabled = rev.disabled = ex.disabled = true;
+    return;
+  }
   try {
     if (view.r.missing) throw Error('请选择修改稿条目，或粘贴修改稿。');
     if (writing?.unmatched && scope === 'diff') throw Error('此处已相同或被忽略，点完成修改重新核对。');
@@ -1855,11 +1990,25 @@ function updateScope() {
 function selectMark(i) {
   const h = view.hs[i];
   if (!h) return;
+  const resume = !!recent || !view.h || (h.type === '移动' && h.also) !== !!$('[data-act=both]');
+  recent = null;
   view.h = h;
   view.st.idx = i;
   view.key = h.key;
   lastRange = {};
   if (view.st.scope === 'selection') view.st.scope = 'diff';
+  if (resume) {
+    const {hs, st} = view;
+    const old = $('.review .actions');
+    $('#scopeInfo').remove();
+    old.outerHTML = reviewBar(h, hs, st, hs.filter(z => st.marks[z.key]).length, hs.filter(z => st.marks[z.key] === 'later').length);
+    if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin',button('undoExchange','撤销互换','soft'));
+    $('#diffJump').innerHTML = opt(jumpOptions(hs, st),i);
+    for (const el of all('.diff-fragment [data-act=inspectResult]')) {
+      el.textContent = '刚才的片段';
+      el.disabled = true;
+    }
+  }
   $('#scope').value = view.st.scope || 'diff';
   $('#diffJump').value = i;
   all('.difftext [data-idx]').forEach((el) => el.classList.toggle('active', +el.dataset.idx === i));
@@ -1878,8 +2027,8 @@ function beginWriting(el, point) {
   const coord =
     pos && el.contains(pos.offsetNode)
       ? [pos.offsetNode, pos.offset]
-      : nodePos(el, Math.max(0, ((side === 'a' ? view.h?.a : view.h?.b) || 0) - offset));
-  writing = { el, side, offset, t, dirty: false };
+      : nodePos(el, Math.max(0, (recent?.pair[side][0] ?? (side === 'a' ? view.h?.a : view.h?.b) ?? 0) - offset));
+  writing = { el, side, offset, t, dirty: false, before: {a: view.a, b: view.b, h: view.h && {...view.h}} };
   el.contentEditable = 'plaintext-only';
   el.spellcheck = false;
   el.focus({ preventScroll: true });
@@ -1897,6 +2046,7 @@ function recordTyping() {
   const { el, side, offset, t } = writing;
   const n = lineEnd(el.textContent, view[side]);
   if (t === n) return;
+  recent = null;
   const right = side === 'b',
     target = right ? view.r.d : w;
   let l = 0,
@@ -1959,6 +2109,7 @@ function recordTyping() {
       (z) => z[lo] <= start + Math.max(0, f - l) && z[hi] >= start && z.type !== '移动',
     );
     if (idx < 0) {
+      view.h = null;
       writing.unmatched = true;
     } else {
       writing.unmatched = false;
@@ -1987,7 +2138,7 @@ function recordTyping() {
 }
 function endWriting(repaint = true) {
   if (!writing) return;
-  const { side, el, dirty } = writing;
+  const { side, el, dirty, before } = writing;
   writing = null;
   el.removeAttribute('contenteditable');
   const b = $('[data-act=writeSide][data-k=' + side + ']');
@@ -1998,7 +2149,7 @@ function endWriting(repaint = true) {
   finish();
   if (dirty && tab === 1) refreshIndex();
   if (repaint && dirty) {
-    rememberScroll();
+    keepResult('手动修改', before);
     render();
   }
 }
@@ -2046,8 +2197,7 @@ function reverseWrite() {
   }
   const go = () => {
     lastRange = {};
-    rightWrite(next, '原文 → 修改稿');
-    toast('已写入修改稿，可点修改稿栏的撤销。');
+    rightWrite(next, '原文 → 修改稿', [l, r]);
   };
   go();
 }
@@ -2076,11 +2226,10 @@ function exchange() {
     part.source = nextA;
   }
   swapRecord = { w, d, p, q, raw, oldB, nextA, right, prior };
-  resetPosition();
+  keepResult('互换选区', view, {ranges:[l,r]});
   state().manual = [];
   render();
   schedule();
-  toast('已互换两处选文，可点「撤销互换」。');
 }
 function canUnswap() {
   const s = swapRecord;
@@ -2104,7 +2253,7 @@ function undoExchange() {
   if (s.d && s.d !== w) transact('恢复互换前修改稿', () => (s.q.content = s.oldB), s.d);
   w.right = s.prior;
   swapRecord = null;
-  resetPosition();
+  keepResult("撤销互换");
   state().manual = [];
   render();
   schedule();
@@ -2124,11 +2273,11 @@ function prepared(both = false) {
   )
     out = E.apply(a, b, h, value, both);
   else out = splice(a, ...l, value);
-  return { next: part ? splice(raw, part.start, part.end, out) : out, scope, value, l };
+  return { next: part ? splice(raw, part.start, part.end, out) : out, scope, value, l, r };
 }
-function writeLeft(next, label) {
+function writeLeft(next, label, target = null) {
   guard();
-  const { part, raw, h, st } = view;
+  const { part, raw, st } = view;
   if (raw !== textOf(pNow())) throw Error('原文已变，请重新对比');
   if (next === raw) {
     render();
@@ -2142,17 +2291,16 @@ function writeLeft(next, label) {
   delete st.draft;
   st.scope = 'diff';
   st.manual = [];
-  st.anchor = h?.a || 0;
-  st.goto = true;
+  keepResult(target?.move ? changeCaption(target.move) : '原文修改', view, target);
   lastRange = {};
   render();
   schedule();
 }
 function use(both = false) {
   if (view.r.missing) throw Error('请先选择修改稿');
-  const { next } = prepared(both);
-  const doit = () => writeLeft(next, '采用 · ' + view.r.name + ' → ' + pNow().name);
-  doit();
+  const { next, scope, value, l, r } = prepared(both);
+  const move = view.h?.type === '移动' && !['selection','whole'].includes(scope) ? view.h : null;
+  writeLeft(next, '采用 · ' + view.r.name + ' → ' + pNow().name, { ranges: [l, r], move, both, value });
 }
 function diffList() {
   const { hs, a, b, st } = view;
@@ -2184,7 +2332,7 @@ function diffList() {
       .join('') || note('当前没有可见差异。可关闭忽略选项复核。'),
   );
 }
-function rightWrite(s, label) {
+function rightWrite(s, label, selectedRanges) {
   let { d, p } = view.r;
   if (d && p) {
     if (d === w && p.identifier === w.id) throw Error('左右指向同一条目');
@@ -2194,7 +2342,7 @@ function rightWrite(s, label) {
     w.tempUndo = w.right;
     w.right = { name: '临时修改稿', forId: w.id, text: s, part: view.part };
   }
-  resetPosition();
+  keepResult(label, view, {ranges:selectedRanges});
   state().manual = [];
   render();
   schedule();
@@ -2604,6 +2752,7 @@ function pairList() {
   return selectCompare();
 }
 function choosePair(id, j) {
+  recent = null;
   const d = doc(w.right.key);
   if (!d) return selectCompare();
   leaveEntry();
@@ -4667,7 +4816,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.1.5',
+    '设置 · 浮生录·校墨 1.1.6',
     '<h3>外观与阅读</h3>' +
       sel(
         'theme',
@@ -4774,7 +4923,7 @@ function help() {
     ],
     [
       '改哪边、替换哪里？',
-      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。单条正文操作不弹确认，左边用底栏撤销，右边用栏头撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
+      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。改完停留在原处，点「查看改前改后」核对，点「下一处」继续。两栏可在栏头分别撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
     ],
     [
       '如何接着审稿？',
@@ -4830,7 +4979,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.1.5</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.1.6</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存到酒馆」并确认才会写入。') +
       entries
         .map(
@@ -5432,6 +5581,7 @@ async function act(a, k, e) {
       return render();
     case 'fullMode':
     case 'only':
+      rememberScroll();
       inFocus = false;
       S.only = a === 'only';
       lastRange = {};
@@ -5462,6 +5612,10 @@ async function act(a, k, e) {
       review();
       schedule();
       return;
+    case 'inspectResult':
+      return inspectResult();
+    case 'resultPosition':
+      return resultPosition();
     case 'prev':
     case 'next':
       return step(a === 'prev' ? -1 : 1);
@@ -5483,7 +5637,7 @@ async function act(a, k, e) {
       return markReview(a);
     case 'revisit': {
       for (let i = 1; i <= view.hs.length; i++) {
-        const j = (st.idx + i) % view.hs.length;
+        const j = (st.idx + i - (recent ? 1 : 0)) % view.hs.length;
         if (st.marks[view.hs[j].key] === 'later') return newIndex(j);
       }
       return toast('还没有标记待复看的差异');
@@ -5545,8 +5699,12 @@ async function act(a, k, e) {
       dismiss();
       if (view.r.d) return undo(false, view.r.d);
       if (w.tempUndo) {
-        setRight(w.tempUndo);
+        w.right = w.tempUndo;
         delete w.tempUndo;
+        keepResult('撤销修改稿');
+        state().manual = [];
+        render();
+        schedule();
       }
       return;
     case 'readBase':

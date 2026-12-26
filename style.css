@@ -2144,3 +2144,17 @@ button:disabled {
     flex: 1 0 100%;
   }
 }
+
+.review .difftext { overflow-anchor: none; }
+.result-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-size: var(--fs);
+  line-height: var(--lh);
+  margin-bottom: 16px;
+  user-select: text;
+}
+.result-text.was { color: var(--oldink); background: var(--old); }
+.result-text.now { color: var(--newink); background: var(--new); }
