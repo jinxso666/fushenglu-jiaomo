@@ -137,7 +137,7 @@ function warn(e) {
   toast(e?.message || String(e), 6500);
 }
 function status(s) {
-  if ($('#saveStatus')) $('#saveStatus').textContent = writeFailed ? '未保存！' : s;
+  for (const el of all('#saveStatus, .review-status')) el.textContent = writeFailed ? '未保存！' : s;
 }
 function theme() {
   $('#app').dataset.theme = S.theme;
@@ -1160,7 +1160,7 @@ function setRight(r) {
   tab = 1;
   refOpen = false;
   onlyDiff = false;
-  showSide = innerWidth > 1150;
+  showSide = false;
   render();
   schedule();
 }
@@ -1489,6 +1489,18 @@ function changeCaption(z) {
     (z.coarse ? ' · 整段' : '')
   );
 }
+// The detail view owns its panels. Leaving it restores the regular workspace.
+function reviewPanel(panel, initial = false) {
+  const nav = $('.review-nav');
+  if (!nav) return;
+  nav.dataset.panel = panel;
+  for (const el of all('[data-act="reviewPanel"]')) {
+    const on = el.dataset.k === panel;
+    el.classList.toggle('soft', on);
+    el.setAttribute('aria-expanded', String(on));
+  }
+  if (!initial && !inFocus && !S.only && S.align) requestAnimationFrame(align);
+}
 function review() {
   endWriting(false);
   undock();
@@ -1504,15 +1516,23 @@ function review() {
   if (d) refreshIndex();
   const done = hs.filter((x) => st.marks[x.key]).length,
     later = hs.filter((x) => st.marks[x.key] === 'later').length;
+  const panel = $('.review-nav')?.dataset.panel || '';
+  const toggle = (key, label, tip) => button('reviewPanel', label, 'plain', key, tip);
+  const warning = part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : '';
   const pane = (
     side,
     name,
     desc,
-  ) => `<div class="pane"><div class="bar"><b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '双击修改', 'plain', side, '双击正文原位修改，或点这里开始。直接写入本栏草稿。')}${side === 'b' ? button('undoRight', '↶ 撤销', 'plain', '', '撤销修改稿操作') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '双击修改', 'plain', side, '双击正文原位修改，或点这里开始。直接写入本栏草稿。')}${side === 'b' ? button('undoRight', '↶ 撤销', 'plain', '', '撤销修改稿操作') : button('undo', '↶ 撤销', 'plain', '', '撤销原文操作')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   $('main').innerHTML =
-    `<div class="title">${d ? button('pairs', '← 返回对比总览', 'soft') : button('compare', '选择预设')}<h2>${esc(pNow().name || '对比')}</h2><small>${esc(part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : w.name)}</small><i></i>${decisionButton(pair)}${button('ref', '查阅')}${d ? '' : button('paste', '粘贴对比')}${button('focus', inFocus ? '返回全文' : '专注审稿', 'soft')}</div>
- ${d ? cmpToolbar() : ''}<div class="tools">
+    `<div class="review-nav">
+ ${d ? button('pairs', '← 总览', 'soft', '', '返回对比总览') : button('compare', '选择预设')}
+ ${toggle('menu', '菜单', '显示校墨导航、设置、导出与备份')}${button('side', '目录', 'plain', '', '显示或收起条目目录')}
+ ${d ? toggle('sources', '换稿', '选择预设、导入 JSON 或粘贴文字') : button('paste', '粘贴对比', 'plain')}
+ ${toggle('tools', '工具', '忽略规则、对齐段落、字号、选段和排版')}${button('clean', '净屏', 'plain', '', '只显示对比栏，按 Esc 退出')}
+ ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
+ <i></i><div class="review-jump"> ${button('prev', '上一处', 'plain')}${sel('diffJump', hs.length ? hs.map((z, i) => [i, i + 1 + ' / ' + hs.length + ' · ' + (st.marks[z.key] === 'keep' ? '已保留' : st.marks[z.key] === 'later' ? '待复看' : changeCaption(z))]) : [['', '无正文差异']], st.idx)}${button('next', '下一处', 'plain')}</div><i></i>
  ${sel(
    'mode',
    [
@@ -1523,13 +1543,15 @@ function review() {
    ],
    S.filter.mode,
  )}
- ${reviewTools()}${button('sync', S.sync ? '同步滚动 ✓' : '独立滚动', 'plain')}
- ${button('fullMode', '全文', !S.only && !inFocus ? 'soft' : 'plain')}${button('only', '仅看正文差异', S.only ? 'soft' : 'plain')}${button('fontDown', 'A−', 'plain')}${button('fontUp', 'A＋', 'plain')}<i></i>
- ${button('prev', '上一处', 'plain')}${sel('diffJump', hs.length ? hs.map((z, i) => [i, i + 1 + ' / ' + hs.length + ' · ' + (st.marks[z.key] === 'keep' ? '已保留' : st.marks[z.key] === 'later' ? '待复看' : changeCaption(z))]) : [['', '无正文差异']], st.idx)}${button('next', '下一处', 'plain')}</div>${extraLine()}
+ ${button('sync', S.sync ? '同步滚动 ✓' : '独立滚动', 'plain')}
+ ${button('fullMode', '全文', !S.only && !inFocus ? 'soft' : 'plain')}${button('only', '仅看差异', S.only ? 'soft' : 'plain', '', '仅看正文差异')}${button('focus', inFocus ? '返回全文' : '专注审稿', inFocus ? 'soft' : 'plain')}${button('ref', '查阅', 'plain')}
+ <i></i><small class="review-status">${esc($('#saveStatus').textContent)}</small>${button('save', '保存到酒馆', 'primary')}${button('close', '×', 'plain', '', '关闭校墨')}</div>
+ ${d ? cmpToolbar() : ''}<div class="review-options">${extraLine()}</div>
  <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
- ${readSide === 'b' ? '' : pane('a', '原文', w.name + ' · 当前草稿')}${readSide === 'a' ? '' : pane('b', '修改稿', r.name)}
+ ${readSide === 'b' ? '' : pane('a', '原文', w.name + ' · 当前草稿')}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
  </div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段修改文字。') + button('compare', '选择对比稿', 'primary') + button('paste', '粘贴对比') + '</div>' : ''}
  ${reviewBar(h, hs, st, done, later)}</div><div id="drawer" hidden></div></div>`;
+  reviewPanel(panel, true);
   updateScope();
   if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin', button('undoExchange', '撤销互换', 'soft'));
   if (refOpen) drawer();
@@ -1616,7 +1638,6 @@ function ranges(scope = state().scope || 'diff') {
 
 let writing = null,
   ignoreOpen = false,
-  quickOpen = true,
   swapRecord = null;
 const ignoreNames = { space: '空格', breaks: '换行', punct: '标点', width: '全角半角', lower: '英文大小写' };
 function lockedSide(side) {
@@ -1646,17 +1667,7 @@ function reviewTools() {
 function extraLine() {
   const b = (a, label, tip = '') => button(a, label, 'plain', '', tip);
   return (
-    '<div class="line-tools" ' +
-    (ignoreOpen ? '' : 'hidden') +
-    '><small>勾选后不标记这些差异，正文照常保留</small>' +
-    Object.entries(ignoreNames)
-      .map(([k, name]) => box('ignore_' + k, name, S.filter[k]))
-      .join('') +
-    b('resetFilter', '全部显示') +
-    '</div>' +
-    '<div class="line-tools" ' +
-    (quickOpen ? '' : 'hidden') +
-    '>' +
+    '<div class="line-tools">' + reviewTools() + b('fontDown', 'A−', '减小字号') + b('fontUp', 'A＋', '增大字号') +
     b('swap', '左右换位', '交换查看方向，不互换正文') +
     b('manual', '指定对应段落') +
     b('unpair', '恢复自动配对') +
@@ -1666,13 +1677,20 @@ function extraLine() {
     b('copy', '复制原文或选段') +
     b('fastFormat', '原文一键排版', '使用上次的排版选项，可撤销') +
     b('pure', '只读原文') +
+    '</div>' +
+    '<div class="line-tools" ' +
+    (ignoreOpen ? '' : 'hidden') +
+    '><small>勾选后不标记这些差异，正文照常保留</small>' +
+    Object.entries(ignoreNames)
+      .map(([k, name]) => box('ignore_' + k, name, S.filter[k]))
+      .join('') +
+    b('resetFilter', '全部显示') +
     '</div>'
   );
 }
 function reviewBar(h, hs, st, done, later) {
   return (
     '<div id="scopeInfo" aria-live="polite"></div><div class="bar actions">' +
-    button('advanced', quickOpen ? '收起工具' : '常用工具', quickOpen ? 'soft' : 'plain') +
     (h
       ? button(
           'keep',
@@ -1781,9 +1799,11 @@ function updateScope() {
     btn('later').textContent = state().marks[h.key] === 'later' ? '取消待复看' : '标记待复看';
   }
   for (const a of ['fastFormat', 'insertSelect']) if (btn(a)) btn(a).disabled = !!lockedSide('a');
+  const undoLeft = $('.review [data-act="undo"]');
+  if (undoLeft) undoLeft.disabled = !(w.undo?.length || (writing?.side === 'a' && writing.dirty));
   if (btn('undoRight'))
     btn('undoRight').disabled =
-      !!lockedSide('b') || !(view.r.d ? view.r.d.undo?.length || writing?.dirty : w.tempUndo);
+      !!lockedSide('b') || !(view.r.d ? view.r.d.undo?.length || (writing?.side === 'b' && writing.dirty) : w.tempUndo);
   if (btn('swap')) btn('swap').disabled = !view.r.d || !view.r.p || !!view.part;
 
   const move = h?.type === '移动' && !['selection', 'whole'].includes(scope);
@@ -2537,6 +2557,7 @@ function comparisonSidebar(top = 0) {
   const d = doc(w.right.key);
   $('aside').innerHTML =
     '<div class="asideHead">' +
+    button('side', '收起目录', 'mobile plain') +
     '<input id="pairSearch" placeholder="搜索两份预设" value="' +
     esc(filter) +
     '">' +
@@ -2593,7 +2614,7 @@ function choosePair(id, j) {
   inFocus = false;
   lastRange = {};
   refOpen = false;
-  showSide = innerWidth > 850;
+  showSide = innerWidth > 850 && (!id || (!!$('.review-nav') && showSide));
   if (id) {
     w.id = id;
     w.right.id = j || '';
@@ -4646,7 +4667,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.1.4',
+    '设置 · 浮生录·校墨 1.1.5',
     '<h3>外观与阅读</h3>' +
       sel(
         'theme',
@@ -4749,7 +4770,7 @@ function help() {
     ],
     [
       '粘贴修改稿，逐字检查',
-      '选中原条目，点「粘贴对比」。单段可先在原文选中对应文字并勾选只比较选区。粘贴多个标题可拆分。对比默认全文，点高亮切换位置，点「专注审稿」可单看当前句。「仅看正文差异」列出所有改动段落。进入对比先选左右预设，差异总览可按正文、独有条目和相同条目筛选。点任意条目查看。',
+      '选中原条目，点「粘贴对比」。单段可先在原文选中对应文字并勾选只比较选区。粘贴多个标题可拆分。对比默认全文，点高亮切换位置。「净屏」仅保留对比栏，按 Esc 退出。「菜单」展开导航和导出，「换稿」切换预设，「工具」设置对齐、忽略规则和字号。「专注审稿」可单看当前句。「仅看差异」列出所有改动段落。进入对比先选左右预设，差异总览可按正文、独有条目和相同条目筛选。点任意条目查看。',
     ],
     [
       '改哪边、替换哪里？',
@@ -4809,7 +4830,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.1.4</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.1.5</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存到酒馆」并确认才会写入。') +
       entries
         .map(
@@ -5174,6 +5195,7 @@ async function act(a, k, e) {
     case 'side':
       showSide = !showSide;
       $('#work').classList.toggle('no-side', !showSide);
+      if ($('.review-nav') && S.align) requestAnimationFrame(align);
       return;
     case 'tab':
       if (!w) return openDialog();
@@ -5482,10 +5504,12 @@ async function act(a, k, e) {
     case 'both':
       dismiss();
       return use(true);
-    case 'advanced':
-      quickOpen = !quickOpen;
-      rememberScroll();
-      return review();
+    case 'reviewPanel':
+      return reviewPanel($('.review-nav').dataset.panel === k ? '' : k);
+    case 'clean':
+      return reviewPanel('clean');
+    case 'exitClean':
+      return reviewPanel('');
     case 'nextTodo':
       dismiss();
       return step(1, true);
@@ -6050,6 +6074,7 @@ document.addEventListener(
       e.stopImmediatePropagation();
       if (!$('#layer').hidden) dismiss();
       else if (!$('#dock').hidden) undock();
+      else if ($('.review-nav')?.dataset.panel) reviewPanel('');
       else if (refOpen) {
         refOpen = false;
         drawer();

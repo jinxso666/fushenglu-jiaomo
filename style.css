@@ -1988,3 +1988,159 @@ button:disabled {
 #app .pair-side small {
   line-height: 1.5;
 }
+
+/* Detailed comparison. The overview and other workspaces retain the full shell. */
+#app:has(.review-nav:not([data-panel="menu"])) > :is(header, footer),
+.review-nav:not([data-panel="sources"]) ~ .comparison-head,
+.review-nav:not([data-panel="tools"]) ~ .review-options,
+.review [data-act="exitClean"],
+.review-nav[data-panel="clean"],
+.review-nav[data-panel="clean"] ~ .body :is(.actions, #scopeInfo, #drawer),
+#work:has(.review-nav[data-panel="clean"]) > aside {
+  display: none;
+}
+#app .review-nav[data-panel="clean"] ~ .body .pane:first-child [data-act="exitClean"] {
+  display: inline-flex;
+}
+.review-nav, .review-jump {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.review-nav {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  background: var(--bg);
+}
+.review-nav > *, .review .actions > :not(i) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.review-jump {
+  border-inline: 1px solid var(--line);
+  padding-inline: 8px;
+}
+.review-warning {
+  font-size: 13px;
+  color: var(--oldink);
+  background: var(--old);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+#app .review-nav :is(button, select),
+#app .review .pane .bar :is(button, select),
+#app .review .actions :is(button, select) {
+  font-size: 13px;
+  padding: 4px 7px;
+  line-height: 1.45;
+  border-radius: 6px;
+}
+#app .review-nav select {
+  font-weight: 600;
+  color: var(--main);
+  max-width: 170px;
+}
+#app .review-nav #mode {
+  background: transparent;
+  border-color: transparent;
+}
+#app .review-nav [data-act="close"] {
+  font-size: 19px;
+  padding-block: 0;
+}
+.review-status {
+  font-size: 12px;
+  margin: 0 5px;
+}
+#app .review .pane .bar {
+  padding: 3px 10px;
+  flex: none;
+  gap: 4px;
+  font-size: 14px;
+  overflow-x: auto;
+}
+#app .review .pane .bar small {
+  font-size: 13px;
+  max-width: 36%;
+}
+#app .review .pane .bar select {
+  max-width: none;
+  min-width: 65px;
+}
+#app .review .pane .bar i { flex: 0; }
+#app .review .pane .bar:not(:has(select)) i { flex: 1; }
+#app .review #scopeInfo {
+  padding: 2px 11px;
+  gap: 10px;
+}
+#app .review .actions {
+  padding: 4px 9px;
+  gap: 3px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  border-top: none;
+  background: var(--bg);
+}
+.review-options {
+  flex: none;
+  max-height: 29vh;
+  overflow: auto;
+}
+.review-options .line-tools {
+  gap: 4px;
+  padding: 4px 10px;
+}
+.review-nav ~ .comparison-head {
+  padding: 5px 10px;
+  align-items: center;
+}
+.review-nav ~ .comparison-head label {
+  flex-direction: row;
+  align-items: center;
+  white-space: nowrap;
+}
+.review-nav ~ .comparison-head :is(select,button) {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+@media (max-width: 1200px) {
+  .review-status {display: none;}
+  .review-nav, #app .review .pane .bar, #app .review .actions {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  #app .review-nav :is(button, select),
+  #app .review .pane .bar :is(button, select),
+  #app .review .actions :is(button, select) {
+    padding-inline: 4px;
+  }
+  .review-jump {padding-inline: 3px;}
+}
+@media (max-width: 850px) {
+  .review-nav ~ .comparison-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .review-nav ~ .comparison-head label {flex: 1 0 46%;}
+  #app .review #scopeInfo {gap: 0;}
+  #app .review .pane .bar :is(button, select),
+  #app .review .actions :is(button, select) {
+    font-size: 12px;
+    padding-block: 6px;
+  }
+  #app .review-options .line-tools {
+    flex-wrap: wrap;
+  }
+  #app .review .actions {min-height: 44px;}
+}
+.review-nav[data-panel="menu"] > :is(.review-status, [data-act="save"], [data-act="close"]) {
+  display: none;
+}
+@media (max-width: 850px) {
+  #app .review-nav ~ .comparison-head label {
+    flex: 1 0 100%;
+  }
+}
