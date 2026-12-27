@@ -2018,9 +2018,7 @@ function bindReviewScroll(st) {
       other.scrollTop = u * extent(other);
       // Suppress only this exact mirrored event, never the next user frame.
       record(peer);
-      scheduleFloat();
     };
-    el.addEventListener('scroll', scheduleFloat, { passive: true });
   }
 }
 function align() {
@@ -2136,7 +2134,7 @@ function review() {
  ${d ? cmpToolbar() : ''}<div class="review-options">${extraLine(notesCount)}</div>
  <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
  ${readSide === 'b' ? '' : pane('a', '原文', w.name)}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
- </div><div id="diffFloat" class="diff-float" hidden></div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段 AI 修改稿开始审稿。') + button('paste', '粘贴修改稿', 'primary') + button('compare', '选择对比稿') + '</div>' : ''}
+ </div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段 AI 修改稿开始审稿。') + button('paste', '粘贴修改稿', 'primary') + button('compare', '选择对比稿') + '</div>' : ''}
  ${reviewBar(h, hs, st, done, later)}</div><div id="drawer" hidden></div></div>`;
   reviewPanel(panel, true);
   updateScope();
@@ -2147,7 +2145,6 @@ function review() {
     if (!currentPanes?.isConnected || tab !== 1 || compareOverview || rightOnlyId || st !== view.st) return;
     align();
     bindReviewScroll(st);
-    positionFloat();
   });
 }
 function newIndex(i) {
@@ -2442,113 +2439,6 @@ function showRange(side, [l, r]) {
     '</span>'
   );
 }
-let floatRaf = 0;
-function scheduleFloat() {
-  if (floatRaf) return;
-  floatRaf = requestAnimationFrame(() => {
-    floatRaf = 0;
-    positionFloat();
-  });
-}
-function renderFloat(useLabel, useDisabled) {
-  const el = $('#diffFloat');
-  if (!el) return;
-  const nav = $('.review-nav');
-  if (writing || !view.st || view.r.missing || nav?.dataset.panel === 'clean') {
-    el.hidden = true;
-    return;
-  }
-  const scope = view.st.scope || 'diff';
-  const h = view.h;
-  if (scope === 'selection') {
-    const la = currentRange('a'), lb = currentRange('b');
-    if (!la && !lb) { el.hidden = true; return; }
-    if (la && lb) {
-      el.innerHTML =
-        button('use', '✓ 右替换左', 'primary', '', '用右侧选区替换左侧选区') +
-        button('exchange', '⇄ 互换', 'plain', '', '交换左右选区') +
-        button('clearRange', '✕', 'plain', '', '取消手动选区');
-    } else if (lb) {
-      el.innerHTML =
-        button('copyRight', '复制选文', 'soft', '', '复制修改稿选中文字') +
-        '<small class="float-tip">再框选左侧可替换</small>' +
-        button('clearRange', '✕', 'plain', '', '取消选区');
-    } else {
-      el.innerHTML =
-        button('copy', '复制', 'soft', '', '复制原文选中文字') +
-        button('savePiece', '★ 收藏', 'plain', '', '收藏到资料库') +
-        button('clearRange', '✕', 'plain', '', '取消选区');
-    }
-    el.hidden = false;
-    scheduleFloat();
-    return;
-  }
-  if (!h || pendingResult()) {
-    el.hidden = true;
-    return;
-  }
-  const kept = view.st.marks[h.key] === 'keep';
-  const flagged = view.st.marks[h.key] === 'later';
-  el.innerHTML =
-    `<button type="button" data-act="use" class="primary" ${useDisabled ? 'disabled' : ''} title="采用修改稿写入原文（快捷键 A）">${esc(useLabel)}</button>` +
-    (h.type === '移动' && h.also && !useDisabled ? button('both', '移位并改字', 'soft', '', '同时采用位置和文字修改') : '') +
-    button('keep', kept ? '取消保留' : '✕ 保留', kept ? 'soft' : 'plain', '', '保留原文并跳过（快捷键 X）') +
-    (!lockedSide('a') ? button('quickEdit', '✎ 改', 'plain', '', '直接在左侧原位微调（快捷键 E）') : '') +
-    button('later', '⚑', flagged ? 'soft' : 'plain', '', '标记待复看（快捷键 F）') +
-    '<span class="float-sep"></span>' +
-    button('prev', '↑', 'plain', '', '上一处（K）') +
-    button('next', '↓', 'plain', '', '下一处（J）');
-  el.hidden = false;
-  scheduleFloat();
-}
-function positionFloat() {
-  const el = $('#diffFloat'), col = $('.col.review'), panes = $('.review .panes');
-  if (!el || el.hidden || !col || !panes) return;
-  const colRect = col.getBoundingClientRect();
-  const panesRect = panes.getBoundingClientRect();
-  let targetRect = null;
-  const scope = view.st?.scope || 'diff';
-  if (scope === 'selection') {
-    const selObj = shadow.getSelection?.() || window.getSelection();
-    if (selObj?.rangeCount && !selObj.isCollapsed) {
-      const r = selObj.getRangeAt(0).getBoundingClientRect();
-      if (r.width || r.height) targetRect = r;
-    }
-  }
-  if (!targetRect) {
-    const sideOrder = readSide === 'a' ? ['a'] : readSide === 'b' ? ['b'] : ['b', 'a'];
-    for (const side of sideOrder) {
-      const pane = $('#' + side);
-      const m = pane?.querySelector('.active');
-      if (!pane || !m) continue;
-      const pr = pane.getBoundingClientRect();
-      const mr = m.getBoundingClientRect();
-      if (mr.bottom < pr.top + 4 || mr.top > pr.bottom - 4) continue;
-      targetRect = mr;
-      break;
-    }
-  }
-  if (!targetRect) {
-    el.style.opacity = '0';
-    el.style.pointerEvents = 'none';
-    return;
-  }
-  el.style.opacity = '1';
-  el.style.pointerEvents = 'auto';
-  const fw = el.offsetWidth || 260;
-  const fh = el.offsetHeight || 36;
-  let top = targetRect.top - colRect.top - fh - 8;
-  const minTop = panesRect.top - colRect.top + 38;
-  const maxTop = panesRect.bottom - colRect.top - fh - 8;
-  if (top < minTop) top = targetRect.bottom - colRect.top + 8;
-  top = Math.max(minTop, Math.min(maxTop, top));
-  let left = targetRect.left - colRect.left + targetRect.width / 2 - fw / 2;
-  const minLeft = panesRect.left - colRect.left + 8;
-  const maxLeft = panesRect.right - colRect.left - fw - 8;
-  left = Math.max(minLeft, Math.min(maxLeft, left));
-  el.style.top = Math.round(top) + 'px';
-  el.style.left = Math.round(left) + 'px';
-}
 function updateScope() {
   const hint = $('#scopeInfo');
   if (!hint) return;
@@ -2605,7 +2495,6 @@ function updateScope() {
     if (useBtn) useBtn.disabled = true;
     if (rev) rev.disabled = true;
     if (ex) ex.disabled = true;
-    renderFloat(useText, true);
     return;
   }
   try {
@@ -2637,14 +2526,12 @@ function updateScope() {
       if (useBtn) useBtn.textContent = useText;
       if (rev) rev.textContent = view.part ? '覆盖修改稿选区' : '覆盖整条修改稿';
     }
-    renderFloat(useText, leftLocked);
   } catch (e) {
     paintRanges();
     hint.textContent = e.message;
     if (useBtn) useBtn.disabled = true;
     if (rev) rev.disabled = true;
     if (ex) ex.disabled = true;
-    renderFloat(useText, true);
   }
 }
 function selectMark(i, automatic = false) {
@@ -7141,9 +7028,6 @@ document.addEventListener(
   true,
 );
 shadow.addEventListener('keydown', (e) => e.stopPropagation());
-window.addEventListener('resize', () => {
-  if (!root.hidden && tab === 1 && !compareOverview) scheduleFloat();
-});
 window.addEventListener('pagehide', () => {
   if (!root.hidden) {
     finish();
