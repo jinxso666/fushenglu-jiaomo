@@ -1336,7 +1336,7 @@ function nextAudit() {
   filter = '';
   choosePair(next.p?.identifier, next.q?.identifier, next.progress.open ? '' : 'later');
 }
-function entryNavigation(next, finished, current) {
+function entryNavigation(next, finished, current, skip = false) {
   if (!next) {
     if (!finished) return '';
     const label = current?.open ? '本条仍有待审项' : current?.later ? '本条有待复看' : '本轮已审完';
@@ -1344,7 +1344,7 @@ function entryNavigation(next, finished, current) {
   }
   const name = next.p?.name || next.q?.name || '未命名';
   const label = next.progress.open ? '下一待审条目' : '下一待复看条目';
-  return button(finished ? 'next' : 'nextAudit', label, finished ? 'primary' : 'soft', '', label + ' · ' + name + '（不改变当前条目的审稿状态）');
+  return button(finished ? 'next' : 'nextAudit', skip ? '暂跳' + label : label, finished ? 'primary' : 'soft', '', label + ' · ' + name + '（不改变当前条目的审稿状态）');
 }
 function decisionButton(r) {
   if (!r?.progress.sig) return '';
@@ -2066,7 +2066,7 @@ function review() {
   const done = hs.filter((x) => st.marks[x.key]).length,
     later = hs.filter((x) => st.marks[x.key] === 'later').length;
   const finished = !!d && hs.length === done;
-  const entryNav = d ? entryNavigation(nextEntry(rows), finished, pair?.progress) : '';
+  const entryNav = d && !finished ? entryNavigation(nextEntry(rows), false, pair?.progress, true) : '';
   const panel = $('.review-nav')?.dataset.panel || '';
   const toggle = (key, label, tip) => button('reviewPanel', label, 'plain', key, tip);
   const warning = part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : '';
@@ -2083,7 +2083,7 @@ function review() {
  ${d ? toggle('sources', '换稿', '选择预设、导入 JSON 或粘贴文字') : button('paste', '粘贴对比', 'plain')}
  ${toggle('tools', '工具', '忽略规则、对齐段落、字号、选段和排版')}${notesCount?button('readNotes','批注 '+notesCount,'plain'):''}${button('clean', '净屏', 'plain', '', '只显示对比栏，按 Esc 退出')}
  ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
- <i></i><div class="review-jump"> ${button('prev', '上一处', 'plain')}${sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx)}${finished ? '' : button('next', '下一处', pendingResult() && recent.next >= 0 ? 'primary' : 'plain')}${entryNav}</div><i></i>
+ <i></i><div class="review-position">${sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx)}${entryNav}</div><i></i>
  ${sel(
    'mode',
    [
@@ -2227,6 +2227,12 @@ function extraLine() {
   );
 }
 function reviewBar(h, hs, st, done, later) {
+  const d = view.r.d;
+  const finished = !!d && hs.length === done;
+  const rows = finished ? auditedRows(d) : [];
+  const next = finished
+    ? entryNavigation(nextEntry(rows), true, rows.find(matchRow)?.progress)
+    : button('next', '下一处', pendingResult() && recent.next >= 0 ? 'primary' : 'soft', '', '看完当前修改后，前往下一处差异（Alt + ↓）');
   return (
     readback() + '<div id="scopeInfo" aria-live="polite"></div><div class="bar actions">' +
     (h
@@ -2249,7 +2255,7 @@ function reviewBar(h, hs, st, done, later) {
         button('jumpKeep', '已保留 ' + (done - later), 'plain', '', '逐处查看有意保留的原文') +
         button('revisit', '待复看 ' + later, later ? 'soft' : 'plain', '', '循环回到标记的差异')
       : '') +
-    '<i></i><small>操作范围</small>' +
+    '<i></i><div class="review-jump">' + button('prev', '上一处', 'plain', '', '回到上一处差异') + '<small>操作范围</small>' +
     sel(
       'scope',
       [
@@ -2263,9 +2269,10 @@ function reviewBar(h, hs, st, done, later) {
     ) +
     button('reverse', '原文 → 修改稿', '', '', '用原文覆盖修改稿的指定范围') +
     button('exchange', '互换选区', 'soft', '', '左右各拖选一段，一次交换两段内容') +
+    '<div class="review-advance">' +
     button('use', '修改稿 → 原文', 'primary', '', '将修改稿写入原文的指定范围') +
     (h?.type === '移动' && h.also ? button('both', '位置和文字都用修改稿') : '') +
-    '</div>'
+    '<span class="review-next">' + next + '</span></div></div></div>'
   );
 }
 function fragments(side) {
@@ -2364,7 +2371,7 @@ function updateScope() {
     both.disabled = !!lockedSide('a');
   }
   if (pendingResult() && !h && !['selection','whole'].includes(scope)) {
-    hint.innerHTML = '<span>' + (recent.next < 0 ? (view.hs.some(z => !view.st.marks[z.key]) ? '本条还有未审差异，点「未审」回看。' : ($('.review-jump [data-act=next]') && view.r.d ? '正文已核对，点上方按钮继续下一条。' : '没有下一处未审差异。')) : '下一处 · '+esc(changeCaption(view.hs[recent.next]))+'　'+(recent.undo ? '点「下一处」返回。' : '点「下一处」可直接前往。')) + '</span>';
+    hint.innerHTML = '<span>' + (recent.next < 0 ? (view.hs.some(z => !view.st.marks[z.key]) ? '本条还有未审差异，点「未审」回看。' : ($('.review-jump [data-act=next]') && view.r.d ? '正文已核对，点右下角按钮继续下一条。' : '没有下一处未审差异。')) : '下一处 · '+esc(changeCaption(view.hs[recent.next]))+'　'+(recent.undo ? '点「下一处」返回。' : '点「下一处」可直接前往。')) + '</span>';
     paintRanges();
     useBtn.disabled = rev.disabled = ex.disabled = true;
     return;
@@ -5323,7 +5330,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.1',
+    '设置 · 浮生录·校墨 1.3.2',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5434,7 +5441,7 @@ function help() {
     ],
     [
       '改哪边、替换哪里？',
-      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。修改后停在原处。点「下一处」或按 Alt + ↓ 继续。对比两份预设时，正文审完后同一位置会显示「下一待审条目」，点一下就到下一条的首处未审差异。也可提前切条，当前进度保留。底部可看改前改后、撤销本步。两栏可在栏头分别撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
+      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。修改后停在原处。点右下角操作按钮旁的「下一处」或按 Alt + ↓ 继续。对比两份预设时，正文审完后同一位置会显示「下一待审条目」，点一下就到下一条的首处未审差异。也可提前切条，当前进度保留。底部可看改前改后、撤销本步。两栏可在栏头分别撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
     ],
     [
       '如何接着审稿？',
@@ -5503,7 +5510,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.1</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.2</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(

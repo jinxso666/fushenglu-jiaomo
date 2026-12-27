@@ -2341,6 +2341,24 @@ button:disabled {
 .review-jump .review-end {color:var(--main);white-space:nowrap}
 #app .review-jump [data-act=next],#app .review-jump [data-act=nextAudit]{white-space:nowrap}
 @media(max-width:1150px){
-  #app .review-nav .review-jump{order:-1;border-left:none;padding-left:0}
+  #app .review-nav .review-position{order:-1}
   #app .review-nav #diffJump{max-width:clamp(83px,20vw,168px)}
+}
+
+/* Keep the forward step beside the applying controls; same right edge on every diff. */
+.review-position {display:flex;align-items:center;gap:4px;flex:none}
+#app .review .actions {flex-wrap:wrap;overflow-x:hidden;max-height:none}
+#app .review .actions > .review-jump {
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;
+  gap:4px;border:0;padding:0;margin-left:auto;max-width:100%;
+}
+#app .review .review-advance {display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;max-width:100%;margin-left:auto}
+#app .review .review-next {display:inline-flex;align-items:center;justify-content:center;flex:none;width:114px}
+#app .review .review-next > button {width:100%;font-weight:600}
+#app .review .review-next .review-end {font-size:12px}
+#app .review .actions :is([data-act=use],[data-act=reverse],[data-act=exchange],#scope) {order:0}
+#app .review .actions .review-jump > small {white-space:nowrap}
+@media(max-width:850px){
+  #app .review .actions > .review-jump {width:100%}
+  #app .review .review-next {width:105px}
 }
