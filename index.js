@@ -1150,9 +1150,16 @@ function resetPosition() {
   st.goto = true;
   delete st.draft;
 }
-function resetReview() {
+function resetReview(continuingPaste = false) {
   recent = null;
-  w.reviews = {};
+  if (continuingPaste) {
+    // A new paste replaces only this entry, not decisions on previous entries.
+    delete w.reviews[w.id];
+  } else {
+    w.reviews = {};
+    delete w.pasteDrafts;
+  }
+  delete w.tempUndo;
   lastRange = {};
   inFocus = false;
 }
@@ -1387,7 +1394,26 @@ function goKept() {
   }
   toast('点「保留」可标明故意留下的差异。');
 }
+// Keep inactive single-entry drafts apart from the preset and from each other.
+// The active draft still uses w.right so existing sessions work as-is.
+function parkPaste() {
+  const id = w.right.forId;
+  if (id && w.right.text != null) {
+    w.pasteDrafts ??= {};
+    w.pasteDrafts[id] = { right: w.right, undo: w.tempUndo };
+  }
+}
+function restorePaste() {
+  if (!w.right.forId || w.right.forId === w.id) return;
+  const saved = w.pasteDrafts?.[w.id];
+  if (!saved) return; // other() shows an empty right pane until the next paste.
+  parkPaste();
+  w.right = saved.right;
+  w.tempUndo = saved.undo;
+  delete w.pasteDrafts[w.id];
+}
 function autoMatch() {
+  restorePaste();
   const d = doc(w.right.key);
   if (d) w.right.id = pairRows(d).find((row) => row.p?.identifier === w.id)?.q?.identifier || '';
   if (w.right.base) w.right.id = w.id;
@@ -1411,11 +1437,14 @@ function setRight(r) {
   multiMode = false;
   S.only = false;
   readSide = '';
+  const continuingPaste = !!(r.forId && w.right.forId);
+  if (continuingPaste && r.forId !== w.right.forId) parkPaste();
+  if (r.forId && w.pasteDrafts) delete w.pasteDrafts[r.forId];
   w.right = r;
   compareOverview = false;
   rightOnlyId = '';
   pairCache = null;
-  resetReview();
+  resetReview(continuingPaste);
   tab = 1;
   refOpen = false;
   onlyDiff = false;
@@ -2126,9 +2155,66 @@ function newIndex(i) {
   review();
   schedule();
 }
+// A single pasted text cannot stand in for a second preset. Only navigate to
+// a known difference if the destination has its own draft; otherwise offer
+// the next original and wait for the user to supply its text.
+const pasteMemo = new WeakMap();
+function pasteDestination(later) {
+  if (view.r.missing) return { label: '粘贴修改稿', paste: true };
+  const end = { label: later ? '本条有待复看' : view.part ? '选区已审完' : '本条已审完' };
+  if (!w.right.forId) return end;
+  const list = sorted(w.data, w.g);
+  const start = list.findIndex(p => p.identifier === w.id);
+  let blank, deferred, missing = false;
+  for (let i = 1; i < list.length; i++) {
+    const p = list[(start + i) % list.length], id = p.identifier;
+    if (p.marker) continue;
+    const draft = w.pasteDrafts?.[id]?.right;
+    if (!draft) {
+      missing = true;
+      if (!blank && start + i < list.length && textOf(p).trim())
+        blank = { id, label: '下一条·粘贴', tip: '切换到「' + p.name + '」，等待粘贴该条的修改稿' };
+      continue;
+    }
+    const raw = textOf(p), part = draft.part;
+    if (draft.invalid || (part && part.source !== undefined && part.source !== raw))
+      return { id, label: '重新核对选区', tip: p.name };
+    const st = w.reviews[id], marks = st?.marks || {};
+    const a = part ? raw.slice(part.start, part.end) : raw;
+    const opt = JSON.stringify([S.filter, st?.manual]);
+    let memo = pasteMemo.get(draft);
+    if (!memo || memo.a !== a || memo.b !== draft.text || memo.opt !== opt) {
+      const keys = signatures(a, draft.text, st?.manual || []).map(h => h.key);
+      memo = { a, b: draft.text, opt, keys };
+      pasteMemo.set(draft, memo);
+    }
+    const idx = memo.keys.findIndex(k => !marks[k]);
+    if (idx >= 0) return { id, idx, label: '下一待审条目', tip: p.name };
+    const revisit = memo.keys.findIndex(k => marks[k] === 'later');
+    if (revisit >= 0 && !deferred) deferred = { id, idx: revisit, label: '下一待复看条目', tip: p.name };
+  }
+  if (deferred || blank) return deferred || blank;
+  return missing || later || view.part ? end : { label: '全部审完' };
+}
+function advancePaste() {
+  const target = pasteDestination(view.hs.some(h => view.st.marks[h.key] === 'later'));
+  if (target.paste) return paste();
+  if (!target.id) return toast(target.label);
+  notePage();
+  if (target.idx != null) {
+    const st = w.reviews[target.id] ??= { marks: {}, manual: [] };
+    st.idx = target.idx;
+    st.goto = true;
+  }
+  if (target.idx == null) S.only = false; // Show the original while waiting for text.
+  selectEntry(target.id);
+  if (view.r.missing) toast('已切换到「' + pNow().name + '」。请粘贴这一条的修改稿。');
+}
 function step(delta, unseen = false) {
   const { st, hs } = view;
-  if (delta > 0 && !unseen && doc(w.right.key) && !hs.some(z => !st.marks[z.key])) {
+  if (delta > 0 && !hs.some(z => !st.marks[z.key])) {
+    if (unseen) return toast('本条没有未审差异。');
+    if (!view.r.d) return advancePaste();
     notePage();
     return nextAudit();
   }
@@ -2136,7 +2222,7 @@ function step(delta, unseen = false) {
   if (pendingResult() && recent.next >= 0 && delta > 0) return proceedReview();
   for (let i = 1; i <= hs.length; i++) {
     const j = (st.idx + delta * i + hs.length - (pendingResult() && delta > 0 ? 1 : 0)) % hs.length;
-    if (!st.marks[hs[j].key] || (!unseen && (delta < 0 || !pendingResult()))) return newIndex(j);
+    if (delta < 0 || !st.marks[hs[j].key]) return newIndex(j);
   }
   toast('已审完。点「待复看」回到已标记的差异。');
   review();
@@ -2228,11 +2314,18 @@ function extraLine() {
 }
 function reviewBar(h, hs, st, done, later) {
   const d = view.r.d;
-  const finished = !!d && hs.length === done;
-  const rows = finished ? auditedRows(d) : [];
-  const next = finished
-    ? entryNavigation(nextEntry(rows), true, rows.find(matchRow)?.progress)
-    : button('next', '下一处', pendingResult() && recent.next >= 0 ? 'primary' : 'soft', '', '看完当前修改后，前往下一处差异（Alt + ↓）');
+  let next;
+  if (hs.length !== done) {
+    next = button('next', '下一处', pendingResult() && recent.next >= 0 ? 'primary' : 'soft', '', '前往下一处未审差异（Alt + ↓）');
+  } else if (d) {
+    const rows = auditedRows(d);
+    next = entryNavigation(nextEntry(rows), true, rows.find(matchRow)?.progress);
+  } else {
+    const target = pasteDestination(later);
+    next = target.id || target.paste
+      ? button('next', target.label, 'primary', '', target.tip || target.label)
+      : '<small class="review-end" role="status">' + target.label + '</small>';
+  }
   return (
     readback() + '<div id="scopeInfo" aria-live="polite"></div><div class="bar actions">' +
     (h
@@ -2371,7 +2464,7 @@ function updateScope() {
     both.disabled = !!lockedSide('a');
   }
   if (pendingResult() && !h && !['selection','whole'].includes(scope)) {
-    hint.innerHTML = '<span>' + (recent.next < 0 ? (view.hs.some(z => !view.st.marks[z.key]) ? '本条还有未审差异，点「未审」回看。' : ($('.review-jump [data-act=next]') && view.r.d ? '正文已核对，点右下角按钮继续下一条。' : '没有下一处未审差异。')) : '下一处 · '+esc(changeCaption(view.hs[recent.next]))+'　'+(recent.undo ? '点「下一处」返回。' : '点「下一处」可直接前往。')) + '</span>';
+    hint.innerHTML = '<span>' + (recent.next < 0 ? (view.hs.some(z => !view.st.marks[z.key]) ? '本条还有未审差异，点「未审」回看。' : ($('.review-next button') ? '正文已核对，点右下角按钮继续下一条。' : '没有下一处未审差异。')) : '下一处 · '+esc(changeCaption(view.hs[recent.next]))+'　'+(recent.undo ? '点「下一处」返回。' : '点「下一处」可直接前往。')) + '</span>';
     paintRanges();
     useBtn.disabled = rev.disabled = ex.disabled = true;
     return;
@@ -2607,7 +2700,8 @@ function markReview(kind) {
   }
   else {
     review();
-    toast('未审项已处理完。点「待复看」可逐条回看。');
+    const advance = $('.review-next button');
+    toast(advance ? '本条未审 0。点「' + advance.textContent + '」继续。' : $('.review-next').textContent + '。');
   }
 }
 function reverseWrite() {
@@ -5330,7 +5424,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.2',
+    '设置 · 浮生录·校墨 1.3.3',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5441,7 +5535,7 @@ function help() {
     ],
     [
       '改哪边、替换哪里？',
-      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。修改后停在原处。点右下角操作按钮旁的「下一处」或按 Alt + ↓ 继续。对比两份预设时，正文审完后同一位置会显示「下一待审条目」，点一下就到下一条的首处未审差异。也可提前切条，当前进度保留。底部可看改前改后、撤销本步。两栏可在栏头分别撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
+      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。修改后停在原处。点右下角操作按钮旁的「下一处」或按 Alt + ↓ 继续。保留即已审，不必让两栏文字相同。已有其他稿件待审时，点「下一待审条目」定位首处未审差异。逐条粘贴时，点「下一条·粘贴」先切换原文，再点「粘贴修改稿」。同一轮粘贴的各条进度独立，换成整份预设对比会结束本轮粘贴。也可提前切条，当前进度保留。底部可看改前改后、撤销本步。两栏可在栏头分别撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
     ],
     [
       '如何接着审稿？',
@@ -5510,7 +5604,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.2</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.3</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -5700,8 +5794,8 @@ function goBack() {
       continue;
     if (prev.id && !by(w.data, prev.id)) continue;
     if (prev.tab === 1 && prev.right !== (w.right.key || '')) continue;
-    if (prev.tab === 1 && !prev.compareOverview && !prev.right && w.right.forId && prev.id !== w.right.forId)
-      continue;
+    if (prev.tab === 1 && !prev.compareOverview && !prev.right && w.right.forId &&
+        prev.id !== w.right.forId && !w.pasteDrafts?.[prev.id]) continue;
     leaveEntry();
     selected.clear();
     multiMode = false;
@@ -5713,7 +5807,7 @@ function goBack() {
     compareOverview = prev.compareOverview;
     rightOnlyId = prev.rightOnlyId;
     if (tab === 1 && prev.right) w.right.id = prev.other;
-    else if (tab === 1 && w.right.base) w.right.id = w.id;
+    else if (tab === 1) autoMatch();
     showSide = prev.showSide;
     inFocus = prev.inFocus;
     readSide = prev.readSide;
