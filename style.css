@@ -2158,3 +2158,31 @@ button:disabled {
 }
 .result-text.was { color: var(--oldink); background: var(--old); }
 .result-text.now { color: var(--newink); background: var(--new); }
+
+/* Keep the last sentence readable while the next change is selected. */
+#readback {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 14px;
+}
+#readback b, #readback button, #readback small {flex:none; white-space:nowrap}
+#readback b {color:var(--main); font-size:13px}
+#readback button, #readSeconds {padding:3px 6px;font-size:13px}
+.read-context {min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
+.read-context strong, .difftext ::highlight(jiaomo-result) {
+  background: var(--new);
+  color: var(--newink);
+  text-decoration: underline;
+}
+.read-context em {font-style:normal;font-weight:bold;color:var(--oldink)}
+.review-nav[data-panel="clean"] ~ .body #readback {display:none}
+@media(max-width:850px) {
+  #readback {padding:3px 5px;gap:3px;overflow:auto}
+  #readback .read-context {min-width:48vw}
+  #readback b, #readback button {font-size:12px}
+}
