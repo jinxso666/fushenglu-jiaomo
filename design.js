@@ -35,20 +35,23 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list .jm120-label{color:var(--jm120-fg,inherit)!important;font-weight:var(--jm120-weight,inherit)!important}
     #completion_prompt_manager_list .jm120-bg{background:color-mix(in srgb,var(--jm120-bg) 22%,transparent)!important}
     .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.83em;opacity:.78;padding:.16em .35em}
-    .jm120-pop{position:fixed;z-index:2900;right:14px;bottom:16vh;display:flex;align-items:end;flex-direction:column;gap:6px;color:var(--SmartThemeBodyColor,#eee);font:14px/1.5 system-ui}
-    .jm120-pop>button,.jm120-menu{background:var(--SmartThemeBlurTintColor,#243833);backdrop-filter:blur(18px);box-shadow:0 3px 16px #0003;border:1px solid #8886;border-radius:12px}
-    .jm120-pop>button{padding:.45em .8em;background:#325e51;color:white}
+    .jm120-pop{position:fixed;z-index:2900;right:8px;bottom:16vh;display:flex;align-items:end;flex-direction:column;gap:6px;color:var(--SmartThemeBodyColor,#eee);font:14px/1.5 system-ui}
+    .jm120-pop>button,.jm120-menu{background:var(--SmartThemeBlurTintColor,#243833);backdrop-filter:blur(18px);box-shadow:0 3px 16px #0003;border:1px solid #8885;border-radius:12px}
+    .jm120-pop>button{padding:2px 6px;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#243833) 82%,transparent);color:inherit;font-size:11px;opacity:.42;transition:opacity .18s ease,padding .18s ease,transform .18s ease;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+    .jm120-pop>button .jm120-txt{max-width:0;overflow:hidden;opacity:0;transition:max-width .18s ease,opacity .15s ease}
+    .jm120-pop:hover>button,.jm120-pop.open>button,.jm120-pop>button:focus-visible{opacity:1}
+    .jm120-pop:hover>button .jm120-txt,.jm120-pop.open>button .jm120-txt{max-width:96px;opacity:1}
     .jm120-menu{display:grid;padding:8px;min-width:180px;max-width:min(78vw,300px);max-height:55vh;overflow:auto}
     .jm120-menu[hidden]{display:none}
     .jm120-menu small,.jm120-menu label{white-space:normal;overflow-wrap:anywhere;font-size:13px;padding:6px;text-align:left;max-width:260px}
     .jm120-menu [aria-pressed=true]{color:var(--SmartThemeQuoteColor,inherit);font-weight:bold}
-    #send_form>.jm120-pop.jm120-chat{position:relative;inset:auto;align-items:center;flex:0 0 100%;order:24;min-height:30px;padding:4px 0 1px;z-index:50}
-    #send_form .jm120-chat>button{border-radius:6px;background:color-mix(in srgb,currentColor 6%,transparent);color:inherit;box-shadow:none;border:1px solid #8886;font-size:13px;padding:3px 10px}
-    #send_form .jm120-chat .jm120-menu{bottom:100%;left:50%;transform:translateX(-50%);max-width:94%;white-space:normal}
+    #send_form{position:relative}
+    #send_form>.jm120-pop.jm120-chat{position:absolute;right:6px;bottom:calc(100% + 4px);inset-inline-start:auto;align-items:end;padding:0;margin:0;z-index:50;pointer-events:auto}
+    #send_form .jm120-chat>button{border-radius:999px;font-size:11px;padding:2px 6px;line-height:1.25;box-shadow:0 1px 6px #0002}
+    #send_form .jm120-chat.open>button{padding:3px 8px}
+    #send_form .jm120-chat .jm120-menu{position:absolute;bottom:calc(100% + 6px);right:0;left:auto;transform:none;width:min(270px,82vw);white-space:normal}
     .jm120-menu button,.jm120-menu label{min-width:0;white-space:normal;overflow-wrap:anywhere}
     .jm120-menu button:focus-visible{outline:2px solid currentColor}
-    .jm120-chat>button{font-size:12px;white-space:nowrap;padding:6px 8px}
-    .jm120-chat .jm120-menu{position:absolute;bottom:calc(100% + 7px);left:0;width:min(280px,70vw)}
     .jm120-note{display:block;white-space:pre-wrap!important}
     
   `,
@@ -210,13 +213,22 @@ export function mountLook(config, previewRoot) {
     }catch{}
     pop=node('div','jm120-pop');
     menu=node('div','jm120-menu');menu.hidden=true;
-    const trigger=btn('','常用开关',()=>{menu.hidden=!menu.hidden;trigger.textContent=menu.hidden?'常用开关':'收起开关';choosing=false;draw()});
-    trigger.title='在聊天中快速启用或禁用本预设的常用条目';
+    const setTrigger=(open)=>{
+      pop.classList.toggle('open',open);
+      trigger.replaceChildren(
+        node('span','jm120-ico',open?'✕':'⚡'),
+        node('span','jm120-txt',open?'收起':'预设常用条目')
+      );
+      trigger.setAttribute('aria-expanded',String(open));
+    };
+    const trigger=btn('','',()=>{const open=menu.hidden;menu.hidden=!open;setTrigger(open);choosing=false;draw()});
+    setTrigger(false);
+    trigger.title='预设常用条目（平时自动收缩，点击展开）';
     pop.append(menu,trigger);
     if(!previewRoot){
       const close=e=>{
         if(menu.hidden|| (e.type==='keydown'?e.key!=='Escape':pop.contains(e.target)))return;
-        menu.hidden=true;trigger.textContent='常用开关';choosing=false;
+        menu.hidden=true;setTrigger(false);choosing=false;
       };
       doc.addEventListener('pointerdown',close,true);
       doc.addEventListener('keydown',close,true);
