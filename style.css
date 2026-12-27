@@ -3112,3 +3112,63 @@ input.inline-rename {
   font-size: 12px;
   padding: 5px 10px;
 }
+
+/* ===== v1.3.26 互斥与联动总管 ===== */
+.lk-gbuilder {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line);
+}
+.lk-gbuilder-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.lk-gbuilder-row select,
+.lk-gbuilder-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  min-height: 30px;
+}
+.lk-gbuilder-row button {
+  flex: none;
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.lk-gcard {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 8px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lk-gcard-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.lk-gcard-head i { flex: 1; }
+.lk-gcard-head button {
+  font-size: 11px;
+  padding: 2px 7px;
+}
+.lk-gchip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+.lk-gadd-sel {
+  width: 100%;
+  font-size: 12px;
+  min-height: 28px;
+}

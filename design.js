@@ -658,6 +658,9 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
        <label class="lk-range"><span>遮罩暗度</span><input type="range" id="look-bgDim" min="0" max="85" value="${Math.round((look.bgDim ?? 0.45) * 100)}"><small id="look-bgDimVal">${Math.round((look.bgDim ?? 0.45) * 100)}%</small></label>
      </div>
    </details>
+   <details class="lk-fold lk-bg-fold" data-gfold="globalRules"><summary><span>互斥与联动总管（不选条目也能配）</span><small id="lk-grules-count">0 条规则 ▾</small></summary>
+     <div class="lk-fold-body" id="lk-grules"></div>
+   </details>
    <div class="lk-help" id="quickHint"></div><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
      <div id="lk-options" class="lk-checks">${Object.entries(rights)
        .map(([k, t]) => flag('share-' + k, t, look.share[k]))
@@ -759,7 +762,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     $('[data-look="reset"]').disabled = !r;
     const area = $('#lk-edit');
     if (!r) {
-      area.textContent = '在左侧选择要美化的条目';
+      area.textContent = '在左侧勾选条目可改单个样式/名字；不选条目也可以直接在下方「互斥与联动总管」配置规则。';
       return;
     }
     const mixed = (k) => set.some((x) => x[k] !== r[k]);
@@ -869,9 +872,58 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
+  function renderGlobalRules() {
+    const host = $('#lk-grules');
+    if (!host) return;
+    const mutexMap = new Map();
+    const syncMap = new Map();
+    const offList = [];
+    for (const r of rows) {
+      if (r.mutex) (mutexMap.get(r.mutex) || mutexMap.set(r.mutex, []).get(r.mutex)).push(r);
+      if (r.sync) (syncMap.get(r.sync) || syncMap.set(r.sync, []).get(r.sync)).push(r);
+      if (r.off?.length) offList.push(r);
+    }
+    const total = mutexMap.size + syncMap.size + offList.length;
+    const cnt = $('#lk-grules-count');
+    if (cnt) cnt.textContent = (total ? total + ' 组规则' : '点击配置') + ' ▾';
+    const optsHtml = rows.map((r) => `<option value="${esc(r.id)}">${esc(names.get(r.id))}</option>`).join('');
+    const groupCards = (map, kind, titlePrefix, tagCls) =>
+      [...map.entries()].map(([gname, list]) =>
+        `<div class="lk-gcard"><div class="lk-gcard-head"><span class="${tagCls}">${titlePrefix}</span><b>${esc(gname)}</b><i></i><button type="button" data-gsel="${kind}:${esc(gname)}" title="在左侧勾选本组全部条目">选中本组</button></div>` +
+        `<div class="lk-off-chips">${list.map((r) => `<button type="button" class="lk-gchip" data-grem="${kind}:${esc(r.id)}" title="从此组移除">${esc(names.get(r.id))} ×</button>`).join('')}</div>` +
+        `<select class="lk-gadd-sel" data-gadd="${kind}:${esc(gname)}"><option value="">＋ 往「${esc(gname)}」加入条目…</option>${rows.filter((x) => x[kind] !== gname).map((x) => `<option value="${esc(x.id)}">${esc(names.get(x.id))}</option>`).join('')}</select></div>`
+      ).join('');
+    const offCards = offList.map((r) =>
+      `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-o">定向关闭</span><b>开「${esc(names.get(r.id))}」时关闭</b></div>` +
+      `<div class="lk-off-chips">${r.off.map((oid) => `<button type="button" class="lk-off-chip" data-goff-del="${esc(r.id)}::${esc(oid)}" title="移除此条关闭规则">${esc(names.get(oid) || oid)} ×</button>`).join('')}</div></div>`
+    ).join('');
+    host.innerHTML =
+      `<div class="lk-gbuilder">
+        <div class="lk-gbuilder-row">
+          <select id="lk-gb-kind"><option value="mutex">互斥组（单选）</option><option value="sync">联动组（同开同关）</option></select>
+          <input id="lk-gb-name" placeholder="输入组名，如：人称 / 思维链" maxlength="40">
+        </div>
+        <div class="lk-gbuilder-row">
+          <select id="lk-gb-entry"><option value="">选要加入的第一条…</option>${optsHtml}</select>
+          <button type="button" data-look="gAddGroup" class="soft">添加</button>
+        </div>
+      </div>
+      <div class="lk-gbuilder">
+        <div class="lk-gbuilder-row">
+          <select id="lk-goff-src"><option value="">开启哪条…</option>${optsHtml}</select>
+          <select id="lk-goff-dst"><option value="">自动关闭哪条…</option>${optsHtml}</select>
+          <button type="button" data-look="gAddOff" class="soft">添加</button>
+        </div>
+      </div>` +
+      groupCards(mutexMap, 'mutex', '互斥', 'lk-tag-m') +
+      groupCards(syncMap, 'sync', '联动', 'lk-tag-s') +
+      offCards +
+      (!total ? '<div class="lk-help">还没有规则。直接在上方添加，或勾选左侧条目后批量设置。</div>' : '');
+  }
   function refresh() {
     left();
     form();
+    renderGlobalRules();
     preview();
   }
   function update(k, v) {
@@ -1074,6 +1126,34 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       refresh();
       return;
     }
+    const gsel = e.target.closest('[data-gsel]');
+    if (gsel) {
+      const [kind, ...rest] = gsel.dataset.gsel.split(':');
+      const gname = rest.join(':');
+      ids.clear();
+      for (const r of rows) if (r[kind] === gname) ids.add(r.id);
+      refresh();
+      return;
+    }
+    const grem = e.target.closest('[data-grem]');
+    if (grem) {
+      const [kind, ...rest] = grem.dataset.grem.split(':');
+      const rid = rest.join(':');
+      const r = rows.find((x) => x.id === rid);
+      if (r) { delete r[kind]; refresh(); }
+      return;
+    }
+    const goffDel = e.target.closest('[data-goff-del]');
+    if (goffDel) {
+      const [srcId, dstId] = goffDel.dataset.goffDel.split('::');
+      const r = rows.find((x) => x.id === srcId);
+      if (r && Array.isArray(r.off)) {
+        r.off = r.off.filter((x) => x !== dstId);
+        if (!r.off.length) delete r.off;
+        refresh();
+      }
+      return;
+    }
     const offDel = e.target.closest('[data-off-del]');
     if (offDel) {
       const target = offDel.dataset.offDel;
@@ -1121,6 +1201,28 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       hiddenOnly = !hiddenOnly;
       e.target.classList.toggle('soft', hiddenOnly);
       e.target.textContent = hiddenOnly ? '显示全部' : '只看隐藏';
+    }
+    if (a === 'gAddGroup') {
+      const kind = $('#lk-gb-kind')?.value || 'mutex';
+      const gname = ($('#lk-gb-name')?.value || '').trim();
+      const eid = $('#lk-gb-entry')?.value || '';
+      if (!gname) return;
+      const targets = eid ? rows.filter((x) => x.id === eid) : picked();
+      if (!targets.length) return;
+      for (const r of targets) r[kind] = gname;
+      refresh();
+      return;
+    }
+    if (a === 'gAddOff') {
+      const srcId = $('#lk-goff-src')?.value || '';
+      const dstId = $('#lk-goff-dst')?.value || '';
+      if (!srcId || !dstId || srcId === dstId) return;
+      const r = rows.find((x) => x.id === srcId);
+      if (r) {
+        r.off = [...new Set([...(r.off || []), dstId])];
+        refresh();
+      }
+      return;
     }
     if (a === 'applyRealName') {
       const set = picked();
@@ -1209,6 +1311,15 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
     if (a === 'reset') for (const r of picked()) for (const k of Object.keys(r)) if (k !== 'id') delete r[k];
     refresh();
+  };
+  $('.look').onchange = (e) => {
+    if (e.target.dataset.gadd) {
+      const [kind, ...rest] = e.target.dataset.gadd.split(':');
+      const gname = rest.join(':');
+      const rid = e.target.value;
+      const r = rows.find((x) => x.id === rid);
+      if (r && gname) { r[kind] = gname; refresh(); }
+    }
   };
   $('.look').oninput = (e) => {
     const el = e.target,
