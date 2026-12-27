@@ -36,14 +36,24 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list .jm120-sep{justify-content:center!important;text-align:center!important;background:transparent!important;border:0!important;padding:.42em .2em .28em!important;margin:.4em 0 .2em!important;font-size:.8em!important;letter-spacing:.12em!important;opacity:.62!important;display:flex!important;align-items:center!important;gap:8px!important}
     #completion_prompt_manager_list .jm120-sep::before,#completion_prompt_manager_list .jm120-sep::after{content:"";flex:1;height:1px;background:color-mix(in srgb,currentColor 22%,transparent)}
     #completion_prompt_manager_list .jm120-sep .prompt-manager-toggle-action{display:none!important}
-    #completion_prompt_manager_list .jm120-label{color:inherit!important;font-weight:var(--jm120-weight,inherit)!important}
-    #completion_prompt_manager_list[data-jm-style="wash"] .jm120-label,#completion_prompt_manager_list[data-jm-style="glass"] .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 80%,currentColor)!important}
+    #completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg{background:transparent!important;border-radius:4px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 72%,transparent)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg:hover{background:color-mix(in srgb,currentColor 5%,transparent)!important}
     #completion_prompt_manager_list[data-jm-style="ink"] .jm120-bg{border-radius:3px!important;border:1px solid color-mix(in srgb,var(--jm120-bg) 28%,transparent)!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 62%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 9%,transparent) 0%,transparent 90%)!important;letter-spacing:.03em}
+    #completion_prompt_manager_list[data-jm-style="gilt"] .jm120-bg{border-radius:4px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,#c9a25e) 38%,transparent)!important;box-shadow:inset 2px 0 0 color-mix(in srgb,var(--jm120-bg,#c9a25e) 76%,transparent),0 1px 6px rgba(0,0,0,.18)!important;background:linear-gradient(100deg,color-mix(in srgb,var(--jm120-bg,#c9a25e) 11%,transparent) 0%,color-mix(in srgb,var(--jm120-bg,#c9a25e) 2%,transparent) 68%,transparent 100%)!important}
     #completion_prompt_manager_list[data-jm-style="glass"] li{border-radius:8px!important;margin-bottom:5px!important;background:color-mix(in srgb,currentColor 4%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 10%,transparent)!important;backdrop-filter:blur(8px)}
     #completion_prompt_manager_list[data-jm-style="glass"] .jm120-bg{background:color-mix(in srgb,var(--jm120-bg) 11%,color-mix(in srgb,currentColor 3%,transparent))!important;border-color:color-mix(in srgb,var(--jm120-bg) 26%,transparent)!important}
     #completion_prompt_manager_list[data-jm-style="wash"] .jm120-bg{border-radius:7px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 68%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 14%,transparent) 0%,color-mix(in srgb,var(--jm120-bg) 4%,transparent) 78%,transparent 100%)!important}
+    #completion_prompt_manager_list[data-jm-style="neon"] .jm120-bg{border-radius:6px!important;border-left:3px solid var(--jm120-bg)!important;box-shadow:inset 6px 0 12px -6px color-mix(in srgb,var(--jm120-bg) 60%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 12%,transparent) 0%,transparent 75%)!important}
+    #completion_prompt_manager_list[data-jm-style="float"] li{border:0!important;background:transparent!important;box-shadow:none!important;padding-block:.34em!important;margin-bottom:2px!important}
+    #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
+    #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+    #completion_prompt_manager_list[data-jm-style="float"] .jm120-g{border:0!important;background:transparent!important;text-align:center!important;opacity:.85}
+    #completion_prompt_manager_list[data-jm-center="1"] li{position:relative}
+    #completion_prompt_manager_list[data-jm-center="1"] li>[data-pm-name]{flex:1!important;text-align:center!important;justify-content:center!important;display:flex!important;align-items:center!important}
+    #completion_prompt_manager_list[data-jm-center="1"] .jm120-note{text-align:center!important;border-left:0!important;padding-inline:1em!important;margin-left:0!important}
+    #completion_prompt_manager_list.jm120-has-bg{position:relative;background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important;border-radius:12px!important;padding:10px 8px!important;overflow:hidden}
+    #completion_prompt_manager_list.jm120-has-bg li{text-shadow:0 1px 4px rgba(0,0,0,.55)}
     .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.77em;line-height:1.45;opacity:.66;padding:.14em .45em .14em .65em;margin:.12em 0 .04em .18em;border-left:1.5px solid color-mix(in srgb,currentColor 20%,transparent)}
     #completion_prompt_manager_list[data-jm-fold-notes="1"] .jm120-note{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-height:1.6em;opacity:.54;cursor:pointer;transition:opacity .15s ease}
     #completion_prompt_manager_list[data-jm-fold-notes="1"] li:hover .jm120-note,#completion_prompt_manager_list[data-jm-fold-notes="1"] li:focus-within .jm120-note{white-space:pre-wrap!important;max-height:none;opacity:.82}
@@ -65,6 +75,14 @@ export function mountLook(config, previewRoot) {
     .jm120-menu button,.jm120-menu label{min-width:0;white-space:normal;overflow-wrap:anywhere}
     .jm120-menu button:focus-visible{outline:2px solid currentColor}
     .jm120-note{display:block;white-space:pre-wrap!important}
+    .jm120-ico{display:inline-block;width:1.28em;height:1.28em;object-fit:cover;border-radius:4px;vertical-align:-.22em;margin-right:.38em;flex:none}
+    #completion_prompt_manager_list .jm120-f-double{border:3px double color-mix(in srgb,var(--jm120-bg,currentColor) 48%,transparent)!important;border-radius:6px!important}
+    #completion_prompt_manager_list .jm120-f-dashed{border:1px dashed color-mix(in srgb,var(--jm120-bg,currentColor) 52%,transparent)!important;border-radius:8px!important}
+    #completion_prompt_manager_list .jm120-f-pill{border-radius:999px!important;padding-inline:1em!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 36%,transparent)!important}
+    #completion_prompt_manager_list .jm120-f-corner{position:relative;border-radius:2px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 18%,transparent)!important;background-image:linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor)),linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor)),linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor)),linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor))!important;background-repeat:no-repeat!important;background-size:9px 1.5px,1.5px 9px,9px 1.5px,1.5px 9px!important;background-position:0 0,0 0,100% 100%,100% 100%!important}
+    #completion_prompt_manager_list .jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,currentColor) 82%,transparent)!important}
+    #completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
+    #completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
     
   `,
   );
@@ -74,8 +92,9 @@ export function mountLook(config, previewRoot) {
     pop,
     observer,
     frame,
-    dead = false;
-  let clean = [],detachMenu;
+    dead = false,
+    syncing = false;
+  let clean = [],detachMenu,detachRules;
   const undo = () => {
     for (const fn of clean) fn();
     clean = [];
@@ -89,7 +108,21 @@ export function mountLook(config, previewRoot) {
     observer?.disconnect();
     undo();
     const list = root.querySelector('#completion_prompt_manager_list');
-    if (list) { list.dataset.jmStyle = config.style || 'minimal'; list.dataset.jmFoldNotes = config.collapseNotes === false ? '0' : '1'; }
+    if (list) {
+      list.dataset.jmStyle = config.style || 'minimal';
+      list.dataset.jmFoldNotes = config.collapseNotes === false ? '0' : '1';
+      list.dataset.jmCenter = config.centerTitle ? '1' : '0';
+      if (config.bgImg) {
+        list.classList.add('jm120-has-bg');
+        list.style.setProperty('--jm120-canvas', 'url("' + config.bgImg.replace(/"/g, '%22') + '")');
+        list.style.setProperty('--jm120-dim', String(typeof config.bgDim === 'number' ? config.bgDim : 0.45));
+        clean.push(() => {
+          list.classList.remove('jm120-has-bg');
+          list.style.removeProperty('--jm120-canvas');
+          list.style.removeProperty('--jm120-dim');
+        });
+      }
+    }
     const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
     const get = (li) => items.get(li.dataset.pmIdentifier) || {};
     if(menu){
@@ -156,16 +189,51 @@ export function mountLook(config, previewRoot) {
         add(li, 'bg');
         prop('bg', r.bg);
       }
+      if (r.frame) add(li, 'f-' + r.frame);
       if (label) {
-        if (r.fg || r.bold) {
+        const fontMap = {
+          serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
+          kai: '"Kaiti SC","STKaiti","KaiTi","FangSong",serif',
+          sans: '"PingFang SC","Noto Sans SC",system-ui,sans-serif',
+          mono: 'ui-monospace,"JetBrains Mono",Consolas,monospace',
+        };
+        const sizeMap = { sm: '.88em', lg: '1.08em', xl: '1.16em' };
+        if (r.fg || r.bold || r.italic || r.glow || r.font || r.size) {
           add(label, 'label');
           if (r.fg) prop('fg', r.fg);
           if (r.bold) prop('weight', '700');
+          if (r.italic) prop('italic', 'italic');
+          if (r.glow) prop('glow', '0 0 8px color-mix(in srgb,' + (r.fg || r.bg || 'currentColor') + ' 55%,transparent)');
+          if (r.font && fontMap[r.font]) prop('font', fontMap[r.font]);
+          if (r.size && sizeMap[r.size]) prop('size', sizeMap[r.size]);
         }
-        if (r.icon || r.alias) {
-          const text = (r.icon ? r.icon + '  ' : '') + (r.alias || name);
+        const ornMap = {
+          star: ['✦', '✦'],
+          quote: ['「', '」'],
+          dquote: ['『', '』'],
+          flower: ['❀', '❀'],
+          dot: ['·', '·'],
+          bracket: ['〔', '〕'],
+          moon: ['☾', '☽'],
+        };
+        if (r.orn && ornMap[r.orn]) {
+          add(label, 'orn');
+          label.dataset.jmOrnL = ornMap[r.orn][0];
+          label.dataset.jmOrnR = ornMap[r.orn][1];
+          clean.push(() => { delete label.dataset.jmOrnL; delete label.dataset.jmOrnR; });
+        }
+        if (r.iconImg || r.icon || r.alias) {
+          const text = (!r.iconImg && r.icon ? r.icon + '  ' : '') + (r.alias || name);
           label.textContent = text;
+          if (r.iconImg) {
+            const img = doc.createElement('img');
+            img.className = 'jm120-ico';
+            img.src = r.iconImg;
+            img.alt = '';
+            label.prepend(img);
+          }
           clean.push(() => {
+            label.querySelector('.jm120-ico')?.remove();
             if (label.textContent === text) label.textContent = name;
           });
         }
@@ -189,7 +257,7 @@ export function mountLook(config, previewRoot) {
     if (frame) window.cancelAnimationFrame(frame);
     undo();
     css.remove();
-    detachMenu?.();pop?.remove();
+    detachMenu?.();detachRules?.();pop?.remove();
     if (root.__jm120Dispose === dispose) delete root.__jm120Dispose;
   }
   if (!previewRoot) {
@@ -255,27 +323,113 @@ export function mountLook(config, previewRoot) {
     if(host)pop.classList.add('jm120-chat');
     (previewRoot||host||doc.body).append(pop);
   }
+  function setToggleState(targetId, wantOn) {
+    const list = root.querySelector('#completion_prompt_manager_list');
+    if (!list) return;
+    const li = [...list.querySelectorAll('li[data-pm-identifier]')].find((el) => el.dataset.pmIdentifier === targetId);
+    const tgl = li?.querySelector('.prompt-manager-toggle-action');
+    if (!tgl) return;
+    const isOn = tgl.classList.contains('fa-toggle-on');
+    if (isOn === wantOn) return;
+    if (previewRoot) {
+      tgl.classList.toggle('fa-toggle-on', wantOn);
+      tgl.classList.toggle('fa-toggle-off', !wantOn);
+      tgl.textContent = wantOn ? '●' : '○';
+    } else {
+      tgl.click();
+    }
+  }
+  function applySwitchRules(id, turnedOn) {
+    if (syncing) return;
+    const r = items.get(id);
+    if (!r) return;
+    const hasSync = !!r.sync;
+    const hasMutex = !!r.mutex;
+    const hasOff = Array.isArray(r.off) && r.off.length > 0;
+    if (!hasSync && !hasMutex && !hasOff) return;
+    syncing = true;
+    try {
+      const sameSync = hasSync ? config.rows.filter((x) => x.sync === r.sync && x.id !== id).map((x) => x.id) : [];
+      for (const sid of sameSync) setToggleState(sid, turnedOn);
+      if (turnedOn) {
+        const activeIds = new Set([id, ...sameSync]);
+        const toDisable = new Set();
+        for (const aid of activeIds) {
+          const ar = items.get(aid);
+          if (!ar) continue;
+          if (ar.mutex) {
+            for (const x of config.rows) {
+              if (x.mutex === ar.mutex && !activeIds.has(x.id)) toDisable.add(x.id);
+            }
+          }
+          if (Array.isArray(ar.off)) {
+            for (const oid of ar.off) {
+              if (!activeIds.has(oid)) toDisable.add(oid);
+            }
+          }
+        }
+        for (const did of [...toDisable]) {
+          const dr = items.get(did);
+          if (dr?.sync) {
+            for (const x of config.rows) {
+              if (x.sync === dr.sync && !activeIds.has(x.id)) toDisable.add(x.id);
+            }
+          }
+        }
+        for (const did of toDisable) setToggleState(did, false);
+      }
+    } finally {
+      setTimeout(() => { syncing = false; }, 60);
+    }
+  }
+  const onToggleClick = (e) => {
+    if (syncing) return;
+    const tgl = e.target?.closest?.('.prompt-manager-toggle-action');
+    if (!tgl) return;
+    const li = tgl.closest('li[data-pm-identifier]');
+    if (!li || !root.querySelector('#completion_prompt_manager_list')?.contains(li)) return;
+    const id = li.dataset.pmIdentifier;
+    const willBeOn = !tgl.classList.contains('fa-toggle-on');
+    if (previewRoot) {
+      tgl.classList.toggle('fa-toggle-on', willBeOn);
+      tgl.classList.toggle('fa-toggle-off', !willBeOn);
+      tgl.textContent = willBeOn ? '●' : '○';
+      applySwitchRules(id, willBeOn);
+    } else {
+      setTimeout(() => applySwitchRules(id, willBeOn), 25);
+    }
+  };
+  root.addEventListener('click', onToggleClick, true);
+  detachRules = () => root.removeEventListener('click', onToggleClick, true);
   draw();
   return dispose;
 }
 
 const marker = '// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ';
 const sections = {
-  style: ['alias', 'icon', 'bold', 'fg', 'bg', 'divider'],
+  style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider'],
   group: ['group', 'fold', 'tint'],
   hide: ['hidden'],
   notes: [],
   quick: ['quick'],
+  rules: ['mutex', 'sync', 'off'],
 };
-const defaults = { style: true, group: true, hide: true, notes: false, quick: true };
+const defaults = { style: true, group: true, hide: true, notes: false, quick: true, rules: true };
 function safeRow(raw) {
   const out = {};
   for (const k of Object.values(sections).flat()) {
     const v = raw?.[k];
     if (['fg', 'bg', 'tint'].includes(k)) {
       if (/^#[a-f0-9]{6}$/i.test(String(v))) out[k] = String(v);
-    } else if (['bold', 'divider', 'fold', 'hidden', 'quick'].includes(k)) {
+    } else if (['bold', 'italic', 'glow', 'divider', 'fold', 'hidden', 'quick'].includes(k)) {
       if (v === true) out[k] = true;
+    } else if (k === 'iconImg') {
+      if (typeof v === 'string' && /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,/i.test(v) && v.length <= 24000) out.iconImg = v;
+    } else if (k === 'off') {
+      if (Array.isArray(v)) {
+        const cleanOff = [...new Set(v.map((x) => String(x || '').trim()).filter((x) => x && x !== raw?.id))];
+        if (cleanOff.length) out.off = cleanOff;
+      }
     } else if (typeof v === 'string' && v.trim())
       out[k] = v.trim().slice(0, k === 'note' ? 240 : k === 'icon' ? 16 : 80);
   }
@@ -284,6 +438,42 @@ function safeRow(raw) {
     delete out.tint;
   }
   return out;
+}
+export function computeToggleRules(w, id, turnedOn) {
+  const look = readLook(w);
+  const items = new Map(look.rows.map((r) => [r.id, r]));
+  const r = items.get(id);
+  const enable = new Set();
+  const disable = new Set();
+  if (!r) return { enable: [], disable: [] };
+  const sameSync = r.sync ? look.rows.filter((x) => x.sync === r.sync && x.id !== id).map((x) => x.id) : [];
+  for (const sid of sameSync) (turnedOn ? enable : disable).add(sid);
+  if (turnedOn) {
+    const activeIds = new Set([id, ...sameSync]);
+    for (const aid of activeIds) {
+      const ar = items.get(aid);
+      if (!ar) continue;
+      if (ar.mutex) {
+        for (const x of look.rows) {
+          if (x.mutex === ar.mutex && !activeIds.has(x.id)) disable.add(x.id);
+        }
+      }
+      if (Array.isArray(ar.off)) {
+        for (const oid of ar.off) {
+          if (!activeIds.has(oid)) disable.add(oid);
+        }
+      }
+    }
+    for (const did of [...disable]) {
+      const dr = items.get(did);
+      if (dr?.sync) {
+        for (const x of look.rows) {
+          if (x.sync === dr.sync && !activeIds.has(x.id)) disable.add(x.id);
+        }
+      }
+    }
+  }
+  return { enable: [...enable], disable: [...disable] };
 }
 function managed(data) {
   const arr = data.extensions?.tavern_helper?.scripts;
@@ -319,7 +509,7 @@ function publicConfig(look) {
       return out;
     })
     .filter((r) => Object.keys(r).length > 1);
-  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false };
+  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false, centerTitle: !!look.centerTitle, bgImg: share.style && look.bgImg ? look.bgImg : '', bgDim: typeof look.bgDim === 'number' ? look.bgDim : 0.45 };
 }
 export function readLook(w) {
   const pub = packed(w.data);
@@ -335,6 +525,9 @@ export function readLook(w) {
     float: source?.float === true,
     style: source?.style || 'minimal',
     collapseNotes: source?.collapseNotes !== false,
+    centerTitle: source?.centerTitle === true,
+    bgImg: typeof source?.bgImg === 'string' ? source.bgImg : '',
+    bgDim: typeof source?.bgDim === 'number' ? source.bgDim : 0.45,
     rows: sorted(w.data, w.g).map((p) => ({ id: p.identifier, ...rows.get(p.identifier) })),
   };
 }
@@ -355,7 +548,7 @@ export function writeLook(data, look) {
   if (!conf) {
     if (old) old.list.splice(old.list.indexOf(old.s), 1);
   } else {
-    if (!conf.rows.length && !conf.tight && !conf.float) return writeLook(data,{...look,publish:false});
+    if (!conf.rows.length && !conf.tight && !conf.float && !conf.bgImg && !conf.centerTitle && (!conf.style || conf.style === 'minimal')) return writeLook(data,{...look,publish:false});
     for (const v of [data.extensions, data.extensions?.tavern_helper]) {
       if (v !== undefined && (!v || typeof v !== 'object' || Array.isArray(v)))
         throw Error('已有扩展数据格式不兼容，已停止写入。');
@@ -397,17 +590,30 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
   const flag = (k, t, v) => `<label><input type="checkbox" id="look-${k}" ${v ? 'checked' : ''}>${t}</label>`;
   const act = (k, t) => `<button type="button" data-look="${k}">${t}</button>`;
   const palette = [
-    ['松青', '#30826e', '#74b79a'],
-    ['琥珀', '#b27b31', '#e4ab4e'],
-    ['紫藤', '#9270bc', '#b394dd'],
-    ['蔷薇', '#ba647d', '#dd91a7'],
+    ['松青', '#4aa88c', '#4aa88c'],
+    ['竹墨', '#6c9c86', '#547d6b'],
+    ['黛蓝', '#688ec4', '#587db3'],
+    ['天青', '#58adc2', '#4c99ad'],
+    ['琥珀', '#d49a45', '#d49a45'],
+    ['鎏金', '#d8b467', '#c9a252'],
+    ['朱砂', '#cf5c56', '#c4504a'],
+    ['胭脂', '#c7687c', '#b85a6f'],
+    ['蔷薇', '#dd89a4', '#d17b96'],
+    ['紫藤', '#a785d6', '#9a78c9'],
+    ['暮灰', '#9aa3ad', '#858e99'],
+    ['霜银', '#cad2db', '#b5bec9'],
+  ];
+  const iconGroups = [
+    ['可爱', ['🐽', '🐾', '🐱', '🐰', '🐻', '🦊', '🐼', '🦋', '🍓', '🍑', '🍒', '🍡', '🎀', '🧸', '🫧', '🌙']],
+    ['古风', ['🎋', '🏮', '🌸', '🪷', '🍁', '🪶', '📜', '⚔️', '🪭', '🍵', '🕯️', '🎐', '✦', '❖', '◈', '❀']],
+    ['标记', ['✨', '💫', '🔥', '💎', '🔮', '🎭', '🎬', '✍️', '🧠', '🔒', '⚡', '❤️', '🖤', '🤍', '📌', '🏷️']],
   ];
   const rights = {
     style: '样式与别名',
     group: '分组折叠',
     hide: '隐藏',
     quick: '常用开关',
-
+    rules: '互斥与联动',
   };
   pop(
     '条目美化',
@@ -424,8 +630,18 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
    <section class="lk-right">
    <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
    <div id="lk-edit"></div>
-   <div class="lk-line"><b>整体风格</b><div class="lk-styles">${[['minimal','极简'],['ink','水墨'],['glass','玻璃'],['wash','淡彩']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
-   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起（悬停展开）', look.collapseNotes !== false)}${flag('float', '酒馆聊天框旁显示常用开关', look.float)}</div></div>
+   <div class="lk-line"><b>整体风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
+   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('centerTitle', '标题居中', look.centerTitle)}${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起', look.collapseNotes !== false)}${flag('float', '聊天框常用开关', look.float)}</div></div>
+   <details class="lk-fold lk-bg-fold" ${look.bgImg ? 'open' : ''}><summary><span>整张列表背景图</span><small>${look.bgImg ? '已设置' : '可铺整张画卷'}</small></summary>
+     <div class="lk-fold-body">
+       <div class="lk-upload-row">
+         <button type="button" data-look="uploadBg" class="soft">＋ 上传背景大图</button>
+         <button type="button" data-look="clearBg">清除背景图</button>
+       </div>
+       <input type="url" id="look-bgUrl" placeholder="或直接粘贴图片链接（https://...，不占预设体积）" value="${esc(look.bgImg?.startsWith('http') ? look.bgImg : '')}">
+       <label class="lk-range"><span>遮罩暗度</span><input type="range" id="look-bgDim" min="0" max="85" value="${Math.round((look.bgDim ?? 0.45) * 100)}"><small id="look-bgDimVal">${Math.round((look.bgDim ?? 0.45) * 100)}%</small></label>
+     </div>
+   </details>
    <div class="lk-help" id="quickHint"></div><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
      <div id="lk-options" class="lk-checks">${Object.entries(rights)
        .map(([k, t]) => flag('share-' + k, t, look.share[k]))
@@ -490,7 +706,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     filtered = rows.filter(
       (r) =>
         (!hiddenOnly || r.hidden) &&
-        [names.get(r.id), r.alias, r.group].some((v) => v?.toLowerCase().includes(query)),
+        [names.get(r.id), r.alias, r.group, r.mutex, r.sync].some((v) => v?.toLowerCase().includes(query)),
     );
     $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
     const rowsEl = $('#lk-rows');
@@ -499,7 +715,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       filtered
         .map(
           (r) =>
-            `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`,
+            `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${r.mutex ? '<small class="lk-tag-m" title="互斥组：' + esc(r.mutex) + '">斥:' + esc(r.mutex) + '</small>' : ''}${r.sync ? '<small class="lk-tag-s" title="联动组：' + esc(r.sync) + '">联:' + esc(r.sync) + '</small>' : ''}${r.off?.length ? '<small class="lk-tag-o">关' + r.off.length + '</small>' : ''}${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`,
         )
         .join('') || '<small>没有匹配条目</small>';
   }
@@ -516,19 +732,94 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
     const mixed = (k) => set.some((x) => x[k] !== r[k]);
     const text = (k, t, n = 80) =>
-      `<input data-prop="${k}" maxlength="${n}" aria-label="${t}" placeholder="${mixed(k) ? '多种' + t : t}" value="${esc(mixed(k) ? '' : r[k])}" ${k === 'group' ? 'list="lk-groups"' : ''}>`;
+      `<input data-prop="${k}" maxlength="${n}" aria-label="${t}" placeholder="${mixed(k) ? '多种' + t : t}" value="${esc(mixed(k) ? '' : r[k])}" ${k === 'group' ? 'list="lk-groups"' : k === 'mutex' ? 'list="lk-mutexes"' : k === 'sync' ? 'list="lk-syncs"' : ''}>`;
     const check = (k, t) =>
       `<label><input type="checkbox" data-prop="${k}" ${r[k] ? 'checked' : ''}>${t}</label>`;
     const color = (k, t, f) =>
       `<label class="lk-color"><input type="color" aria-label="${t}" data-prop="${k}" value="${esc(mixed(k) ? f : r[k] || f)}">${t}<button type="button" data-clear="${k}" title="恢复默认${t}">${mixed(k) ? '混合' : r[k] ? '×' : '默认'}</button></label>`;
+    const curFont = mixed('font') ? '' : (r.font || '');
+    const curSize = mixed('size') ? '' : (r.size || '');
+    const curFrame = mixed('frame') ? '' : (r.frame || '');
+    const curOrn = mixed('orn') ? '' : (r.orn || '');
+    const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider);
+    const hasGroup = set.some((x) => x.group);
+    const hasRules = set.some((x) => x.mutex || x.sync || x.off?.length);
     area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '显示别名') : '<small>批量修改保留各自别名</small>'}</div>
-   <div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}35;border-color:${fg}80"><span style="background:${fg}"></span>${name}</button>`).join('')}</div>
-   <div class="lk-pair">${color('fg', '文字', '#368977')}${color('bg', '底色', '#81b6a6')}</div>
-   <div class="lk-checks">${check('bold', '加粗')}${check('divider', '上分隔线')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入酒馆常用开关')}</div>
-   ${text('group', '分组名称，可输入或选已有组')}<datalist id="lk-groups">${[...new Set(rows.map((u) => u.group).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
-   <div class="lk-pair">${check('fold', '默认折叠')}${color('tint', '组名', '#529d85')}</div>
-   <div class="lk-help">同名组同步折叠，保留原条目顺序。</div>
-   <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。隐藏项的说明也会隐藏。</div>`;
+   <div class="lk-pair">${color('fg', '文字', '#4aa88c')}${color('bg', '底色', '#4aa88c')}</div>
+   <div class="lk-checks">${check('bold', '加粗')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入常用开关')}</div>
+   <details class="lk-fold"><summary><span>精选配色</span><small>12 色</small></summary>
+     <div class="lk-fold-body"><div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}26;border-color:${fg}70"><span style="background:${fg}"></span>${name}</button>`).join('')}</div></div>
+   </details>
+   <details class="lk-fold"><summary><span>可爱图标与自制贴图</span><small>${set.some((x) => x.iconImg) ? '已上传贴图' : set.some((x) => x.icon) ? esc(r.icon || '已设') : '48个 + 自制'}</small></summary>
+     <div class="lk-fold-body">
+       <div class="lk-upload-row">
+         <button type="button" data-look="uploadIcon" class="soft">＋ 上传自制小图标</button>
+         ${set.some((x) => x.iconImg) ? `<img class="lk-ico-prev" src="${esc(r.iconImg || set.find((x) => x.iconImg)?.iconImg || '')}" alt=""><button type="button" data-clear="iconImg">清除贴图</button>` : '<small>支持 PNG/JPG/WebP/SVG，自动压成迷你图标</small>'}
+       </div>
+       ${iconGroups.map(([gname, arr]) => `<div class="lk-ico-group"><small>${gname}</small><div class="lk-icons">${arr.map((ic) => `<button type="button" data-qicon="${esc(ic)}" title="使用图标 ${ic}">${ic}</button>`).join('')}</div></div>`).join('')}
+       <div class="lk-upload-row"><button type="button" data-clear="icon">清空文字图标</button></div>
+     </div>
+   </details>
+   <details class="lk-fold" ${hasTypo ? 'open' : ''}><summary><span>字形与花样</span><small>${hasTypo ? '已设' : '展开'}</small></summary>
+     <div class="lk-fold-body">
+       <div class="lk-pair">
+         <select data-prop="font" aria-label="字体风格">
+           <option value="" ${curFont === '' ? 'selected' : ''}>字体：默认</option>
+           <option value="serif" ${curFont === 'serif' ? 'selected' : ''}>宋体 · 书卷</option>
+           <option value="kai" ${curFont === 'kai' ? 'selected' : ''}>楷体 · 古风</option>
+           <option value="sans" ${curFont === 'sans' ? 'selected' : ''}>黑体 · 现代</option>
+           <option value="mono" ${curFont === 'mono' ? 'selected' : ''}>等宽 · 极客</option>
+         </select>
+         <select data-prop="size" aria-label="字号大小">
+           <option value="" ${curSize === '' ? 'selected' : ''}>字号：默认</option>
+           <option value="sm" ${curSize === 'sm' ? 'selected' : ''}>偏小 (0.88x)</option>
+           <option value="lg" ${curSize === 'lg' ? 'selected' : ''}>偏大 (1.08x)</option>
+           <option value="xl" ${curSize === 'xl' ? 'selected' : ''}>醒目 (1.16x)</option>
+         </select>
+       </div>
+       <div class="lk-pair">
+         <select data-prop="frame" aria-label="花式边框">
+           <option value="" ${curFrame === '' ? 'selected' : ''}>边框：默认</option>
+           <option value="double" ${curFrame === 'double' ? 'selected' : ''}>双线卷轴</option>
+           <option value="dashed" ${curFrame === 'dashed' ? 'selected' : ''}>虚线手账</option>
+           <option value="pill" ${curFrame === 'pill' ? 'selected' : ''}>圆角胶囊</option>
+           <option value="corner" ${curFrame === 'corner' ? 'selected' : ''}>角花书签</option>
+           <option value="ribbon" ${curFrame === 'ribbon' ? 'selected' : ''}>丝带徽章</option>
+         </select>
+         <select data-prop="orn" aria-label="两侧饰纹">
+           <option value="" ${curOrn === '' ? 'selected' : ''}>饰纹：无</option>
+           <option value="star" ${curOrn === 'star' ? 'selected' : ''}>✦ 星芒 ✦</option>
+           <option value="flower" ${curOrn === 'flower' ? 'selected' : ''}>❀ 花朵 ❀</option>
+           <option value="moon" ${curOrn === 'moon' ? 'selected' : ''}>☾ 星月 ☽</option>
+           <option value="quote" ${curOrn === 'quote' ? 'selected' : ''}>「 书名 」</option>
+           <option value="dquote" ${curOrn === 'dquote' ? 'selected' : ''}>『 双括 』</option>
+           <option value="bracket" ${curOrn === 'bracket' ? 'selected' : ''}>〔 卷括 〕</option>
+           <option value="dot" ${curOrn === 'dot' ? 'selected' : ''}>· 素点 ·</option>
+         </select>
+       </div>
+       <div class="lk-checks">${check('italic', '斜体')}${check('glow', '微光字')}${check('divider', '上分隔线')}</div>
+     </div>
+   </details>
+   <details class="lk-fold" ${hasGroup ? 'open' : ''}><summary><span>分组折叠</span><small>${hasGroup ? esc(r.group || '多组') : '展开'}</small></summary>
+     <div class="lk-fold-body">
+       ${text('group', '分组名称，可输入或选已有组')}<datalist id="lk-groups">${[...new Set(rows.map((u) => u.group).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
+       <div class="lk-pair">${check('fold', '默认折叠')}${color('tint', '组名', '#529d85')}</div>
+     </div>
+   </details>
+   <details class="lk-fold" ${hasRules ? 'open' : ''}><summary><span>开关联动与互斥</span><small>${hasRules ? '已设规则' : '展开'}</small></summary>
+     <div class="lk-fold-body">
+       ${text('mutex', '互斥组（同组只能开1个，如：人称）', 40)}<datalist id="lk-mutexes">${[...new Set(rows.map((u) => u.mutex).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
+       ${text('sync', '联动组（同组要开一起开、要关一起关）', 40)}<datalist id="lk-syncs">${[...new Set(rows.map((u) => u.sync).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
+       <div class="lk-off-wrap">
+         <select id="lk-off-add" aria-label="开启时自动关闭指定条目">
+           <option value="">＋ 添加「开启此条时自动关闭」的条目…</option>
+           ${rows.filter((x) => !ids.has(x.id)).map((x) => `<option value="${esc(x.id)}">${esc(names.get(x.id))}</option>`).join('')}
+         </select>
+         <div class="lk-off-chips">${[...new Set(set.flatMap((x) => x.off || []))].map((oid) => `<button type="button" class="lk-off-chip" data-off-del="${esc(oid)}" title="移除此条关闭规则">关：${esc(names.get(oid) || oid)} ×</button>`).join('')}</div>
+       </div>
+     </div>
+   </details>
+   <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。</div>`;
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
   function refresh() {
@@ -727,6 +1018,27 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
   });
   $('.look').onclick = (e) => {
+    const qicon = e.target.closest('[data-qicon]');
+    if (qicon) {
+      for (const r of picked()) {
+        delete r.iconImg;
+        r.icon = qicon.dataset.qicon;
+      }
+      refresh();
+      return;
+    }
+    const offDel = e.target.closest('[data-off-del]');
+    if (offDel) {
+      const target = offDel.dataset.offDel;
+      for (const r of picked()) {
+        if (Array.isArray(r.off)) {
+          r.off = r.off.filter((x) => x !== target);
+          if (!r.off.length) delete r.off;
+        }
+      }
+      refresh();
+      return;
+    }
     const styleBtn = e.target.closest('[data-look-style]');
     if (styleBtn) {
       look.style = styleBtn.dataset.lookStyle;
@@ -763,6 +1075,78 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       e.target.classList.toggle('soft', hiddenOnly);
       e.target.textContent = hiddenOnly ? '显示全部' : '只看隐藏';
     }
+    if (a === 'uploadBg') {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/png,image/jpeg,image/webp,image/gif';
+      inp.onchange = () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 540, maxH = 960;
+            const scale = Math.min(1, maxW / img.width, maxH / img.height);
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(img.width * scale));
+            cv.height = Math.max(1, Math.round(img.height * scale));
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            let dataUrl = cv.toDataURL('image/webp', 0.76);
+            if (!dataUrl.startsWith('data:image/webp')) dataUrl = cv.toDataURL('image/jpeg', 0.76);
+            look.bgImg = dataUrl;
+            const urlInp = $('#look-bgUrl');
+            if (urlInp) urlInp.value = '';
+            preview();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      };
+      inp.click();
+      return;
+    }
+    if (a === 'clearBg') {
+      look.bgImg = '';
+      const urlInp = $('#look-bgUrl');
+      if (urlInp) urlInp.value = '';
+      preview();
+      return;
+    }
+    if (a === 'uploadIcon') {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+      inp.onchange = () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const sz = 44;
+            const cv = document.createElement('canvas');
+            cv.width = sz;
+            cv.height = sz;
+            const cx = cv.getContext('2d');
+            const scale = Math.min(sz / img.width, sz / img.height);
+            const dw = img.width * scale, dh = img.height * scale;
+            cx.drawImage(img, (sz - dw) / 2, (sz - dh) / 2, dw, dh);
+            let dataUrl = cv.toDataURL('image/webp', 0.85);
+            if (!dataUrl.startsWith('data:image/webp')) dataUrl = cv.toDataURL('image/png');
+            for (const r of picked()) {
+              r.iconImg = dataUrl;
+              delete r.icon;
+            }
+            refresh();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      };
+      inp.click();
+      return;
+    }
     if (a === 'reset') for (const r of picked()) for (const k of Object.keys(r)) if (k !== 'id') delete r[k];
     refresh();
   };
@@ -775,11 +1159,33 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       if (el.type === 'color') el.parentElement.querySelector('button').textContent = '×';
       return;
     }
-    if (el.id.startsWith('look-share-')) look.share[el.id.slice(11)] = el.checked;
+    if (el.id === 'look-bgUrl') {
+      const u = el.value.trim();
+      if (!u || /^https?:\/\//i.test(u)) look.bgImg = u;
+    } else if (el.id === 'look-bgDim') {
+      look.bgDim = Math.max(0, Math.min(0.85, Number(el.value) / 100));
+      const v = $('#look-bgDimVal');
+      if (v) v.textContent = Math.round(look.bgDim * 100) + '%';
+    } else if (el.id.startsWith('look-share-')) look.share[el.id.slice(11)] = el.checked;
     else if (el.id.startsWith('look-')) look[el.id.slice(5)] = el.checked;
     preview();
   };
   $('#lk-edit').onchange = (e) => {
+    if (e.target.id === 'lk-off-add') {
+      const target = e.target.value;
+      if (target) {
+        for (const r of picked()) {
+          if (r.id === target) continue;
+          r.off = [...new Set([...(r.off || []), target])];
+        }
+        refresh();
+      }
+      return;
+    }
+    if (e.target.tagName === 'SELECT' && e.target.dataset.prop) {
+      update(e.target.dataset.prop, e.target.value);
+      return;
+    }
     if (e.target.dataset.prop === 'group')
       for (const el of $('#lk-edit').querySelectorAll('input[data-prop=fold],input[data-prop=tint]')) {
         const r = picked()[0];

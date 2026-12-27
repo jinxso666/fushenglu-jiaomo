@@ -2869,3 +2869,171 @@ input.inline-rename {
   border-color: var(--main);
   font-weight: 600;
 }
+
+/* ===== v1.3.20 快捷图标、丰富配色与开关联动互斥样式 ===== */
+.lk-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lk-icons button {
+  padding: 2px 7px;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+  line-height: 1.4;
+}
+.lk-icons button:hover {
+  border-color: var(--main);
+  background: var(--soft);
+}
+.lk-rules-box {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lk-rules-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.lk-rules-title small {
+  color: var(--soft);
+  font-size: 11px;
+}
+.lk-off-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.lk-off-wrap select {
+  width: 100%;
+  font-size: 12px;
+  min-height: 30px;
+}
+.lk-off-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lk-off-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--oldink) 35%, var(--line));
+  background: var(--old);
+  color: var(--oldink);
+  cursor: pointer;
+}
+.lk-tag-m, .lk-tag-s, .lk-tag-o {
+  font-size: 10px !important;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.lk-tag-m {
+  background: var(--old);
+  color: var(--oldink);
+}
+.lk-tag-s {
+  background: color-mix(in srgb, var(--main) 14%, transparent);
+  color: var(--main);
+}
+.lk-tag-o {
+  background: color-mix(in srgb, var(--soft) 18%, transparent);
+  color: var(--soft);
+}
+
+/* ===== v1.3.21 条目美化默认收缩分组 ===== */
+.lk-fold {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  overflow: hidden;
+}
+.lk-fold > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.lk-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.lk-fold > summary small {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--soft);
+}
+.lk-fold[open] > summary {
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--soft) 35%, transparent);
+}
+.lk-fold-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ===== v1.3.22 可爱图标库与自制贴图上传 ===== */
+.lk-upload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lk-upload-row small {
+  font-size: 11px;
+  color: var(--soft);
+}
+.lk-ico-prev {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+.lk-ico-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lk-ico-group > small {
+  font-size: 11px;
+  color: var(--soft);
+}
+
+/* ===== v1.3.24 整张列表背景图与暗度滑块 ===== */
+.lk-bg-fold {
+  margin-top: 6px;
+}
+.lk-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.lk-range input[type="range"] {
+  flex: 1;
+}
+.lk-range small {
+  min-width: 34px;
+  text-align: right;
+}
