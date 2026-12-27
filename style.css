@@ -2172,7 +2172,7 @@ button:disabled {
 }
 #readback b, #readback button, #readback small {flex:none; white-space:nowrap}
 #readback b {color:var(--main); font-size:13px}
-#readback button, #readSeconds {padding:3px 6px;font-size:13px}
+#readback button {padding:3px 6px;font-size:13px}
 .read-context {min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
 .read-context strong, .difftext ::highlight(jiaomo-result) {
   background: var(--new);
@@ -2266,3 +2266,81 @@ button:disabled {
 .naming-status{line-height:1.5;font-size:14px;padding:11px 13px;border-radius:8px;background:var(--bg);color:var(--muted);overflow-wrap:anywhere}
 .naming-status.safe{background:var(--soft);color:var(--main)}
 .naming-status.warning{background:var(--old);color:var(--oldink)}
+
+/* 工作页和同屏工具 */
+#app:has(>.workPage:not([hidden]))>:is(#work,header,footer){display:none!important}
+#app #layer:is(.workPage,.workSide){position:relative;inset:auto;min-height:0;min-width:0;display:flex;padding:0;backdrop-filter:none;background:var(--paper);z-index:3;flex:1}
+#app #layer.workSide{flex:0 0 min(41vw,660px);border-left:1px solid var(--line)}
+#app #layer:is(.workPage,.workSide)>.modal{flex:1;width:100%;max-height:none;height:100%;box-shadow:none;border:0;border-radius:0}
+#app .workPage .modal:not(.wide)>:is(.bar,.mb){width:min(860px,100%);margin-inline:auto}
+#app .workPage .modal:not(.wide)>.bar{padding-block:20px}
+#app .workPage .mb,.workSide .mb{flex:1;overflow-wrap:anywhere}
+#app .workPage .look{height:100%}
+#app .workPage .look section{padding:clamp(12px,1.5vw,27px)}
+#app .workPage :is(details,p,.note,small,.field){white-space:normal;overflow-wrap:anywhere}
+#app .workSide .mb{padding:14px}
+#app .workSide #clip{height:calc(100dvh - 352px);min-height:210px}
+#app .saveOptions{display:grid;gap:10px;padding-block:16px}
+#app .saveOptions label{white-space:normal}
+#app #guideSearch{margin-block:14px;width:100%}
+#app .rowHide{font-size:12px;padding:4px;color:var(--muted);min-width:26px}
+#app .rowHide.soft{color:var(--main)}
+#app main:has(#editor)>.tools{flex-wrap:wrap;padding-block:4px;min-height:auto;gap:2px;overflow:auto;max-height:17vh}
+#app main:has(#editor)>.tools button{padding:5px 8px}
+#app .editorFrame{flex:1;min-height:0;position:relative;display:flex}
+#app #editor{width:100%;height:100%;min-height:0}
+#app #noteMirror{position:absolute;inset:0;white-space:pre-wrap;overflow:hidden;pointer-events:none;color:transparent;z-index:1}
+#app #noteMirror mark{background:rgba(222,162,40,.22);color:transparent;font:inherit}
+#app #noteMirror mark[data-kind=public]{background:rgba(24,175,124,.2)}
+#app #noteMirror mark[data-kind=ai]{background:rgba(143,98,207,.2)}
+#app #jmNotes{flex:none;max-height:31dvh;overflow:auto;white-space:normal;overflow-wrap:anywhere;overscroll-behavior:contain}
+#app #jmNotes:has(#commentInput){max-height:44dvh}
+#notesWrite:not(:empty){position:relative}
+#jmNotes:has(#commentInput) #notesRead{display:none}
+#jmNotes article,.commentEditor,.myHeading{display:block;margin:8px 15px;padding:9px 14px;border-radius:6px;background:var(--bg);font-size:14px;border-left:3px solid #cb963b}
+#jmNotes [data-kind=ai]{border-color:#9c7ac6}
+#jmNotes [data-kind=public]{border-color:#44a485}
+.commentLabel{font-weight:bold;color:var(--main)}
+#jmNotes .commentText{white-space:pre-wrap;line-height:1.6}
+#jmNotes .commentActs button{font-size:13px;color:var(--muted);padding:3px 7px}
+#jmNotes .quoteBtn,#commentQuote{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px;padding:3px 0;background:none;border:none}
+#jmNotes #commentHint{font-size:13px;color:var(--muted);white-space:normal}
+#jmNotes #commentInput{width:100%;min-height:65px;resize:vertical}
+#app #entrySettings{width:min(var(--setWidth),53%);min-width:0}
+#app #propWidth{width:32%;min-width:50px;accent-color:var(--main);padding:0}
+#app #entrySettings .propScroll{padding-right:8px;overflow-x:hidden}
+#app .propScroll :is(label,p,span,div,small,code,details,summary,h4,b),#app .propScroll{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
+#app .propScroll :is(input,select){min-width:0;max-width:100%}
+#app .propScroll .triggerRow{margin-block:10px}
+#app .triggerState{color:var(--main);font-weight:bold}
+#app :is(.field,.propScroll) .jmExplanation,#app .jmExplanation{display:block;color:var(--muted);font-size:13px;font-weight:400;line-height:1.65;white-space:normal;overflow-wrap:anywhere;margin:4px 0 7px;text-align:left}
+#app[data-hints=off] .jmHelp,#app[data-hints=inline] .hint,#app[data-hints=hover] .jmExplanation{display:none}
+#app[data-hints=hover] .hint:is(:hover,:focus)+.jmExplanation{display:block;position:fixed;max-height:40vh;overflow:auto;width:min(320px,90vw);border:1px solid var(--line);padding:12px;box-shadow:0 4px 15px #0002;z-index:200;border-radius:10px;background:var(--paper);color:var(--fg)}
+@media(max-width:780px){
+ #app #entrySettings{width:min(100%,var(--setWidth));max-width:100%}
+ #app .workPage .look{height:auto}
+ #app .workPage .look-dialog .mb{overflow:auto}
+ #app #jmNotes:has(#commentInput){max-height:52dvh}
+}
+#app #readNotes article{padding:12px 4px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+#app #readNotes article small{display:block;white-space:pre-wrap;max-height:120px;overflow:auto}
+#app[data-hints=off] .lk-help{display:none}
+#app #msg{z-index:220}
+#app #layer.workResult{position:relative;inset:auto;background:var(--bg);backdrop-filter:none;flex:0 0 min(37dvh,360px);min-height:0;padding:0;display:flex;place-items:stretch;border-top:1px solid var(--line)}
+#app #layer.workResult .modal{border:none;box-shadow:none;width:100%;border-radius:0}
+#app #layer.workResult .bar{padding:3px 15px}
+#app .workResult h2{font-size:15px}
+#app .workResult .mb{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:8px;align-content:start;padding:8px 20px}
+#app .workResult h3{grid-column:1/-1;margin:0;font-size:14px}
+#app .workResult h4{margin:0;font-size:14px}
+#app .workResult .result-text{margin:0;overflow-wrap:anywhere}
+@media(max-width:780px){#app .workResult .mb{grid-template-columns:auto 1fr}}
+#app #openInline{padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);white-space:normal}
+#app #openInline h3{margin:0 0 6px}
+
+.review-jump .review-end {color:var(--main);white-space:nowrap}
+#app .review-jump [data-act=next],#app .review-jump [data-act=nextAudit]{white-space:nowrap}
+@media(max-width:1150px){
+  #app .review-nav .review-jump{order:-1;border-left:none;padding-left:0}
+  #app .review-nav #diffJump{max-width:clamp(83px,20vw,168px)}
+}

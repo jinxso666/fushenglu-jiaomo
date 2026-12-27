@@ -40,17 +40,27 @@ export function mountLook(config, previewRoot) {
     .jm120-pop>button{padding:.45em .8em;background:#325e51;color:white}
     .jm120-menu{display:grid;padding:8px;min-width:180px;max-width:min(78vw,300px);max-height:55vh;overflow:auto}
     .jm120-menu[hidden]{display:none}
+    .jm120-menu small,.jm120-menu label{white-space:normal;overflow-wrap:anywhere;font-size:13px;padding:6px;text-align:left;max-width:260px}
+    .jm120-menu [aria-pressed=true]{color:var(--SmartThemeQuoteColor,inherit);font-weight:bold}
+    #send_form>.jm120-pop.jm120-chat{position:relative;inset:auto;align-items:center;flex:0 0 100%;order:24;min-height:30px;padding:4px 0 1px;z-index:50}
+    #send_form .jm120-chat>button{border-radius:6px;background:color-mix(in srgb,currentColor 6%,transparent);color:inherit;box-shadow:none;border:1px solid #8886;font-size:13px;padding:3px 10px}
+    #send_form .jm120-chat .jm120-menu{bottom:100%;left:50%;transform:translateX(-50%);max-width:94%;white-space:normal}
+    .jm120-menu button,.jm120-menu label{min-width:0;white-space:normal;overflow-wrap:anywhere}
+    .jm120-menu button:focus-visible{outline:2px solid currentColor}
+    .jm120-chat>button{font-size:12px;white-space:nowrap;padding:6px 8px}
+    .jm120-chat .jm120-menu{position:absolute;bottom:calc(100% + 7px);left:0;width:min(280px,70vw)}
+    .jm120-note{display:block;white-space:pre-wrap!important}
+    
   `,
   );
   (previewRoot || doc.head).append(css);
-  let reveal = false,
-    plain = false,
+  let choosing = false,
     menu,
     pop,
     observer,
     frame,
     dead = false;
-  let clean = [];
+  let clean = [],detachMenu;
   const undo = () => {
     for (const fn of clean) fn();
     clean = [];
@@ -66,57 +76,33 @@ export function mountLook(config, previewRoot) {
     const list = root.querySelector('#completion_prompt_manager_list');
     const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
     const get = (li) => items.get(li.dataset.pmIdentifier) || {};
-    const actions = () => {
-      const out = [];
-      if (config.rows.some((r) => r.hidden))
-        out.push(
-          btn('jm120-tool', reveal ? '恢复隐藏' : '显示隐藏项', () => {
-            reveal = !reveal;
-            plain = false;
-            draw();
-          }),
-        );
-      if (config.rows.some((r) => r.group))
-        out.push(
-          btn('jm120-tool', folds.size ? '全部展开' : '全部折叠', () => {
-            if (folds.size) folds.clear();
-            else for (const r of config.rows) if (r.group) folds.add(r.group);
-            plain = false;
-            draw();
-          }),
-        );
-      out.push(
-        btn('jm120-tool', plain ? '恢复美化' : '原生列表', () => {
-          plain = !plain;
-          draw();
-        }),
-      );
-      return out;
-    };
-    if (list && rows.length) {
-      const bar = owned(node('div', 'jm120-bar'));
-      bar.append(...actions());
-      list.before(bar);
+    if(menu){
+      const manage=btn('','管理常用条目',()=>{choosing=!choosing;draw()});
+      manage.textContent=choosing?'完成选择':'管理常用条目';
+      menu.replaceChildren(manage);
+      if(choosing)menu.append(node('small','', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
+      else menu.append(node('small','', '点条目切换启用状态，影响之后的生成。'));
     }
-    menu?.replaceChildren(...actions());
-    let previous = '';
+    let previous = null;
     for (const li of rows) {
       const r = get(li);
       const title = li.querySelector('[data-pm-name]');
       const label = title?.querySelector('a.prompt-manager-inspect-action,span[title]:not([class])');
       const name = label?.textContent || title?.dataset.pmName || li.dataset.pmIdentifier;
-      if (menu && r.quick) {
-        const toggle = li.querySelector('.prompt-manager-toggle-action');
-        const on = toggle?.classList.contains('fa-toggle-on');
-        const b = btn('', (toggle ? (on ? '●  ' : '○  ') : '—  ') + (r.alias || name), () => {
-          if (li.isConnected) toggle?.click();
-        });
-        b.disabled = !toggle;
-        b.title = toggle ? '切换此条目的启用状态' : '酒馆未提供开关';
-        b.setAttribute('aria-pressed', String(!!on));
-        menu.append(b);
+      if(menu && !r.hidden){
+        const id=li.dataset.pmIdentifier;
+        const toggle=li.querySelector('.prompt-manager-toggle-action');
+        if(toggle && choosing){
+          const line=node('label',''), check=node('input','');
+          check.type='checkbox';check.checked=pins.has(id);
+          check.onchange=()=>{if(check.checked)pins.add(id);else pins.delete(id);persist()};
+          line.append(check,doc.createTextNode(' '+(r.alias||name)));menu.append(line);
+        }else if(toggle && pins.has(id)){
+          const on=toggle.classList.contains('fa-toggle-on');
+          const b=btn('',(on?'●  ':'○  ')+(r.alias||name),()=>{if(!previewRoot&&li.isConnected)toggle.click()});
+          b.setAttribute('aria-pressed',String(on));b.title=on?'已启用，点击禁用':'已禁用，点击启用';menu.append(b);
+        }
       }
-      if (plain) continue;
       const add = (el, cls) => {
         el.classList.add('jm120-' + cls);
         clean.push(() => el.classList.remove('jm120-' + cls));
@@ -125,7 +111,7 @@ export function mountLook(config, previewRoot) {
         li.style.setProperty('--jm120-' + key, value);
         clean.push(() => li.style.removeProperty('--jm120-' + key));
       };
-      if (r.hidden && !reveal) {
+      if (r.hidden) {
         add(li, 'hide');
         continue;
       }
@@ -168,7 +154,9 @@ export function mountLook(config, previewRoot) {
         }
       }
       if (r.note) li.append(owned(node('small', 'jm120-note', r.note)));
+      for(const a of r.explain||[])li.append(owned(node('small','jm120-note',(a.quote?'「'+a.quote+'」 · ':'')+a.text)));
     }
+    if(menu && !choosing && !menu.querySelector('[aria-pressed]'))menu.append(node('small','','还没有可用开关，点上方管理添加。'));
     if (observer)
       observer.observe(doc.body, {
         childList: true,
@@ -184,7 +172,7 @@ export function mountLook(config, previewRoot) {
     if (frame) window.cancelAnimationFrame(frame);
     undo();
     css.remove();
-    pop?.remove();
+    detachMenu?.();pop?.remove();
     if (root.__jm120Dispose === dispose) delete root.__jm120Dispose;
   }
   if (!previewRoot) {
@@ -212,16 +200,31 @@ export function mountLook(config, previewRoot) {
       });
     });
   }
-  if (config.float) {
-    pop = node('div', 'jm120-pop');
-    menu = node('div', 'jm120-menu');
-    menu.hidden = true;
-    const trigger = btn('', '预设', () => {
-      menu.hidden = !menu.hidden;
-      trigger.textContent = menu.hidden ? '预设' : '收起';
-    });
-    pop.append(menu, trigger);
-    (previewRoot || doc.body).append(pop);
+  const pins=new Set(config.rows.filter(r=>r.quick&&!r.hidden).map(r=>r.id));
+  const storageKey='jiaomo.quick.'+config.scope;
+  function persist(){if(!previewRoot)try{doc.defaultView.localStorage.setItem(storageKey,JSON.stringify([...pins]))}catch{}}
+  if(config.float){
+    if(!previewRoot)try{
+      const saved=JSON.parse(doc.defaultView.localStorage.getItem(storageKey));
+      if(Array.isArray(saved)){pins.clear();saved.forEach(id=>pins.add(id))}
+    }catch{}
+    pop=node('div','jm120-pop');
+    menu=node('div','jm120-menu');menu.hidden=true;
+    const trigger=btn('','常用开关',()=>{menu.hidden=!menu.hidden;trigger.textContent=menu.hidden?'常用开关':'收起开关';choosing=false;draw()});
+    trigger.title='在聊天中快速启用或禁用本预设的常用条目';
+    pop.append(menu,trigger);
+    if(!previewRoot){
+      const close=e=>{
+        if(menu.hidden|| (e.type==='keydown'?e.key!=='Escape':pop.contains(e.target)))return;
+        menu.hidden=true;trigger.textContent='常用开关';choosing=false;
+      };
+      doc.addEventListener('pointerdown',close,true);
+      doc.addEventListener('keydown',close,true);
+      detachMenu=()=>{doc.removeEventListener('pointerdown',close,true);doc.removeEventListener('keydown',close,true)};
+    }
+    const host=!previewRoot&&doc.querySelector('#send_form');
+    if(host)pop.classList.add('jm120-chat');
+    (previewRoot||host||doc.body).append(pop);
   }
   draw();
   return dispose;
@@ -232,7 +235,7 @@ const sections = {
   style: ['alias', 'icon', 'bold', 'fg', 'bg', 'divider'],
   group: ['group', 'fold', 'tint'],
   hide: ['hidden'],
-  notes: ['note'],
+  notes: [],
   quick: ['quick'],
 };
 const defaults = { style: true, group: true, hide: true, notes: false, quick: true };
@@ -268,7 +271,7 @@ function managed(data) {
   return result;
 }
 export const carriesLook = (data) => !!managed(data).length;
-function packed(data) {
+export function packed(data) {
   const s = managed(data)[0]?.s;
   if (!s) return null;
   try {
@@ -298,7 +301,7 @@ export function readLook(w) {
   for (const k in share) if (typeof source?.share?.[k] === 'boolean') share[k] = source.share[k];
   return {
     share,
-    publish: !!pub,
+    publish: (local && source===local) ? !!local.publish : !!pub, scope:pub?.scope||local?.scope,
     tight: source?.tight === true,
     float: source?.float === true,
     rows: sorted(w.data, w.g).map((p) => ({ id: p.identifier, ...rows.get(p.identifier) })),
@@ -309,10 +312,19 @@ export function writeLook(data, look) {
   if (existing.length > 1) throw Error('有多份校墨美化脚本，请先在酒馆助手中保留一份。');
   const old = existing[0];
   const conf = look.publish ? publicConfig(look) : null;
+  if(conf){
+    conf.scope=look.scope||packed(data)?.scope||uid();
+    for(const a of look.explanations||[]){
+      let row=conf.rows.find(r=>r.id===a.id);
+      if(!row){row={id:a.id};conf.rows.push(row)}
+      (row.explain??=[]).push({text:a.text,quote:a.quote||'',start:a.start,key:a.key});
+    }
+
+  }
   if (!conf) {
     if (old) old.list.splice(old.list.indexOf(old.s), 1);
   } else {
-    if (!conf.rows.length && !conf.tight && !conf.float) throw Error('尚未选择要发布的样式或功能。');
+    if (!conf.rows.length && !conf.tight && !conf.float) return writeLook(data,{...look,publish:false});
     for (const v of [data.extensions, data.extensions?.tavern_helper]) {
       if (v !== undefined && (!v || typeof v !== 'object' || Array.isArray(v)))
         throw Error('已有扩展数据格式不兼容，已停止写入。');
@@ -331,19 +343,21 @@ export function writeLook(data, look) {
       enabled: true,
       id: uid(),
       name: '浮生录 · 条目美化',
-      info: '仅在本预设中美化条目。可切回原生列表。由校墨生成，无需安装校墨。',
+      info: '仅当前预设生效。显示条目样式和公开说明，可在聊天框管理常用条目。无需安装校墨。',
       button: { enabled: false, buttons: [] },
       data: {},
       export_with: { button: true, data: true },
     };
+    script.info='仅当前预设生效。显示条目样式和公开说明，可在聊天框管理常用条目。无需安装校墨。';
     script.content = marker + encoded + ';\n(' + mountLook.toString() + ')(jmLook);';
     if (!old) helper.scripts.push(script);
   }
-  return { ...look, stamp: JSON.stringify(conf) };
+  return { ...look, scope:conf?.scope||look.scope, stamp: JSON.stringify(conf) };
 }
 
-export function designer(w, selection, { pop, esc, $, apply }) {
+export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) {
   const look = readLook(w);
+  if(!w.appearance&&!carriesLook(w.data))look.publish=true;
   const rows = look.rows;
   const ids = new Set(selection.map((p) => p.identifier));
   if (!ids.size && rows.length) ids.add(rows[0].id);
@@ -361,8 +375,8 @@ export function designer(w, selection, { pop, esc, $, apply }) {
     style: '样式与别名',
     group: '分组折叠',
     hide: '隐藏',
-    quick: '悬浮开关',
-    notes: '条目说明',
+    quick: '常用开关',
+
   };
   pop(
     '条目美化',
@@ -373,14 +387,14 @@ export function designer(w, selection, { pop, esc, $, apply }) {
    <div class="lk-tools">${act('all', '全选结果')}${act('none', '清空选择')}${act('hidden', '只看隐藏')}</div>
    <div id="lk-rows"></div><div class="lk-help">点名称单选，勾选可批量设置。<br>隐藏和折叠保留原有启用状态。</div>
    </section>
-   <section class="lk-mid"><div class="lk-head"><strong>酒馆列表预览</strong><select id="lk-mode"><option value="me">我的效果</option><option value="them">接收者视角</option></select></div>
+   <section class="lk-mid"><div class="lk-head"><strong>酒馆列表预览</strong><select id="lk-mode"><option value="me">设计预览</option><option value="them">接收者视角</option></select></div>
    <div class="lk-frame"><div id="lk-preview"></div></div>
    <div class="lk-help" id="lk-hint"></div></section>
    <section class="lk-right">
    <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
    <div id="lk-edit"></div>
-   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('float', '显示悬浮窗', look.float)}</div></div>
-   <div class="lk-share">${flag('publish', '随预设发布', look.publish)}
+   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('float', '酒馆聊天框旁显示常用开关', look.float)}</div></div>
+   <div class="lk-help" id="quickHint"></div><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
      <div id="lk-options" class="lk-checks">${Object.entries(rights)
        .map(([k, t]) => flag('share-' + k, t, look.share[k]))
        .join('')}</div>
@@ -408,7 +422,13 @@ export function designer(w, selection, { pop, esc, $, apply }) {
     target.replaceChildren();
     const list = document.createElement('ul');
     list.id = 'completion_prompt_manager_list';
-    const conf = current();
+    const config=current();
+    const conf=config||explanations.length?{...config,rows:(config?.rows||rows.map(r=>({id:r.id}))).map(r=>({...r}))}:null;
+    for(const a of explanations){
+      let row=conf.rows.find(r=>r.id===a.id);
+      if(!row)conf.rows.push(row={id:a.id});
+      (row.explain??=[]).push(a);
+    }
     const mock = rows.filter((r) => enabled.has(r.id));
     list.innerHTML = mock
       .map(
@@ -417,16 +437,18 @@ export function designer(w, selection, { pop, esc, $, apply }) {
       )
       .join('');
     target.append(list);
-    if (conf) dispose = mountLook(conf, target);
+    if (conf) dispose = mountLook({...conf,scope:"preview"}, target);
     target.scrollTop = top;
     if (!mock.length) list.textContent = '当前顺序组没有条目';
     $('#lk-hint').textContent =
-      (conf ? '可试点分组和悬浮窗。开关仅作展示。' : '本次发布将使用原生列表。') +
+      (conf ? '这里预览酒馆效果。聊天框旁的常用开关可切换条目，预览不改启用状态。' : '本次发布将使用原生列表。') +
       ' 仅展示当前顺序组，未加入顺序的条目不显示。';
+    const quick=rows.filter(r=>r.quick&&!r.hidden);
+    $('#quickHint').textContent='酒馆聊天输入框旁可直接开关条目。'+(quick.length?'已加入 '+quick.map(r=>r.alias||names.get(r.id)).join('、'):'打开显示后，可在聊天框点「管理常用条目」添加。隐藏项不展示。');
     $('#lk-options').hidden = !look.publish;
     $('#lk-publish-info').textContent = look.publish
-      ? '仅勾选的功能会写入预设。接收者需在酒馆助手中允许预设脚本。'
-      : '仅保留在本机校墨草稿中。' + (carriesLook(w.data) ? '应用后将移除本预设中的校墨美化脚本。' : '');
+      ? '仅勾选的美化随预设分享。使用说明单独携带。接收者需允许酒馆助手运行预设脚本。'
+      : '仅本机预览，不会改变酒馆显示。' + (carriesLook(w.data) ? '应用后移除发布的美化，公开使用说明仍随预设分享。' : '');
   }
   function left() {
     const query = $('#lk-search').value.trim().toLowerCase();
@@ -465,11 +487,11 @@ export function designer(w, selection, { pop, esc, $, apply }) {
     area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '显示别名') : '<small>批量修改保留各自别名</small>'}</div>
    <div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}35;border-color:${fg}80"><span style="background:${fg}"></span>${name}</button>`).join('')}</div>
    <div class="lk-pair">${color('fg', '文字', '#368977')}${color('bg', '底色', '#81b6a6')}</div>
-   <div class="lk-checks">${check('bold', '加粗')}${check('divider', '上分隔线')}${check('hidden', '隐藏条目')}${check('quick', '加入悬浮开关')}</div>
+   <div class="lk-checks">${check('bold', '加粗')}${check('divider', '上分隔线')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入酒馆常用开关')}</div>
    ${text('group', '分组名称，可输入或选已有组')}<datalist id="lk-groups">${[...new Set(rows.map((u) => u.group).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
    <div class="lk-pair">${check('fold', '默认折叠')}${color('tint', '组名', '#529d85')}</div>
    <div class="lk-help">同名组同步折叠，保留原条目顺序。</div>
-   ${text('note', '条目说明，默认仅自己可见', 240)}`;
+   <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。隐藏项的说明也会隐藏。</div>`;
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
   function refresh() {
