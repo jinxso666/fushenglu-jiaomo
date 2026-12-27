@@ -335,8 +335,12 @@ export function mountLook(config, previewRoot) {
       tgl.classList.toggle('fa-toggle-on', wantOn);
       tgl.classList.toggle('fa-toggle-off', !wantOn);
       tgl.textContent = wantOn ? '●' : '○';
+      li.classList.add('jm120-flash');
+      setTimeout(() => li.classList.remove('jm120-flash'), 650);
+      return true;
     } else {
       tgl.click();
+      return true;
     }
   }
   function applySwitchRules(id, turnedOn) {
@@ -349,8 +353,12 @@ export function mountLook(config, previewRoot) {
     if (!hasSync && !hasMutex && !hasOff) return;
     syncing = true;
     try {
+      const synced = [];
+      const disabled = [];
       const sameSync = hasSync ? config.rows.filter((x) => x.sync === r.sync && x.id !== id).map((x) => x.id) : [];
-      for (const sid of sameSync) setToggleState(sid, turnedOn);
+      for (const sid of sameSync) {
+        if (setToggleState(sid, turnedOn)) synced.push(sid);
+      }
       if (turnedOn) {
         const activeIds = new Set([id, ...sameSync]);
         const toDisable = new Set();
@@ -376,7 +384,12 @@ export function mountLook(config, previewRoot) {
             }
           }
         }
-        for (const did of toDisable) setToggleState(did, false);
+        for (const did of toDisable) {
+          if (setToggleState(did, false)) disabled.push(did);
+        }
+      }
+      if (previewRoot && typeof config.onRuleTrigger === 'function') {
+        config.onRuleTrigger({ id, turnedOn, synced, disabled });
       }
     } finally {
       setTimeout(() => { syncing = false; }, 60);
@@ -394,7 +407,9 @@ export function mountLook(config, previewRoot) {
       tgl.classList.toggle('fa-toggle-on', willBeOn);
       tgl.classList.toggle('fa-toggle-off', !willBeOn);
       tgl.textContent = willBeOn ? '●' : '○';
-      applySwitchRules(id, willBeOn);
+      const r0 = items.get(id);
+      if (r0 && (r0.sync || r0.mutex || r0.off?.length)) applySwitchRules(id, willBeOn);
+      else if (typeof config.onRuleTrigger === 'function') config.onRuleTrigger({ id, turnedOn: willBeOn, synced: [], disabled: [] });
     } else {
       setTimeout(() => applySwitchRules(id, willBeOn), 25);
     }
@@ -625,6 +640,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
    <div id="lk-rows" tabindex="0" aria-label="条目列表"></div><div class="lk-help">勾选区直接拖/滑连选；Shift 连选，Ctrl/⌘ 加选，↑↓/Space 键盘选。<br>隐藏和折叠保留原有启用状态。</div>
    </section>
    <section class="lk-mid"><div class="lk-head"><strong>酒馆列表预览</strong><select id="lk-mode"><option value="me">设计预览</option><option value="them">接收者视角</option></select></div>
+   <div id="lk-rule-log" class="lk-rule-log">点预览右侧开关 ● / ○ 可直接实测互斥与联动效果</div>
    <div class="lk-frame"><div id="lk-preview"></div></div>
    <div class="lk-help" id="lk-hint"></div></section>
    <section class="lk-right">
@@ -664,6 +680,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     focusId = '',
     dispose,
     filtered = [];
+  const openFolds = new Set();
   const picked = () => rows.filter((r) => ids.has(r.id));
   const current = () => ($('#lk-mode').value === 'them' ? (look.publish ? publicConfig(look) : null) : look);
   function preview() {
@@ -688,7 +705,22 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       )
       .join('');
     target.append(list);
-    if (conf) dispose = mountLook({...conf,scope:"preview"}, target);
+    if (conf) dispose = mountLook({
+      ...conf,
+      scope: "preview",
+      onRuleTrigger: ({ id, turnedOn, synced, disabled }) => {
+        const log = $('#lk-rule-log');
+        if (!log) return;
+        const nm = (x) => names.get(x) || x;
+        const parts = [];
+        if (synced.length) parts.push((turnedOn ? '联动开启：' : '联动关闭：') + synced.map(nm).join('、'));
+        if (disabled.length) parts.push('自动关闭：' + disabled.map(nm).join('、'));
+        log.textContent = parts.length
+          ? '⚡ ' + (turnedOn ? '开启' : '关闭') + '「' + nm(id) + '」→ ' + parts.join('；')
+          : (turnedOn ? '已开启' : '已关闭') + '「' + nm(id) + '」（未触发其他联动或互斥）';
+        log.classList.toggle('hit', parts.length > 0);
+      },
+    }, target);
     target.scrollTop = top;
     if (!mock.length) list.textContent = '当前顺序组没有条目';
     $('#lk-hint').textContent =
@@ -744,13 +776,19 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider);
     const hasGroup = set.some((x) => x.group);
     const hasRules = set.some((x) => x.mutex || x.sync || x.off?.length);
-    area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '显示别名') : '<small>批量修改保留各自别名</small>'}</div>
+    const allGroups = [...new Set(rows.map((u) => u.group).filter(Boolean))];
+    const allMutexes = [...new Set(rows.map((u) => u.mutex).filter(Boolean))];
+    const allSyncs = [...new Set(rows.map((u) => u.sync).filter(Boolean))];
+    const pickSelect = (prop, label, opts, cur) =>
+      `<select class="lk-pick-existing" data-pick-for="${prop}" aria-label="${label}"><option value="">${opts.length ? label + '（' + opts.length + '）' : '暂无已有' + label}</option>${opts.map((n) => `<option value="${esc(n)}" ${cur === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
+   ${set.length === 1 ? `<div class="lk-rename-row"><input id="lk-realname" value="${esc(names.get(r.id) || '')}" placeholder="条目原名"><button type="button" data-look="applyRealName" title="直接修改预设中的条目正式名称">改原名</button></div>` : ''}
    <div class="lk-pair">${color('fg', '文字', '#4aa88c')}${color('bg', '底色', '#4aa88c')}</div>
    <div class="lk-checks">${check('bold', '加粗')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入常用开关')}</div>
-   <details class="lk-fold"><summary><span>精选配色</span><small>12 色</small></summary>
+   <details class="lk-fold" data-fold="palette" ${openFolds.has('palette') ? 'open' : ''}><summary><span>精选配色</span><small>12 色 ▾</small></summary>
      <div class="lk-fold-body"><div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}26;border-color:${fg}70"><span style="background:${fg}"></span>${name}</button>`).join('')}</div></div>
    </details>
-   <details class="lk-fold"><summary><span>可爱图标与自制贴图</span><small>${set.some((x) => x.iconImg) ? '已上传贴图' : set.some((x) => x.icon) ? esc(r.icon || '已设') : '48个 + 自制'}</small></summary>
+   <details class="lk-fold" data-fold="icons" ${openFolds.has('icons') ? 'open' : ''}><summary><span>可爱图标与自制贴图</span><small>${set.some((x) => x.iconImg) ? '已上传贴图' : set.some((x) => x.icon) ? esc(r.icon || '已设') : '48个 + 自制'} ▾</small></summary>
      <div class="lk-fold-body">
        <div class="lk-upload-row">
          <button type="button" data-look="uploadIcon" class="soft">＋ 上传自制小图标</button>
@@ -760,7 +798,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
        <div class="lk-upload-row"><button type="button" data-clear="icon">清空文字图标</button></div>
      </div>
    </details>
-   <details class="lk-fold" ${hasTypo ? 'open' : ''}><summary><span>字形与花样</span><small>${hasTypo ? '已设' : '展开'}</small></summary>
+   <details class="lk-fold" data-fold="typo" ${openFolds.has('typo') ? 'open' : ''}><summary><span>字形与花样</span><small>${hasTypo ? '已设' : '字体/边框/饰纹'} ▾</small></summary>
      <div class="lk-fold-body">
        <div class="lk-pair">
          <select data-prop="font" aria-label="字体风格">
@@ -800,16 +838,19 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
        <div class="lk-checks">${check('italic', '斜体')}${check('glow', '微光字')}${check('divider', '上分隔线')}</div>
      </div>
    </details>
-   <details class="lk-fold" ${hasGroup ? 'open' : ''}><summary><span>分组折叠</span><small>${hasGroup ? esc(r.group || '多组') : '展开'}</small></summary>
+   <details class="lk-fold" data-fold="group" ${openFolds.has('group') ? 'open' : ''}><summary><span>分组折叠</span><small>${hasGroup ? esc(r.group || '多组') : '展开'} ▾</small></summary>
      <div class="lk-fold-body">
-       ${text('group', '分组名称，可输入或选已有组')}<datalist id="lk-groups">${[...new Set(rows.map((u) => u.group).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
+       <div class="lk-combo">${text('group', '输入新分组名')}${pickSelect('group', '选已有分组', allGroups, mixed('group') ? '' : r.group)}</div>
+       <datalist id="lk-groups">${allGroups.map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
        <div class="lk-pair">${check('fold', '默认折叠')}${color('tint', '组名', '#529d85')}</div>
      </div>
    </details>
-   <details class="lk-fold" ${hasRules ? 'open' : ''}><summary><span>开关联动与互斥</span><small>${hasRules ? '已设规则' : '展开'}</small></summary>
+   <details class="lk-fold" data-fold="rules" ${openFolds.has('rules') ? 'open' : ''}><summary><span>开关联动与互斥</span><small>${hasRules ? '已设规则' : '展开'} ▾</small></summary>
      <div class="lk-fold-body">
-       ${text('mutex', '互斥组（同组只能开1个，如：人称）', 40)}<datalist id="lk-mutexes">${[...new Set(rows.map((u) => u.mutex).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
-       ${text('sync', '联动组（同组要开一起开、要关一起关）', 40)}<datalist id="lk-syncs">${[...new Set(rows.map((u) => u.sync).filter(Boolean))].map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
+       <div class="lk-combo">${text('mutex', '互斥组（同组只能开1个）', 40)}${pickSelect('mutex', '选已有互斥组', allMutexes, mixed('mutex') ? '' : r.mutex)}</div>
+       <datalist id="lk-mutexes">${allMutexes.map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
+       <div class="lk-combo">${text('sync', '联动组（同组同开同关）', 40)}${pickSelect('sync', '选已有联动组', allSyncs, mixed('sync') ? '' : r.sync)}</div>
+       <datalist id="lk-syncs">${allSyncs.map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
        <div class="lk-off-wrap">
          <select id="lk-off-add" aria-label="开启时自动关闭指定条目">
            <option value="">＋ 添加「开启此条时自动关闭」的条目…</option>
@@ -820,6 +861,12 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
      </div>
    </details>
    <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。</div>`;
+    for (const det of area.querySelectorAll('details[data-fold]')) {
+      det.addEventListener('toggle', () => {
+        if (det.open) openFolds.add(det.dataset.fold);
+        else openFolds.delete(det.dataset.fold);
+      });
+    }
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
   function refresh() {
@@ -1075,6 +1122,19 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       e.target.classList.toggle('soft', hiddenOnly);
       e.target.textContent = hiddenOnly ? '显示全部' : '只看隐藏';
     }
+    if (a === 'applyRealName') {
+      const set = picked();
+      const nv = ($('#lk-realname')?.value || '').trim();
+      if (set.length === 1 && nv) {
+        const p = w.data.prompts.find((x) => x.identifier === set[0].id);
+        if (p) {
+          p.name = nv;
+          names.set(p.identifier, nv);
+          refresh();
+        }
+      }
+      return;
+    }
     if (a === 'uploadBg') {
       const inp = document.createElement('input');
       inp.type = 'file';
@@ -1171,6 +1231,15 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     preview();
   };
   $('#lk-edit').onchange = (e) => {
+    if (e.target.dataset.pickFor) {
+      const prop = e.target.dataset.pickFor;
+      const val = e.target.value;
+      if (val) {
+        update(prop, val);
+        form();
+      }
+      return;
+    }
     if (e.target.id === 'lk-off-add') {
       const target = e.target.value;
       if (target) {

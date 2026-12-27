@@ -3037,3 +3037,78 @@ input.inline-rename {
   min-width: 34px;
   text-align: right;
 }
+
+/* ===== v1.3.25 预览区可点开关、规则反馈条、下拉箭头与改名行 ===== */
+.lk-rule-log {
+  font-size: 12px;
+  color: var(--soft);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 10px;
+  margin-bottom: 6px;
+  min-height: 20px;
+  line-height: 1.4;
+}
+.lk-rule-log.hit {
+  color: var(--main);
+  border-color: color-mix(in srgb, var(--main) 45%, var(--line));
+  background: color-mix(in srgb, var(--main) 8%, var(--bg));
+  font-weight: 500;
+}
+#lk-preview .prompt-manager-toggle-action {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  font-size: 13px;
+  transition: transform .12s ease, background .15s ease;
+  user-select: none;
+}
+#lk-preview .prompt-manager-toggle-action:hover {
+  transform: scale(1.1);
+  background: color-mix(in srgb, var(--main) 14%, transparent);
+}
+#lk-preview .prompt-manager-toggle-action.fa-toggle-on {
+  color: var(--main);
+  border-color: color-mix(in srgb, var(--main) 45%, transparent);
+  background: color-mix(in srgb, var(--main) 12%, transparent);
+}
+#lk-preview li.jm120-flash {
+  outline: 1.5px solid var(--main);
+  border-radius: 6px;
+}
+.lk-combo {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.lk-combo input {
+  flex: 1 1 52%;
+  min-width: 0;
+}
+.lk-combo select {
+  flex: 1 1 48%;
+  min-width: 0;
+  font-size: 12px;
+  min-height: 32px;
+}
+.lk-rename-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.lk-rename-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.lk-rename-row button {
+  flex: none;
+  font-size: 12px;
+  padding: 5px 10px;
+}
