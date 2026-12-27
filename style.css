@@ -2668,3 +2668,90 @@ input.inline-rename {
   color: var(--main);
   font-weight: 500;
 }
+
+/* ===== v1.3.14 对比空状态与移动端空间优化 ===== */
+.cmp-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow: auto;
+}
+.cmp-empty-card {
+  width: min(520px, 100%);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.05);
+}
+.cmp-empty-card h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.cmp-empty-sub {
+  margin: -6px 0 2px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.cmp-empty-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cmp-empty-fields label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.cmp-empty-fields label select {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+}
+.cmp-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+.cmp-empty-actions button {
+  min-height: 38px;
+  padding: 7px 14px;
+}
+#app .review-nav {
+  scrollbar-width: none;
+}
+#app .review-nav::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 850px) {
+  #app:has(.review-nav) > footer {
+    display: none;
+  }
+  #app .review-nav [data-act="paste"] {
+    display: none;
+  }
+  #app .review-nav ~ .comparison-head {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  #app .review-nav ~ .comparison-head button {
+    flex: 1 1 0;
+    min-height: 34px;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  #app .cmp-empty-card {
+    padding: 18px 16px;
+  }
+  #app .cmp-empty-actions button {
+    flex: 1 1 auto;
+  }
+}

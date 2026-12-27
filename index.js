@@ -2179,6 +2179,25 @@ function review() {
     desc,
   ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
+  if (!d && r.missing) {
+    $('main').innerHTML =
+      `<div class="cmp-empty">
+        <div class="cmp-empty-card">
+          <h2>对比</h2>
+          <p class="cmp-empty-sub">选择另一份预设，或直接粘贴 AI 修改稿开始对比。</p>
+          <div class="cmp-empty-fields">
+            <label>原预设 ${sel('cmpLeft', [...options(), ...comparisonChoices().filter(([k]) => k.startsWith('saved:'))], w.key)}</label>
+            <label>修改稿 ${sel('cmpDoc', comparisonChoices(), '')}</label>
+          </div>
+          <div class="cmp-empty-actions">
+            ${button('paste', '粘贴修改稿', 'primary')}
+            ${button('rightFile', '导入 JSON')}
+            ${button('base', '和打开时对比')}
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
   const autoOn = S.autoNext !== false;
   $('main').innerHTML =
     `<div class="review-nav">
@@ -2205,7 +2224,7 @@ function review() {
  ${cmpToolbar()}<div class="review-options">${extraLine(notesCount)}</div>
  <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
  ${readSide === 'b' ? '' : pane('a', '原文', w.name)}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
- </div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段 AI 修改稿开始审稿。') + button('paste', '粘贴修改稿', 'primary') + button('compare', '选择对比稿') + '</div>' : ''}
+ </div>
  ${reviewBar(h, hs, st, done, later)}</div><div id="drawer" hidden></div></div>`;
   reviewPanel(panel, true);
   updateScope();
@@ -5575,7 +5594,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.13',
+    '设置 · 浮生录·校墨 1.3.14',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5755,7 +5774,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.13</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.14</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
