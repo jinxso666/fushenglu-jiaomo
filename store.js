@@ -1,6 +1,6 @@
 // One database per origin and SillyTavern account. Workspace writes check the last known revision.
 export async function openStore(handle) {
-  const meta = ({ data, after, before, ...small }) => small;
+  const meta = ({ data, after, before, lookChange, ...small }) => small;
   const open = indexedDB.open('Jiaomo-1:' + handle, 2);
   open.onupgradeneeded = () => {
     const d = open.result;

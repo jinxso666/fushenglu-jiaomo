@@ -1,4 +1,6 @@
+import {designer,readLook,writeLook,carriesLook} from './design.js';
 import * as E from './engine.js';
+import {nameSuggestions,validName} from './naming.js';
 import {
   clone,
   eq,
@@ -202,7 +204,7 @@ async function submit() {
   try {
     if ((await fn()) !== false && modalId === id) dismiss();
   } finally {
-    el.disabled = false;
+    if (!el.closest('.modal')?.querySelector('.naming-box')) el.disabled = false;
   }
 }
 function ask(t, s, fn, yes = '确认') {
@@ -354,11 +356,11 @@ function record(d, label, type = 'auto', data = d.data, note = '', extra = {}) {
   tasks.push(r);
   return r;
 }
-function remember(d, prev, label) {
-  if (eq(prev, d.data)) return;
+function remember(d, prev, label, lookChange = null) {
+  if (!lookChange && eq(prev, d.data)) return;
   d.undo ??= [];
   d.redo = [];
-  let r = record(d, label, 'op', prev, '', { after: clone(d.data), focus: d.id });
+  let r = record(d, label, 'op', prev, '', { after: clone(d.data), focus: d.id, ...(lookChange ? {lookChange} : {}) });
   d.undo.push(r.id);
   d.undo = d.undo.slice(-80);
   d.changed = true;
@@ -413,6 +415,10 @@ async function undo(redo = false, d = w) {
   const before = d.data;
   verifyLocks(d, d.data, redo ? r.after : r.data);
   d.data = clone(redo ? r.after : r.data);
+  if (r.lookChange) {
+    d.appearance = clone(redo ? r.lookChange.after : r.lookChange.before);
+    looks.delete(d);
+  }
   to.push(from.pop());
   record(d, (redo ? '重做' : '撤销') + ' · ' + r.label, 'op', before, '', { after: clone(d.data) });
   repair(d);
@@ -610,8 +616,61 @@ function sidebar() {
     manage();
   }
 }
+const looks = new WeakMap();
+function sideLook(){
+  if(tab!==0||(!w.appearance&&!carriesLook(w.data)))return null;
+  try{
+    const design=readLook(w);
+    let state=looks.get(w);
+    if(!state||state.data!==w.data){
+      state={data:w.data,reveal:false,folds:new Set(design.rows.filter(r=>r.fold&&r.group).map(r=>r.group))};
+      looks.set(w,state);
+    }
+    return {design,state,map:new Map(design.rows.map(r=>[r.id,r]))};
+  }catch{return null}
+}
+function styleList(style){
+  const {design,state,map}=style,host=$('#list');
+  const searching=filter||onlySelected||onlyDiff;
+  const control=(name,fn)=>{
+    const b=document.createElement('button');
+    b.className='plain lk-control';
+    b.textContent=name;
+    b.onclick=()=>{fn();list()};
+    return b;
+  };
+  if(design.rows.some(r=>r.hidden)&&!searching)
+    host.prepend(control(state.reveal?'恢复隐藏':'显示隐藏项',()=>{state.reveal=!state.reveal}));
+  let prev='';
+  for(const el of host.querySelectorAll('.row')){
+    const r=map.get(el.dataset.id);
+    if(!r)continue;
+    if(r.hidden&&!state.reveal&&!searching){el.hidden=true;continue}
+    if(r.group&&r.group!==prev&&!searching){
+      const folded=state.folds.has(r.group);
+      const b=control((folded?'▸  ':'▾  ')+r.group,()=>{if(folded)state.folds.delete(r.group);else state.folds.add(r.group)});
+      b.classList.add('lk-header');
+      if(r.tint)b.style.color=r.tint;
+      el.before(b);
+    }
+    prev=r.group;
+    if(r.group&&state.folds.has(r.group)&&!searching){el.hidden=true;continue}
+    const b=el.querySelector('.entry');
+    if(r.alias||r.icon){
+      const p=by(w.data,r.id);
+      b.textContent=b.textContent.slice(0,-(p.name||r.id).length)+(r.icon?r.icon+' ':'')+(r.alias||p.name||r.id);
+    }
+    if(r.note)b.title+=' · '+r.note;
+    if(r.fg)b.style.color=r.fg;
+    if(r.bg&&!el.classList.contains('current'))el.style.background=r.bg+'38';
+    if(r.bold)b.style.fontWeight='700';
+    if(r.divider)el.style.borderTop='2px solid var(--line)';
+    if(design.tight)el.classList.add('lk-tight');
+  }
+}
 function showList() {
   let arr = sorted(w.data, w.g),
+    custom = filter ? sideLook()?.map : null,
     d = doc(w.right.key);
   return arr
     .sort((p, q) => Number(w.pin.includes(q.identifier)) - Number(w.pin.includes(p.identifier)))
@@ -630,7 +689,7 @@ function showList() {
         )
           return false;
       }
-      return [id, p.name, p.content, w.groups[id]].some((v) =>
+      return [id, p.name, p.content, w.groups[id],custom?.get(id)?.alias,custom?.get(id)?.group].some((v) =>
         String(v || '')
           .toLowerCase()
           .includes(filter.toLowerCase()),
@@ -648,10 +707,12 @@ function list() {
         return `<div class="row ${id === w.id ? 'current' : ''} ${selected.has(id) ? 'chosen' : ''}" draggable="true" data-id="${esc(id)}"><button class="pick" data-act="pick" data-k="${esc(id)}" title="多选，Shift 连选">${selected.has(id) ? '✓' : i < 0 ? '—' : String(i + 1).padStart(2, '0')}</button>${button('select', (w.pin.includes(id) ? '★ ' : '') + (w.locks.includes(id) ? '🔒 ' : '') + (w.groups[id] ? '[' + w.groups[id] + '] ' : '') + (p.name || id), 'entry ' + (o[i]?.enabled === false || i === -1 ? 'off' : ''), id, (p.name || id) + ' · ' + (p.marker ? '占位符' : i < 0 ? '未使用' : o[i].enabled ? '启用' : '禁用'))}${button('rowToggle', o[i]?.enabled ? '●' : '○', 'rowtoggle', id, o[i]?.enabled ? '点击禁用' : '点击启用')}${button('peek', '↗', 'peek', id, '临时查阅').replace('↗', svg('M6 18 18 6M7 6h11v11'))}</div>`;
       })
       .join('') || note('没有匹配的条目');
+  const style=sideLook();
+  if(style)styleList(style);
   $('aside').classList.toggle('hasrows', rows.length > 0);
 }
 function pick(id, shift) {
-  const ids = showList().map((p) => p.identifier);
+  const ids = all('#list .row:not([hidden])').map(el=>el.dataset.id);
   if (shift && ids.includes(lastPick)) {
     let a = ids.indexOf(lastPick),
       b = ids.indexOf(id);
@@ -676,7 +737,8 @@ function edit() {
    ['format', '排版'],
    ['macro', '插入宏'],
    ['regex', '正则'],
-   ['beauty', '美化'],
+   ['design', '条目美化'],
+   ['beauty', '回复美化'],
    ['replace', '查找替换'],
    ['check', '检查标签与重复'],
    ['copy', '复制'],
@@ -3355,64 +3417,134 @@ async function serverList() {
   if (!Array.isArray(n) || !Array.isArray(d)) throw Error('不支持的酒馆版本，已停止写入');
   return new Map(n.map((v, i) => [v, typeof d[i] === 'string' ? E.parse(d[i]) : d[i]]));
 }
+// Naming is shared by saving, export and local version history.
+function namedDialog({title,id,base,original='',occupied=[],current=false,action,submitLabel,extra='',mode='local'}) {
+  let names=[...occupied], pending=false, touched=false;
+  const choices=()=>nameSuggestions(base,names);
+  const preferred=()=>current?base:choices()[0].name;
+  const optionsHtml=()=>choices().map((c,i)=>
+    '<button type="button" data-name-choice="'+esc(c.name)+'" title="'+esc(c.name)+'">'+esc(c.label)+'</button>'
+  ).join('');
+  pop(title,
+    '<div class="naming-box">'+
+    '<small>当前名称 · '+esc(base)+'</small>'+
+    field(id,mode==='local'?'版本名称':'预设名称',preferred())+
+    '<div class="naming-label">命名建议</div><div class="naming-choices">'+optionsHtml()+'</div>'+
+    '<div class="naming-original">'+
+    (original?button('useOrig','使用原名「'+original+'」','plain'):'')+
+    (original!==base?'<button type="button" data-name-choice="'+esc(base)+'" class="plain">使用当前名称</button>':'')+
+    '</div><div class="naming-status" role="status"></div></div>'+extra,
+    async()=>{
+      const name=V(id).trim();
+      if(!validName(name))throw Error('请换一个有效的名称');
+      if(pending)return false;
+      pending=true;sync();
+      try{return await action(name);}
+      finally{pending=false;if(input.isConnected)sync();}
+    },submitLabel);
+  const input=$('#'+id), dialog=input.closest('.modal'), status=dialog.querySelector('.naming-status'),
+    submit=dialog.querySelector('[data-act=submit]');
+  // Use the actual requested name to determine whether the action overwrites.
+  function sync(){
+    const name=input.value.trim(), valid=validName(name);
+    const match=names.find(n=>String(n).toLowerCase()===name.toLowerCase());
+    const overwrite=mode==='save'&&!!original&&name===original;
+    let blocked=!valid, message='', tone='';
+    submit.textContent=overwrite?'覆盖原预设并切换':submitLabel;
+    if(!valid){message='请输入有效名称';tone='warning'}
+    else if(mode==='save'&&match&&!overwrite){
+      blocked=true;message='酒馆中已有同名预设，请换一个名称。';tone='warning';
+    }else if(overwrite){
+      message='将覆盖原预设，保存前检查原版是否被其他地方修改。';tone='warning';
+    }else if(mode==='save'){message='将另存为新预设，原预设会保留。';tone='safe';}
+    else if(mode==='export'){message='将下载 '+name+'.json，酒馆中的预设保持不变。';}
+    else if(match){message='历史中已有同名版本，本次仍会新增独立记录。';tone='warning';}
+    else message='将保存一份本地历史版本。';
+    status.className='naming-status '+tone;status.textContent=message;
+    submit.disabled=pending||blocked;
+    input.disabled=pending;
+    for(const b of dialog.querySelectorAll('[data-name-choice], [data-act=useOrig]')){
+      b.disabled=pending;
+      b.classList.toggle('soft',b.dataset.nameChoice===name||b.dataset.act==='useOrig'&&name===original);
+    }
+  }
+  input.oninput=()=>{touched=true;sync()};
+  dialog.querySelector('.naming-box').onclick=e=>{
+    const b=e.target.closest('[data-name-choice], [data-act=useOrig]');
+    if(!b||pending)return;
+    e.stopPropagation();
+    touched=true;
+    input.value=b.dataset.act==='useOrig'?original:b.dataset.nameChoice;
+    sync();input.focus();
+  };
+  sync();
+  return {input,refresh(fresh){
+    if(!input.isConnected||pending)return;
+    const prior=preferred();
+    names=[...new Set([...names,...fresh])];
+    dialog.querySelector('.naming-choices').innerHTML=optionsHtml();
+    if(!touched&&input.value===prior)input.value=preferred();
+    sync();
+  }};
+}
 function saveDialog() {
   if (!w) return openDialog();
   finish();
-  const orig = w.source,
-    pm = manager();
-  if (!pm?.savePreset)
-    return pop(
-      '导出到酒馆',
-      note('当前酒馆缺少预设接口。导出 JSON 后，在聊天补全预设的导入入口选择该文件。') +
-        button('export', '导出预设', 'primary'),
-    );
-  pop(
-    '保存到酒馆',
-    field('saveName', '预设名 · 默认保存为新副本', w.name + ' · 校墨') +
-      (orig ? button('useOrig', '使用原名「' + orig + '」') : '') +
-      note(
-        '确认后保存并切换到该预设，会应用生成参数和绑定配置。请仅使用信任的预设，并先保存外部编辑。草稿、操作记录与批注不会写入酒馆。',
-      ) +
-      box('overwrite', '允许覆盖我打开的原预设', false) +
-      note('如原版本已变化，将停止覆盖，可导出或另存。'),
-    async () => {
-      const name = V('saveName').trim(),
-        allow = C('overwrite'),
-        d = w;
-      if (
-        !name ||
-        /[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name) ||
-        name in Object.prototype ||
-        /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ||
-        new TextEncoder().encode(name).length > 220
-      )
-        throw Error('请换一个有效的预设名称');
+  const d=w, orig=w.source, pm=manager();
+  if (!pm?.savePreset) return exportDialog();
+  const dialog=namedDialog({
+    title:'保存到酒馆', id:'saveName',base:d.name,original:orig,mode:'save',
+    occupied:presets().map(p=>p.name),
+    submitLabel:'保存并切换',
+    extra:(carriesLook(d.data)?note('此预设含条目美化脚本，使用时需在酒馆助手中允许该预设脚本。'):'')+
+      note('保存后切换到该预设，会应用其生成参数与绑定配置。私人草稿、操作记录与批注不会写入酒馆。'),
+    async action(name){
+      if(w!==d)throw Error('草稿发生变化，已取消');
+      const id=modalId;
       validate(d.data);
-      if (!d.data.prompts.length) throw Error('预设为空，请先加入条目');
-      const candidate = clone(d.data),
-        curr = await serverList();
-      const match = [...curr.keys()].find((n) => n.toLowerCase() === name.toLowerCase());
-      if (match) {
-        if (!allow || !orig || name !== orig || match !== name)
-          throw Error('已存在同名预设，请另存或勾选覆盖原预设。');
-        if (!eq(curr.get(name), d.disk) || !eq(livePreset(name), d.disk))
+      if(!d.data.prompts.length)throw Error('预设为空，请先加入条目');
+      const candidate=clone(d.data), curr=await serverList();
+      const match=[...curr.keys()].find(n=>n.toLowerCase()===name.toLowerCase());
+      if(match){
+        if(!orig||name!==orig||match!==name)
+          throw Error('已存在同名预设，请换一个名称另存。');
+        if(!eq(curr.get(name),d.disk)||!eq(livePreset(name),d.disk))
           throw Error('酒馆预设已在别处发生变化。已停止覆盖，请另存或重新打开。');
-      } else if (name === orig || livePreset(name)) throw Error('原预设状态变化，请换新名称另存。');
-      if (w !== d || !eq(candidate, d.data) || $('#layer').hidden) throw Error('草稿发生变化，已取消');
-      if (match) record(d, '写入前 · ' + name, 'auto', curr.get(name));
-      record(d, '准备写入 · ' + name, 'auto', candidate);
+      }else if(name===orig||livePreset(name))throw Error('原预设状态变化，请换新名称另存。');
+      const unchanged=()=>w===d&&modalId===id&&eq(candidate,d.data)&&V('saveName').trim()===name;
+      if(!unchanged())throw Error('草稿发生变化，已取消');
+      if(match)record(d,'写入前 · '+name,'auto',curr.get(name));
+      record(d,'准备写入 · '+name,'auto',candidate);
       await flush();
-      if (w !== d || !eq(candidate, d.data) || $('#layer').hidden) throw Error('已取消保存');
-      await pm.savePreset(name, clone(candidate));
-      d.source = d.name = name;
-      d.disk = clone(candidate);
-      record(d, '已保存 · ' + name);
+      if(!unchanged())throw Error('已取消保存');
+      await pm.savePreset(name,clone(candidate));
+      d.source=d.name=name;
+      d.disk=clone(candidate);
+      record(d,'已保存 · '+name);
       await flush();
       render();
-      toast('已写入酒馆 · ' + name);
-    },
-    '保存并切换',
-  );
+      toast('已写入酒馆 · '+name);
+    }
+  });
+  // A stale local cache can miss versions saved in a different tab.
+  serverList().then(list=>dialog.refresh([...list.keys()])).catch(()=>{});
+}
+function exportDialog(){
+  if(!w)return openDialog();
+  finish();
+  const d=w;
+  return namedDialog({
+    title:'导出预设',id:'exportName',base:d.name,original:d.name,mode:'export',
+    occupied:presets().map(p=>p.name),
+    current:!!d.source&&eq(d.data,d.disk),
+    submitLabel:'下载 JSON',
+    extra:carriesLook(d.data)?note('此文件包含已选择发布的条目美化。'): '',
+    action(name){
+      if(w!==d)throw Error('草稿已变化，请重新导出。');
+      download(name+'.json',d.data);
+      toast('已导出 · '+name);
+    }
+  });
 }
 function parameterEditor() {
   parameterPage = true;
@@ -3558,20 +3690,24 @@ function summary() {
     '</div>';
   listId = { arr, text };
 }
-function snapshot() {
-  pop(
-    '保存版本',
-    field('version', '版本名', w.name + ' · ' + new Date().toLocaleDateString()) +
-      area('remark', '', 4) +
-      note('可在上方记录试跑表现。手动版本不按时间清理。'),
-    () => {
-      record(w, V('version') || w.name, 'manual', w.data, V('remark'));
+async function snapshot() {
+  const d=w, id=modalId;
+  finish();
+  const rows=await db.titles();
+  if(w!==d||modalId!==id)return;
+  const occupied=[...new Set([...rows,...tasks].filter(r=>r.key===d.key&&r.type==='manual').map(r=>r.label))];
+  namedDialog({
+    title:'保存本地版本',id:'version',base:d.name,original:d.name,occupied,mode:'local',
+    submitLabel:'保存版本',
+    extra:area('remark','',4)+note('可记录试跑表现。手动版本不按时间清理。'),
+    action(name){
+      if(w!==d)throw Error('草稿已变更');
+      record(d,name,'manual',d.data,V('remark'));
       schedule(10);
-      if (tab === 3) history();
+      if(tab===3)history();
       toast('已加入版本历史');
-    },
-    '保存版本',
-  );
+    }
+  });
 }
 function archive(drop = false) {
   return ask(
@@ -5030,7 +5166,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.1.7',
+    '设置 · 浮生录·校墨 1.2.1',
     '<h3>外观与阅读</h3>' +
       sel(
         'theme',
@@ -5172,7 +5308,15 @@ function help() {
       '“保留并跳过”标为已审，原文不变。选当前段可一次保留该段差异。“标记待复看”会单独记下，点“待复看”循环回看。忽略空格等只影响差异标记。对齐时补的是显示空白，不会写入正文。',
     ],
     [
-      '新手正则和美化',
+      '智能命名',
+      '保存时自动推荐下一版本号，保留原有前缀、后缀与格式。点推荐版本可升其他位数；如无可识别的版本，使用副本编号。使用原名时确认按钮会显示覆盖原预设，仍检查原版是否被外部修改。导出与本地版本也支持命名建议。',
+    ],
+    [
+      '条目美化与发布',
+      '在编辑页打开「条目美化」。点条目名单选，勾选可批量设置。只有显示名称会变，隐藏、折叠不改变发送顺序或启用状态。想用悬浮按钮控制条目，勾选「加入悬浮开关」。勾选「随预设发布」后可逐项选择，切到「接收者视角」核对。应用到草稿，再保存到酒馆或导出这一份预设。接收者允许酒馆助手运行该预设脚本即可使用。取消发布再应用可移除内嵌美化。请只允许可信脚本。',
+    ],
+    [
+      '新手正则和回复美化',
       '先框选文字，点正则选折叠或隐藏。要处理内容会变化的标签，选标签名，点「替换本组目标」。点「美化样式」可挑选配色。预览满意后添加到草稿。A、B 表示不同目标组。选 B 后点「加入本组」共用效果，或「另建一组」单独设置。美化可同时折叠，下方可查看正则、替换代码或复制规则。宏按类别查找，示例可改参数。仅影响 AI 回复显示。',
     ],
     [
@@ -5193,7 +5337,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.1.7</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.2.1</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存到酒馆」并确认才会写入。') +
       entries
         .map(
@@ -5300,7 +5444,7 @@ function extra() {
       line(
         'export',
         '导出这份预设 JSON',
-        '下载当前草稿的正文、顺序、参数和绑定规则，供酒馆导入。不含校墨历史、批注、审稿进度或私人收藏。分享前检查私密字段。',
+        (carriesLook(w.data)?'已含条目美化脚本。':'')+'可确认文件名后下载当前草稿的正文、顺序、参数和绑定规则，供酒馆导入。不含校墨历史、批注、审稿进度或私人收藏。分享前检查私密字段。',
         'soft',
       ) +
       line(
@@ -5647,13 +5791,12 @@ async function act(a, k, e) {
     case 'rightFile':
       return openFile(true);
     case 'export':
-      if (w) return download(w.name + '.json', w.data);
+      if (w) return exportDialog();
       return;
     case 'save':
       return saveDialog();
     case 'useOrig':
-      $('#saveName').value = w.source;
-      return;
+      return; // handled directly by the naming dialog
     case 'params':
       dismiss();
       finish();
@@ -6060,6 +6203,23 @@ async function act(a, k, e) {
       $('#mac').value = k;
       return;
     case 'regex':
+    case 'design':
+      return designer(w,chosen(),{pop,esc,$,apply(look){
+        const before=clone(w.data);
+        const next=clone(w.data);
+        const appearance=writeLook(next,look);
+        validate(next);
+        verifyLocks(w,before,next);
+        if(!eq(next,before)||!eq(w.appearance,appearance)){
+          w.data=next;
+          remember(w,before,look.publish?'发布条目美化':'条目美化 · 仅本地',{before:w.appearance,after:appearance});
+          w.appearance=appearance;
+        }
+        looks.delete(w);
+        schedule(10);
+        render();
+        toast(look.publish?'已嵌入草稿。保存到酒馆或导出预设即可携带美化。':'已保留在本机校墨草稿，预设中不含校墨美化脚本。');
+      }});
     case 'beauty':
       return effects(a === 'regex' ? 'regex' : 'style');
     case 'check':
