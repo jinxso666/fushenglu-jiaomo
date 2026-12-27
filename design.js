@@ -25,17 +25,28 @@ export function mountLook(config, previewRoot) {
     'style',
     'jm120-style',
     `
+    #completion_prompt_manager_list li{border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
     .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .6em;line-height:1.45;border-radius:7px;white-space:normal;overflow-wrap:anywhere;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
-    .jm120-g{width:100%;font-weight:600;letter-spacing:.02em;margin:.3em 0;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+    .jm120-g{width:100%;font-weight:600;letter-spacing:.03em;margin:.3em 0;background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid color-mix(in srgb,currentColor 9%,transparent)}
     .jm120-tool{font-size:.86em;opacity:.82}
-    .jm120-g:hover,.jm120-tool:hover,.jm120-pop button:hover{background:color-mix(in srgb,currentColor 11%,transparent)}
+    .jm120-g:hover,.jm120-tool:hover,.jm120-pop button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #completion_prompt_manager_list .jm120-hide{display:none!important}
-    #completion_prompt_manager_list .jm120-tight{padding-block:.2em!important;margin-bottom:.16em!important}
-    #completion_prompt_manager_list .jm120-div{border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
-    #completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 84%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;letter-spacing:.01em}
-    #completion_prompt_manager_list .jm120-bg{border-radius:7px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 68%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 14%,transparent) 0%,color-mix(in srgb,var(--jm120-bg) 4%,transparent) 78%,transparent 100%)!important;transition:background .18s ease,border-color .18s ease}
-    #completion_prompt_manager_list .jm120-bg:hover{background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 20%,transparent) 0%,color-mix(in srgb,var(--jm120-bg) 7%,transparent) 82%,transparent 100%)!important;border-left-color:color-mix(in srgb,var(--jm120-bg) 88%,transparent)!important}
-    .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.78em;line-height:1.48;opacity:.68;padding:.18em .45em .18em .7em;margin:.14em 0 .06em .2em;border-left:1.5px solid color-mix(in srgb,currentColor 20%,transparent)}
+    #completion_prompt_manager_list .jm120-tight{padding-block:.18em!important;margin-bottom:1px!important}
+    #completion_prompt_manager_list .jm120-div{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
+    #completion_prompt_manager_list .jm120-sep{justify-content:center!important;text-align:center!important;background:transparent!important;border:0!important;padding:.42em .2em .28em!important;margin:.4em 0 .2em!important;font-size:.8em!important;letter-spacing:.12em!important;opacity:.62!important;display:flex!important;align-items:center!important;gap:8px!important}
+    #completion_prompt_manager_list .jm120-sep::before,#completion_prompt_manager_list .jm120-sep::after{content:"";flex:1;height:1px;background:color-mix(in srgb,currentColor 22%,transparent)}
+    #completion_prompt_manager_list .jm120-sep .prompt-manager-toggle-action{display:none!important}
+    #completion_prompt_manager_list .jm120-label{color:inherit!important;font-weight:var(--jm120-weight,inherit)!important}
+    #completion_prompt_manager_list[data-jm-style="wash"] .jm120-label,#completion_prompt_manager_list[data-jm-style="glass"] .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 80%,currentColor)!important}
+    #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg{background:transparent!important;border-radius:4px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 72%,transparent)!important}
+    #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg:hover{background:color-mix(in srgb,currentColor 5%,transparent)!important}
+    #completion_prompt_manager_list[data-jm-style="ink"] .jm120-bg{border-radius:3px!important;border:1px solid color-mix(in srgb,var(--jm120-bg) 28%,transparent)!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 62%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 9%,transparent) 0%,transparent 90%)!important;letter-spacing:.03em}
+    #completion_prompt_manager_list[data-jm-style="glass"] li{border-radius:8px!important;margin-bottom:5px!important;background:color-mix(in srgb,currentColor 4%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 10%,transparent)!important;backdrop-filter:blur(8px)}
+    #completion_prompt_manager_list[data-jm-style="glass"] .jm120-bg{background:color-mix(in srgb,var(--jm120-bg) 11%,color-mix(in srgb,currentColor 3%,transparent))!important;border-color:color-mix(in srgb,var(--jm120-bg) 26%,transparent)!important}
+    #completion_prompt_manager_list[data-jm-style="wash"] .jm120-bg{border-radius:7px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 68%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 14%,transparent) 0%,color-mix(in srgb,var(--jm120-bg) 4%,transparent) 78%,transparent 100%)!important}
+    .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.77em;line-height:1.45;opacity:.66;padding:.14em .45em .14em .65em;margin:.12em 0 .04em .18em;border-left:1.5px solid color-mix(in srgb,currentColor 20%,transparent)}
+    #completion_prompt_manager_list[data-jm-fold-notes="1"] .jm120-note{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-height:1.6em;opacity:.54;cursor:pointer;transition:opacity .15s ease}
+    #completion_prompt_manager_list[data-jm-fold-notes="1"] li:hover .jm120-note,#completion_prompt_manager_list[data-jm-fold-notes="1"] li:focus-within .jm120-note{white-space:pre-wrap!important;max-height:none;opacity:.82}
     .jm120-pop{position:fixed;z-index:2900;right:8px;bottom:16vh;display:flex;align-items:end;flex-direction:column;gap:6px;color:var(--SmartThemeBodyColor,#eee);font:14px/1.5 system-ui}
     .jm120-pop>button,.jm120-menu{background:var(--SmartThemeBlurTintColor,#243833);backdrop-filter:blur(18px);box-shadow:0 3px 16px #0003;border:1px solid #8885;border-radius:12px}
     .jm120-pop>button{padding:2px 6px;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#243833) 82%,transparent);color:inherit;font-size:11px;opacity:.42;transition:opacity .18s ease,padding .18s ease,transform .18s ease;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
@@ -78,6 +89,7 @@ export function mountLook(config, previewRoot) {
     observer?.disconnect();
     undo();
     const list = root.querySelector('#completion_prompt_manager_list');
+    if (list) { list.dataset.jmStyle = config.style || 'minimal'; list.dataset.jmFoldNotes = config.collapseNotes === false ? '0' : '1'; }
     const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
     const get = (li) => items.get(li.dataset.pmIdentifier) || {};
     if(menu){
@@ -139,6 +151,7 @@ export function mountLook(config, previewRoot) {
       }
       if (config.tight) add(li, 'tight');
       if (r.divider) add(li, 'div');
+      if (/^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test(name.trim())) add(li, 'sep');
       if (r.bg) {
         add(li, 'bg');
         prop('bg', r.bg);
@@ -306,7 +319,7 @@ function publicConfig(look) {
       return out;
     })
     .filter((r) => Object.keys(r).length > 1);
-  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float };
+  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false };
 }
 export function readLook(w) {
   const pub = packed(w.data);
@@ -320,6 +333,8 @@ export function readLook(w) {
     publish: (local && source===local) ? !!local.publish : !!pub, scope:pub?.scope||local?.scope,
     tight: source?.tight === true,
     float: source?.float === true,
+    style: source?.style || 'minimal',
+    collapseNotes: source?.collapseNotes !== false,
     rows: sorted(w.data, w.g).map((p) => ({ id: p.identifier, ...rows.get(p.identifier) })),
   };
 }
@@ -409,7 +424,8 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
    <section class="lk-right">
    <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
    <div id="lk-edit"></div>
-   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('float', '酒馆聊天框旁显示常用开关', look.float)}</div></div>
+   <div class="lk-line"><b>整体风格</b><div class="lk-styles">${[['minimal','极简'],['ink','水墨'],['glass','玻璃'],['wash','淡彩']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
+   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起（悬停展开）', look.collapseNotes !== false)}${flag('float', '酒馆聊天框旁显示常用开关', look.float)}</div></div>
    <div class="lk-help" id="quickHint"></div><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
      <div id="lk-options" class="lk-checks">${Object.entries(rights)
        .map(([k, t]) => flag('share-' + k, t, look.share[k]))
@@ -711,6 +727,13 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
   });
   $('.look').onclick = (e) => {
+    const styleBtn = e.target.closest('[data-look-style]');
+    if (styleBtn) {
+      look.style = styleBtn.dataset.lookStyle;
+      for (const b of $('.look').querySelectorAll('[data-look-style]')) b.classList.toggle('on', b === styleBtn);
+      preview();
+      return;
+    }
     const chip = e.target.closest('[data-palette]');
     if (chip) {
       const [, fg, bg] = palette[chip.dataset.palette];

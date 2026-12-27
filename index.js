@@ -1400,7 +1400,11 @@ function matchRow(row) {
 function nextEntry(rows) {
   const i = rows.findIndex(matchRow);
   const candidates = i < 0 ? rows : rows.slice(i + 1).concat(rows.slice(0, i));
-  return candidates.find(r => r.progress.open) || candidates.find(r => r.progress.later);
+  return (
+    candidates.find((r) => r.progress.open && r.types.includes('正文') && !r.progress.hidden) ||
+    candidates.find((r) => r.progress.open && r.types.length) ||
+    candidates.find((r) => r.progress.later && r.types.length)
+  );
 }
 function nextAudit() {
   const d = doc(w.right.key);
@@ -1411,7 +1415,7 @@ function nextAudit() {
     return toast(current?.open ? '只剩当前条目未审。' : current?.later ? '只剩本条的待复看内容。' : '本轮条目已全部核对。');
   }
   if (next.progress.hidden) toast('有差异被过滤，点「忽略格式与标点」中的「全部显示」核对。');
-  compareFilter = 'round';
+  if (compareFilter !== 'changed' && compareFilter !== 'all') compareFilter = 'changed';
   filter = '';
   choosePair(next.p?.identifier, next.q?.identifier, next.progress.open ? '' : 'later');
 }
@@ -1601,8 +1605,21 @@ function parseNotebookSections(raw) {
   let chunks = [];
   if (hasRule) {
     chunks = text.split(/\n?^[-=—_*]{3,}\s*$\n?/m);
-  } else if (hasMd || hasTag) {
-    chunks = text.split(/(?=^(?:#{1,6}\s+\S|(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|【[^】\n]{1,60}】\s*$|\[[^\]\n]{1,60}\]\s*$))/m);
+  } else if (hasTag) {
+    chunks = text.split(/(?=^(?:(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|【[^】\n]{1,60}】\s*$|\[[^\]\n]{1,60}\]\s*$))/m);
+  } else if (hasMd) {
+    const rawChunks = text.split(/(?=^#{1,6}\s+\S)/m);
+    for (const rc of rawChunks) {
+      const t = rc.trim();
+      if (!t) continue;
+      if (chunks.length && chunks[chunks.length - 1].trim().split('\n').length === 1 && !/^#{1,6}\s+/.test(chunks[chunks.length - 1].trim())) {
+        chunks[chunks.length - 1] = chunks[chunks.length - 1].trim() + '\n' + t;
+      } else if (chunks.length && chunks[chunks.length - 1].trim().split('\n').length === 1 && /^#{1,6}\s+/.test(chunks[chunks.length - 1].trim()) && /^#{1,6}\s+/.test(t)) {
+        chunks[chunks.length - 1] = chunks[chunks.length - 1].trim() + '\n' + t;
+      } else {
+        chunks.push(t);
+      }
+    }
   } else {
     chunks = text.split(/\n{2,}/);
   }
@@ -2328,7 +2345,7 @@ function review() {
     side,
     name,
     desc,
-  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && (d || w.right.text != null) ? button('clearRight', '× 关闭', 'plain', '', '关闭并清空当前修改稿') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && d && w.right.id ? button('unmatchRight', '× 解除此条', 'plain', '', '仅取消当前这一条的配对（不影响整份修改稿）') : side === 'b' && !d && w.right.text != null ? button('clearRight', '× 关闭粘贴稿', 'plain', '', '关闭并清空当前粘贴的临时文字') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   if (!d && r.missing) {
     $('main').innerHTML =
@@ -3432,6 +3449,7 @@ function cmpToolbar() {
     button('rightFile', '导入 JSON / 记事本') +
     button('paste', '粘贴文字') +
     button('base', '和打开时对比') +
+    (doc(w.right.key) || w.right.text != null ? button('clearRight', '关闭整份对比稿', 'plain') : '') +
     '</div>'
   );
 }
@@ -5773,7 +5791,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.18',
+    '设置 · 浮生录·校墨 1.3.19',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5953,7 +5971,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.18</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.19</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6404,6 +6422,17 @@ async function act(a, k, e) {
       return openFile();
     case 'rightFile':
       return openFile(true);
+    case 'unmatchRight':
+      if (!doc(w.right.key)) return;
+      w.right.id = '';
+      w.right.overrides ??= {};
+      w.right.overrides[w.id] = '';
+      pairCache = null;
+      resetReview();
+      render();
+      schedule();
+      toast('已解除当前条目的配对，整份修改稿仍在');
+      return;
     case 'clearRight':
       if (w.right.forId && w.pasteDrafts) delete w.pasteDrafts[w.right.forId];
       w.right = {};
