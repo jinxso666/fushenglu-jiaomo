@@ -75,7 +75,7 @@ shadow.innerHTML =
   '<link rel="stylesheet" href="' +
   url('style.css') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
-let compareOverview = true,
+let compareOverview = false,
   rightOnlyId = '',
   entryProps = false,
   parameterPage = false,
@@ -352,7 +352,7 @@ function switchDoc(key) {
   parameterPage = false;
   entryProps = false;
   rightOnlyId = '';
-  compareOverview = true;
+  compareOverview = false;
   reset();
   render();
   schedule();
@@ -837,8 +837,9 @@ function showNotes(){
  const alias=Object.hasOwn(b.aliases,w.id)&&b.aliases[w.id]||'';
  const el=$('#editor');
  const active=$('main [data-act=noteToggle]');
-  const totalNotes=notes.length+(alias?1:0)+strays.length;
-  if(active){active.textContent=w.muteNotes?'显示批注 ('+totalNotes+')':'收起批注';active.hidden=!totalNotes}
+ const totalNotes=notes.length+(alias?1:0)+strays.length;
+ const collapsed=w.muteNotes!==false;
+ if(active){active.textContent=collapsed?'展开批注 ('+totalNotes+')':'收起批注';active.hidden=!totalNotes}
  const card=(a,orphan=false)=>{
    const loc=anchor(w,a);
    return '<article class="jmAnnotation" data-kind="'+a.kind+'"><div class="commentLabel">'+esc(commentKind[a.kind])+
@@ -850,7 +851,10 @@ function showNotes(){
    (a.quote||loc.status||orphan?button('reanchor','关联选文','plain',a.key,'先选中正文中的新位置')+button('detachNote','改为整条','plain',a.key):'')+
    button('delComment','删除','plain',a.key)+'</div></article>';
  };
- host.innerHTML='<div id="notesRead" '+(w.muteNotes?'hidden':'')+'>'+
+ const first=notes[0];
+ const previewText=alias?('私人标题：'+alias):(first?('['+commentKind[first.kind]+'] '+first.text.replace(/\s+/g,' ').slice(0,48)+(first.text.length>48?'…':'')):'失去原条目的批注 '+strays.length+' 条');
+ const bar=totalNotes?'<div class="notes-bar" data-act="noteToggle" role="button" tabindex="0" title="点击展开或收起批注"><span class="notes-badge">批注 '+totalNotes+'</span><span class="notes-preview">'+esc(previewText)+'</span><span class="notes-caret">'+(collapsed?'展开 ▾':'收起 ▴')+'</span></div>':'';
+ host.innerHTML=bar+'<div id="notesRead" '+(collapsed?'hidden':'')+'>'+
  (alias?'<b class="myHeading">'+esc(alias)+' · 私人标题</b>':'')+
  notes.map(a=>card(a)).join('')+
  (strays.length?'<details><summary>失去原条目的批注 · '+strays.length+'</summary>'+strays.map(a=>card(a,true)).join('')+'</details>':'')+'</div><div id="notesWrite"></div>';
@@ -858,7 +862,7 @@ function showNotes(){
  noteObserver=new ResizeObserver(paintNotes);noteObserver.observe(el);paintNotes();
 }
 function editComment(a){
- if(w.muteNotes){w.muteNotes=false;showNotes();}
+ if(w.muteNotes!==false){w.muteNotes=false;showNotes();}
  const target=$('#notesWrite'),range=a||currentQuote();
  const kind=a?.kind||'private';
  target.innerHTML='<div class="commentEditor"><div class="bar wrap">'+
@@ -897,7 +901,7 @@ function noteOp(action,key){
  const a=book(w).list.find(x=>x.key===key);
  if(action==='editComment')return editComment(a);
  if(action==='cancelComment')return showNotes();
- if(action==='noteToggle'){w.muteNotes=!w.muteNotes;showNotes();schedule();return}
+ if(action==='noteToggle'){w.muteNotes=w.muteNotes===false;showNotes();schedule();return}
  if(action==='brief'){
    const ids=new Set(chosen().filter(x=>!x.marker).map(x=>x.identifier));
    if(!ids.size)return toast('请先选择有正文的条目。酒馆占位符不会加入编辑稿。');
@@ -926,10 +930,9 @@ function edit() {
     en = entry(w.data, w.id, w.g),
     locked = p?.marker || w.locks.includes(w.id);
   $('main').innerHTML =
-    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2>${p ? button('inlineRename', '✎', 'plain title-rename', p.identifier, '修改条目名称') : ''}<small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
+    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2>${p ? button('inlineRename', '✎', 'plain title-rename', p.identifier, '修改条目名称') : ''}<small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}</div>
  <div class="tools">${[
    ['hideST','在酒馆隐藏'],['pinST','加入常用开关'],['addComment','加批注'],['noteToggle','收起批注'],['brief','复制给 AI'],
-   ['compare', '预设对比'],
    ['ref', '查阅'],
    ['format', '排版'],
    ['macro', '插入宏'],
@@ -1524,17 +1527,18 @@ function selectCompare() {
   selected.clear();
   multiMode = false;
   finish();
-  if (!doc(w.right.key) && w.right.text == null && S.docs.some((d) => d !== w))
+  if (!doc(w.right.key) && w.right.text == null && !w.right.base && S.docs.some((d) => d !== w))
     return openComparison([...S.docs].reverse().find((d) => d !== w).key);
   tab = 1;
-  compareOverview = true;
+  compareOverview = false;
   rightOnlyId = '';
   lastRange = {};
   readSide = '';
   inFocus = false;
   refOpen = false;
-  showSide = true;
+  showSide = innerWidth > 850;
   render();
+  if ($('.review-nav')) reviewPanel('sources', true);
   schedule();
 }
 function paste() {
@@ -2164,7 +2168,8 @@ function review() {
     later = hs.filter((x) => st.marks[x.key] === 'later').length;
   const finished = !!d && hs.length === done;
   const entryNav = d && !finished ? entryNavigation(nextEntry(rows), false, pair?.progress, true) : '';
-  const panel = $('.review-nav')?.dataset.panel || '';
+  const prevPanel = $('.review-nav')?.dataset.panel || '';
+  const panel = prevPanel === 'menu' ? '' : prevPanel || (r.missing && !d ? 'sources' : '');
   const toggle = (key, label, tip) => button('reviewPanel', label, 'plain', key, tip);
   const warning = part ? '已限定选区' : pair?.how === '相似正文' ? '相似配对 · ' + Math.round(pair.score * 100) + '%（请核对）' : '';
   const pane = (
@@ -2176,9 +2181,9 @@ function review() {
   const autoOn = S.autoNext !== false;
   $('main').innerHTML =
     `<div class="review-nav">
- ${d ? button('pairs', '← 总览', 'soft', '', '返回对比总览') : button('compare', '换预设', 'plain', '', '选择另一份预设对比')}
  ${button('side', '目录', 'plain', '', '显示或收起条目目录')}
- ${d ? toggle('sources', '换稿', '选择预设、导入 JSON 或粘贴文字') : button('paste', '粘贴新稿', 'soft', '', '粘贴新的 AI 修改稿进行对比')}
+ ${toggle('sources', d ? '换稿' : '选择对比稿', '选择预设、导入 JSON、粘贴文字或和打开时对比')}
+ ${!d ? button('paste', '粘贴新稿', 'soft', '', '粘贴新的 AI 修改稿进行对比') : ''}
  ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
  <i></i>
  <div class="seg-group" role="group" aria-label="视图模式">${button('fullMode', '全文', !S.only && !inFocus ? 'on' : 'plain')}${button('only', '仅差异', S.only ? 'on' : 'plain', '', '只看有改动的段落')}${button('focus', '专注', inFocus ? 'on' : 'plain', '', '只看当前差异附近')}</div>
@@ -2195,10 +2200,8 @@ function review() {
  <div class="review-position">${sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx)}${entryNav}</div>
  <i></i>
  ${button('toggleAutoNext', autoOn ? '连审 ✓' : '连审', autoOn ? 'soft' : 'plain', '', '开启后，采纳差异自动跳到下一处未审差异')}
- ${toggle('tools', '工具' + (notesCount ? ' · 批注' + notesCount : ''), '同步滚动、对齐段落、忽略规则、查阅、净屏、字号等')}
- ${toggle('menu', '菜单', '显示校墨导航、设置、备份与归档')}
- ${button('save', '保存', 'primary', '', '保存与导出预设（Ctrl+S）')}${button('close', '×', 'plain', '', '关闭校墨')}</div>
- ${d ? cmpToolbar() : ''}<div class="review-options">${extraLine(notesCount)}</div>
+ ${toggle('tools', '工具' + (notesCount ? ' · 批注' + notesCount : ''), '同步滚动、对齐段落、忽略规则、查阅、净屏、字号等')}</div>
+ ${cmpToolbar()}<div class="review-options">${extraLine(notesCount)}</div>
  <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
  ${readSide === 'b' ? '' : pane('a', '原文', w.name)}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
  </div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段 AI 修改稿开始审稿。') + button('paste', '粘贴修改稿', 'primary') + button('compare', '选择对比稿') + '</div>' : ''}
@@ -3201,8 +3204,11 @@ function openComparison(key) {
   }
   if (!key) {
     w.right = {};
-    compareOverview = true;
+    compareOverview = false;
+    tab = 1;
+    showSide = innerWidth > 850;
     render();
+    if ($('.review-nav')) reviewPanel('sources', true);
     schedule();
     return;
   }
@@ -3211,14 +3217,27 @@ function openComparison(key) {
   w.right = { key: d.key, overrides: ledger(d).overrides };
   resetReview();
   rightOnlyId = '';
-  compareOverview = true;
-  compareFilter = 'round';
+  compareOverview = false;
+  compareFilter = 'changed';
   filter = '';
   tab = 1;
-  showSide = true;
+  showSide = innerWidth > 850;
   pairCache = null;
-  autoMatch();
+  const rows = auditedRows(d);
+  const curRow = rows.find((r) => r.p?.identifier === w.id);
+  const firstDiff = rows.find((r) => r.types.length && r.p) || rows.find((r) => r.types.length);
+  if ((!curRow || !curRow.types.length) && firstDiff) {
+    if (firstDiff.p) {
+      w.id = firstDiff.p.identifier;
+      w.right.id = firstDiff.q?.identifier || '';
+    } else if (firstDiff.q) {
+      rightOnlyId = firstDiff.q.identifier;
+    }
+  } else {
+    autoMatch();
+  }
   render();
+  $('.pair-side.current')?.scrollIntoView({ block: 'nearest' });
   schedule();
 }
 function cmpToolbar() {
@@ -3230,6 +3249,7 @@ function cmpToolbar() {
     '</label>' +
     button('rightFile', '导入 JSON') +
     button('paste', '粘贴文字') +
+    button('base', '和打开时对比') +
     '</div>'
   );
 }
@@ -3328,9 +3348,19 @@ function overviewList() {
 }
 function comparisonSidebar(top = 0) {
   const d = doc(w.right.key);
+  const allRows = pairRows(d);
+  const diffCount = allRows.filter((r) => r.types.length).length;
   $('aside').innerHTML =
     '<div class="asideHead">' +
     button('side', '收起目录', 'mobile plain') +
+    '<div class="cmp-summary"><b>差异 ' +
+    diffCount +
+    ' / ' +
+    allRows.length +
+    ' 篇</b><i></i>' +
+    button('pairConfig', '参数差异', 'plain') +
+    button('pairOrder', '顺序差异', 'plain') +
+    '</div>' +
     '<input id="pairSearch" placeholder="搜索两份预设" value="' +
     esc(filter) +
     '">' +
@@ -3408,12 +3438,12 @@ function previewExclusive() {
   const d = doc(w.right.key),
     p = by(d?.data, rightOnlyId);
   if (!p) {
-    compareOverview = true;
-    return overview();
+    rightOnlyId = '';
+    return review();
   }
   $('main').innerHTML =
     '<div class="title">' +
-    button('pairs', '← 返回对比总览') +
+    button('side', '目录', 'mobile plain') +
     '<h2>' +
     esc(p.name) +
     '</h2><small>修改稿独有</small><i></i>' +
@@ -3468,7 +3498,7 @@ function batchPairs(d, rows, stay = false) {
       }
       resetReview();
       rightOnlyId = '';
-      compareOverview = true;
+      compareOverview = false;
       render();
     },
   );
@@ -5544,7 +5574,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.10',
+    '设置 · 浮生录·校墨 1.3.12',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5724,7 +5754,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.10</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.12</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -5941,7 +5971,6 @@ function goBack() {
     schedule();
     return;
   }
-  if (tab === 1 && !compareOverview) return selectCompare();
   if (tab !== 0 || parameterPage) {
     tab = 0;
     parameterPage = false;
@@ -6098,17 +6127,17 @@ async function act(a, k, e) {
         lastPick = null;
       }
       tab = +k;
-      if (tab === 1 && !doc(w.right.key) && w.right.text == null && S.docs.some((d) => d !== w))
+      if (tab === 1 && !doc(w.right.key) && w.right.text == null && !w.right.base && S.docs.some((d) => d !== w))
         return openComparison([...S.docs].reverse().find((d) => d !== w).key);
       parameterPage = false;
       entryProps = false;
       rightOnlyId = '';
-      compareOverview = tab === 1;
+      compareOverview = false;
       readSide = '';
       inFocus = false;
       lastRange = {};
       onlyDiff = false;
-      showSide = innerWidth > (tab === 1 ? 1180 : 780);
+      showSide = innerWidth > (tab === 1 ? 850 : 780);
       render();
       schedule();
       return;
@@ -6535,7 +6564,7 @@ async function act(a, k, e) {
     }
     case 'pairConfig':
     case 'pairOrder': {
-      const d = doc(V('cmpDoc')),
+      const d = doc(w.right.key) || doc(V('cmpDoc')),
         o = a === 'pairOrder',
         pick = (x) => (o ? x.data.prompt_order : E.settings(withoutPresentation(x.data)));
       return pop(
@@ -6955,7 +6984,7 @@ shadow.addEventListener('change', (e) => {
       }
       switchDoc(key);
       tab = 1;
-      compareOverview = true;
+      compareOverview = false;
       const other = old && old !== w.key ? old : left;
       if (w.right.key !== other) openComparison(other);
       else {
