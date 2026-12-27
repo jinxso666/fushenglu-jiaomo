@@ -1,5 +1,5 @@
 import {book,anchor,output,levels,briefing,withoutPresentation,restorePresentation} from './notes.js';
-import {designer,readLook,writeLook,carriesLook,packed} from './design.js';
+import {designer,readLook,writeLook,carriesLook,packed,mountLook} from './design.js';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -3908,6 +3908,9 @@ function saveDialog(fileOnly=false) {
    S.switchAfter=sw;
    d.source=d.name=name;d.disk=clone(candidate);
    saveMarginMirror(d, name);
+   if ((sw || name === liveName()) && carriesLook(candidate)) {
+     try { mountLook(packed(candidate)); } catch {}
+   }
    if(eq(d.data,stateBefore)){
      const prev=readLook(d);d.data=clone(candidate);
      d.appearance={...prev,stamp:JSON.stringify(packed(candidate))};
@@ -5541,7 +5544,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.9',
+    '设置 · 浮生录·校墨 1.3.10',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5721,7 +5724,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.9</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.10</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7168,7 +7171,20 @@ window.addEventListener('pagehide', () => {
     flush().catch(warn);
   }
 });
+function upgradeLiveQuickToggle() {
+  try {
+    const curName = liveName();
+    const cur = curName && livePreset(curName);
+    if (!cur || !carriesLook(cur)) return;
+    const oldPop = document.querySelector('.jm120-pop');
+    if (oldPop && !oldPop.querySelector('.jm120-ico')) {
+      mountLook(packed(cur));
+    }
+  } catch {}
+}
 function mount() {
+  setTimeout(upgradeLiveQuickToggle, 1200);
+  setTimeout(upgradeLiveQuickToggle, 3500);
   if (!root.isConnected) document.body.append(root);
   for (const [selector, id] of [
     ['#extensions_settings', 'jiaomo-setting'],

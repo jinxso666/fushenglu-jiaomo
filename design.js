@@ -180,6 +180,9 @@ export function mountLook(config, previewRoot) {
   }
   if (!previewRoot) {
     root.__jm120Dispose?.();
+    for (const stale of doc.querySelectorAll('.jm120-pop, style.jm120-style')) {
+      if (stale !== css) stale.remove();
+    }
     root.__jm120Dispose = dispose;
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
