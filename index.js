@@ -309,6 +309,7 @@ function defaults() {
     templates: [],
     macros: [],
     bookmarks: [],
+    savedMargins: {},
   };
 }
 function create(data, name, saved = false, activate = true) {
@@ -337,6 +338,7 @@ function create(data, name, saved = false, activate = true) {
     fixed: {},
   };
   book(d);
+  mergeSavedMargin(d);
   S.docs.push(d);
   if (activate) switchDoc(d.key);
   else schedule();
@@ -511,7 +513,7 @@ async function init() {
       const stored = await db.get();
       S = { ...defaults(), ...stored };
       delete S.readSeconds;
-      for(const d of S.docs)book(d);
+      for(const d of S.docs){book(d);mergeSavedMargin(d);}
       if (S.busy) delete S.busy;
       w = doc(S.active) || S.docs[0];
       if (!w) {
@@ -737,10 +739,38 @@ function detailsMode(){
   $('#app').dataset.hints=S.hideHints?'off':S.hintStyle||'inline';
   for(const b of all('[data-act=toggleHints]'))b.textContent=S.hideHints?'显示说明':'隐藏说明';
 }
+function saveMarginMirror(d, aliasName = '') {
+  if (!d) return;
+  const b = book(d);
+  const keys = [d.source, d.name, aliasName].filter(Boolean);
+  if (!keys.length) return;
+  S.savedMargins ??= {};
+  const snap = clone(b);
+  for (const k of keys) S.savedMargins[k] = snap;
+}
+function mergeSavedMargin(d) {
+  if (!d || !S?.savedMargins) return;
+  const saved = S.savedMargins[d.source] || S.savedMargins[d.name];
+  if (!saved) return;
+  const b = book(d);
+  const sig = (a) => [a.id, a.kind, a.text, a.quote || ''].join(' ');
+  const seen = new Set(b.list.map(sig));
+  for (const item of saved.list || []) {
+    if (!item || typeof item.id !== 'string' || typeof item.text !== 'string') continue;
+    if (!seen.has(sig(item))) {
+      b.list.push(clone(item));
+      seen.add(sig(item));
+    }
+  }
+  for (const [id, alias] of Object.entries(saved.aliases || {})) {
+    if (alias && !b.aliases[id]) b.aliases[id] = alias;
+  }
+}
 function changeBook(label,fn){
  finish();
  const before=clone(book(w));fn(book(w));
  if(!eq(before,w.margin)){
+   saveMarginMirror(w);
    remember(w,clone(w.data),label,{before:w.appearance,after:w.appearance,oldBook:before,newBook:clone(w.margin)});
    schedule(10);
  }
@@ -807,7 +837,8 @@ function showNotes(){
  const alias=Object.hasOwn(b.aliases,w.id)&&b.aliases[w.id]||'';
  const el=$('#editor');
  const active=$('main [data-act=noteToggle]');
- if(active){active.textContent=w.muteNotes?'显示批注':'收起批注';active.hidden=!notes.length&&!alias&&!strays.length}
+  const totalNotes=notes.length+(alias?1:0)+strays.length;
+  if(active){active.textContent=w.muteNotes?'显示批注 ('+totalNotes+')':'收起批注';active.hidden=!totalNotes}
  const card=(a,orphan=false)=>{
    const loc=anchor(w,a);
    return '<article class="jmAnnotation" data-kind="'+a.kind+'"><div class="commentLabel">'+esc(commentKind[a.kind])+
@@ -827,6 +858,7 @@ function showNotes(){
  noteObserver=new ResizeObserver(paintNotes);noteObserver.observe(el);paintNotes();
 }
 function editComment(a){
+ if(w.muteNotes){w.muteNotes=false;showNotes();}
  const target=$('#notesWrite'),range=a||currentQuote();
  const kind=a?.kind||'private';
  target.innerHTML='<div class="commentEditor"><div class="bar wrap">'+
@@ -894,7 +926,7 @@ function edit() {
     en = entry(w.data, w.id, w.g),
     locked = p?.marker || w.locks.includes(w.id);
   $('main').innerHTML =
-    `<div class="title"><h2>${esc(p?.name || '空预设')}</h2><small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
+    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2><small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
  <div class="tools">${[
    ['hideST','在酒馆隐藏'],['pinST','加入常用开关'],['addComment','加批注'],['noteToggle','收起批注'],['brief','复制给 AI'],
    ['compare', '预设对比'],
@@ -953,6 +985,40 @@ function edit() {
   };
   if (refOpen) drawer();
   if (entryProps) props();
+}
+function startInlineRename(targetEl, entryId) {
+  if (!w || !entryId) return;
+  const p = by(w.data, entryId);
+  if (!p) return;
+  if (targetEl.querySelector('input.inline-rename')) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'inline-rename';
+  input.value = p.name || '';
+  input.setAttribute('aria-label', '修改条目名称');
+  let finished = false;
+  const done = (save) => {
+    if (finished) return;
+    finished = true;
+    const next = input.value.trim();
+    if (save && next && next !== p.name) {
+      transact('修改条目名称', () => { p.name = next; });
+      schedule();
+    }
+    render();
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); done(false); }
+  });
+  input.addEventListener('blur', () => done(true));
+  input.addEventListener('click', (e) => e.stopPropagation());
+  input.addEventListener('dblclick', (e) => e.stopPropagation());
+  targetEl.textContent = '';
+  targetEl.append(input);
+  input.focus();
+  input.select();
 }
 function lineEnd(s, old = '') {
   return String(old).includes('\r\n') ? s.replace(/\r?\n/g, '\r\n') : s;
@@ -1933,6 +1999,7 @@ function marked(s, side, from = 0, to = s.length) {
 function chunk(side) {
   let { a, b, h } = view,
     s = side === 'a' ? a : b;
+  const ce = lockedSide(side) ? '' : ' contenteditable="plaintext-only" spellcheck="false"';
   if (S.only && !inFocus) {
     if (!view.hs.length && !recent)
       return (
@@ -1962,17 +2029,17 @@ function chunk(side) {
             : button('inspectResult', '刚刚修改', 'fragment-title soft')) +
           '<div data-from="' +
           l +
-          '">' +
+          '"' + ce + '>' +
           (marked(s, side, l, r) || '<span class="empty-fragment" title="此侧为空"></span>') +
           '</div></section>',
       )
       .join('');
   }
-  if ((!h && !pendingResult()) || !inFocus) return '<div data-from="0">' + marked(s, side) + '</div>';
+  if ((!h && !pendingResult()) || !inFocus) return '<div data-from="0"' + ce + '>' + marked(s, side) + '</div>';
   let partial = pendingResult() ? recent.pair[side] : side === 'a' ? [h.a, h.x] : [h.b, h.y],
     r = E.blockRange(s, ...partial, inFocus ? '句子' : '段落');
   view.offsets[side] = r[0];
-  return '<div data-from="' + r[0] + '">' + marked(s, side, ...r) + '</div>';
+  return '<div data-from="' + r[0] + '"' + ce + '>' + marked(s, side, ...r) + '</div>';
 }
 // Restore both viewports independently. A jump can put corresponding passages
 // at very different offsets. Keep that anchor when the user starts scrolling.
@@ -2104,7 +2171,7 @@ function review() {
     side,
     name,
     desc,
-  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '✎ 编辑', 'plain', side, '双击正文原位修改，或按 E 键直接修改')}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   const autoOn = S.autoNext !== false;
   $('main').innerHTML =
@@ -2564,30 +2631,39 @@ function selectMark(i, automatic = false) {
   updateScope();
   schedule();
 }
+function armDirectEdit(el) {
+  const side = el?.closest('.difftext')?.id;
+  if (!side || !['a', 'b'].includes(side) || lockedSide(side)) return;
+  if (writing?.el === el) return;
+  if (writing) endWriting(writing.dirty);
+  writing = {
+    el,
+    side,
+    offset: +el.dataset.from,
+    t: el.textContent,
+    dirty: false,
+    before: { a: view.a, b: view.b, h: view.h && { ...view.h } },
+  };
+}
 function beginWriting(el, point) {
   const side = el.closest('.difftext').id;
   if (lockedSide(side)) return toast('此栏只读。锁定的正文请先在编辑页解锁。');
-  if (writing?.el === el) return;
-  if (writing) endWriting(false);
+  armDirectEdit(el);
   const offset = +el.dataset.from;
-  const t = el.textContent;
   const pos =
     point && document.caretPositionFromPoint?.(point.clientX, point.clientY, { shadowRoots: [shadow] });
   const coord =
     pos && el.contains(pos.offsetNode)
       ? [pos.offsetNode, pos.offset]
       : nodePos(el, Math.max(0, ((side === 'a' ? view.h?.a : view.h?.b) ?? recent?.pair[side][0] ?? 0) - offset));
-  writing = { el, side, offset, t, dirty: false, before: {a: view.a, b: view.b, h: view.h && {...view.h}} };
-  el.contentEditable = 'plaintext-only';
-  el.spellcheck = false;
   el.focus({ preventScroll: true });
   const selection = shadow.getSelection?.() || window.getSelection();
   selection.collapse(...coord);
-  const b = $('[data-act=writeSide][data-k=' + side + ']');
-  b.textContent = '完成修改';
-  b.classList.add('soft');
   lastRange = {};
-  if (state().scope === 'selection') state().scope = $('#scope').value = 'diff';
+  if (state().scope === 'selection') {
+    state().scope = 'diff';
+    if ($('#scope')) $('#scope').value = 'diff';
+  }
   updateScope();
 }
 function recordTyping() {
@@ -2688,14 +2764,8 @@ function recordTyping() {
 }
 function endWriting(repaint = true) {
   if (!writing) return;
-  const { side, el, dirty, before } = writing;
+  const { dirty, before } = writing;
   writing = null;
-  el.removeAttribute('contenteditable');
-  const b = $('[data-act=writeSide][data-k=' + side + ']');
-  if (b) {
-    b.textContent = '✎ 编辑';
-    b.classList.remove('soft');
-  }
   finish();
   if (dirty && tab === 1) refreshIndex();
   if (repaint && dirty) {
@@ -3704,7 +3774,7 @@ async function serverList() {
 }
 // Naming is shared by saving, export and local version history.
 function namedDialog({title,id,base,original='',occupied=[],current=false,action,submitLabel,extra='',mode='local'}) {
-  let names=[...occupied], pending=false, touched=false;
+  let names=[...occupied], pending=false, touched=false, confirmedOverwrite='';
   const choices=()=>nameSuggestions(base,names);
   const preferred=()=>current?base:choices()[0].name;
   const optionsHtml=()=>choices().map((c,i)=>
@@ -3723,8 +3793,14 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
       const name=V(id).trim();
       if(!validName(name))throw Error('请换一个有效的名称');
       if(pending)return false;
+      const match=mode==='save'?names.find(n=>String(n).toLowerCase()===name.toLowerCase()):null;
+      if(mode==='save'&&match&&confirmedOverwrite!==match){
+        confirmedOverwrite=match;
+        sync();
+        return false;
+      }
       pending=true;sync();
-      try{return await action(name);}
+      try{return await action(match||name,!!match);}
       finally{pending=false;if(input.isConnected)sync();}
     },submitLabel);
   const input=$('#'+id), dialog=input.closest('.modal'), status=dialog.querySelector('.naming-status'),
@@ -3733,15 +3809,21 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
   function sync(){
     const name=input.value.trim(), valid=validName(name);
     const match=names.find(n=>String(n).toLowerCase()===name.toLowerCase());
-    const overwrite=mode==='save'&&!!w.source&&name===original;
+    if(confirmedOverwrite&&(!match||match!==confirmedOverwrite))confirmedOverwrite='';
+    const overwrite=mode==='save'&&!!match;
+    const armed=overwrite&&confirmedOverwrite===match;
     let blocked=!valid, message='', tone='';
-    submit.textContent=mode==='save'?(overwrite?'覆盖原预设':'另存为')+(C('alsoFile')?'并导出':'')+(C('alsoSwitch')?'并切换':''):submitLabel;
+    submit.classList.toggle('danger',armed);
+    submit.classList.toggle('primary',!armed);
+    submit.textContent=mode==='save'
+      ?(armed?'确认覆盖「'+match+'」':overwrite?'覆盖已有预设':'另存为')+(armed?'':(C('alsoFile')?'并导出':'')+(C('alsoSwitch')?'并切换':''))
+      :submitLabel;
     for(const b of dialog.querySelectorAll('.saveOptions input,[data-act=fileOnly],[data-act=dismiss]'))b.disabled=pending;
     if(!valid){message='请输入有效名称';tone='warning'}
-    else if(mode==='save'&&match&&!overwrite){
-      blocked=true;message='酒馆中已有同名预设，请换一个名称。';tone='warning';
+    else if(armed){
+      message='⚠️ 再次点击将直接覆盖酒馆中的「'+match+'」，原内容会自动备份到校墨历史。';tone='warning';
     }else if(overwrite){
-      message='将覆盖原预设，保存前检查原版是否被其他地方修改。';tone='warning';
+      message=(match===original?'将覆盖原预设「'+match+'」，':'酒馆中已有同名预设「'+match+'」，保存将直接覆盖它，')+'点击按钮后二次确认。';tone='warning';
     }else if(mode==='save'){message='将另存为新预设，原预设会保留。';tone='safe';}
     else if(mode==='export'){message='将下载 '+name+'.json，酒馆中的预设保持不变。';}
     else if(match){message='历史中已有同名版本，本次仍会新增独立记录。';tone='warning';}
@@ -3782,7 +3864,7 @@ function saveDialog(fileOnly=false) {
  const pending=book(d).list.filter(a=>a.kind!=='private'&&anchor(d,a).status).length;
  const flags='<div class="saveOptions">'+
  (only?'':box('alsoFile','同时导出 JSON',false)+box('alsoSwitch','保存后切换',S.switchAfter!==false))+
- (ready.length?box('carryAI','随预设携带外部 AI 指引（文件接收者也能读取）',false):'')+
+ (ready.length?box('carryAI','随预设携带外部 AI 指引（文件接收者也能读取）',true):'')+
  (only?'':note('切换时会应用生成参数及绑定配置。覆盖前会检查原预设是否有改动。'))+
  (carriesLook(d.data)||book(d).list.some(a=>a.kind==='public')?note('酒馆列表美化、常用开关和使用说明依赖酒馆助手运行预设脚本。只授权你信任的脚本。'):'')+
  (pending?note(pending+' 项使用说明或 AI 指引待复核，本次不会发布。'):'')+
@@ -3791,7 +3873,7 @@ function saveDialog(fileOnly=false) {
   title:only?'导出预设':'保存与导出',id:only?'exportName':'saveName',base:d.name,original:orig||d.name,mode:only?'export':'save',
   current:only&&!!orig&&eq(d.data,d.disk),
   occupied:presets().map(p=>p.name),submitLabel:only?'下载 JSON':'另存为并切换',extra:flags,
-  async action(name){
+  async action(name, allowOverwrite=false){
    if(w!==d)throw Error('草稿发生变化，已取消');
    const id=modalId, candidate=output(d,C('carryAI')), stateBefore=clone(d.data);
    validate(candidate);
@@ -3800,16 +3882,19 @@ function saveDialog(fileOnly=false) {
    if(!candidate.prompts.length)throw Error('预设为空，请先加入条目');
    const curr=await serverList();
    const match=[...curr.keys()].find(n=>n.toLowerCase()===name.toLowerCase());
-   if(match){
-    if(!orig||name!==orig||match!==name)throw Error('已存在同名预设，请另存。');
-    if(!eq(curr.get(name),d.disk)||!eq(livePreset(name),d.disk))throw Error('酒馆预设已在别处发生变化。已停止覆盖，请另存或重新打开。');
-   }else if(name===orig||livePreset(name))throw Error('原预设状态变化，请换新名称另存。');
-   const unchanged=()=>w===d&&modalId===id&&eq(stateBefore,d.data)&&V('saveName').trim()===name;
+   const targetName=match||name;
+   if(match&&!allowOverwrite){
+    dialog.refresh([...curr.keys()]);
+    throw Error('酒馆中已存在同名预设「'+match+'」，请再次点击确认覆盖。');
+   }
+   const unchanged=()=>w===d&&modalId===id&&eq(stateBefore,d.data)&&V('saveName').trim().toLowerCase()===targetName.toLowerCase();
    if(!unchanged())throw Error('草稿发生变化，已取消');
-   if(match)record(d,'写入前 · '+name,'auto',curr.get(name));
-   record(d,'准备写入 · '+name,'auto',candidate);
+   if(match)record(d,'覆盖前备份 · '+targetName,'auto',curr.get(match));
+   record(d,'准备写入 · '+targetName,'auto',candidate);
+   saveMarginMirror(d, targetName);
    await flush();
    if(!unchanged())throw Error('已取消保存');
+   name=targetName;
    await pm.savePreset(name,clone(candidate),{skipUpdate:!sw});
    if(!sw){
     const {presets:allPresets,preset_names:names}=pm.getPresetList();
@@ -3822,6 +3907,7 @@ function saveDialog(fileOnly=false) {
    if(file)download(name+'.json',candidate);
    S.switchAfter=sw;
    d.source=d.name=name;d.disk=clone(candidate);
+   saveMarginMirror(d, name);
    if(eq(d.data,stateBefore)){
      const prev=readLook(d);d.data=clone(candidate);
      d.appearance={...prev,stamp:JSON.stringify(packed(candidate))};
@@ -5455,7 +5541,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.4',
+    '设置 · 浮生录·校墨 1.3.5',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5635,7 +5721,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.4</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.5</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6743,15 +6829,40 @@ shadow.addEventListener('pointerup', (e) => {
     updateScope();
   }
 });
+shadow.addEventListener('focusin', (e) => {
+  const el = e.target.closest?.('.difftext [data-from][contenteditable]');
+  if (el) armDirectEdit(el);
+});
+shadow.addEventListener('focusout', (e) => {
+  const el = e.target.closest?.('.difftext [data-from][contenteditable]');
+  if (!el) return;
+  setTimeout(() => {
+    if (writing && writing.el === el && !el.contains(shadow.activeElement)) {
+      endWriting(writing.dirty);
+    }
+  }, 0);
+});
 shadow.addEventListener('dblclick', (e) => {
-  const el = e.target.closest('.difftext [data-from]');
-  if (!el || !['a', 'b'].includes(el.closest('.difftext').id)) return;
-  if (!writing?.el.contains(e.target) && e.target.closest('[data-idx]'))
-    selectMark(+e.target.closest('[data-idx]').dataset.idx);
-  beginWriting(el, e);
+  const titleEl = e.target.closest('.title h2.editable-title');
+  if (titleEl && titleEl.dataset.entryId) {
+    e.preventDefault();
+    startInlineRename(titleEl, titleEl.dataset.entryId);
+    return;
+  }
+  const rowBtn = e.target.closest('#list .row .entry');
+  if (rowBtn && rowBtn.dataset.k) {
+    e.preventDefault();
+    e.stopPropagation();
+    startInlineRename(rowBtn, rowBtn.dataset.k);
+    return;
+  }
 });
 shadow.addEventListener('input', (e) => {
-  if (writing?.el === e.target) recordTyping();
+  const el = e.target.closest?.('.difftext [data-from][contenteditable]');
+  if (el) {
+    if (writing?.el !== el) armDirectEdit(el);
+    if (writing?.el === el) recordTyping();
+  }
 });
 function displayHint(tip){
  if($('#app').dataset.hints!=='hover')return;
@@ -6771,7 +6882,13 @@ shadow.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'),
     m = e.target.closest('[data-idx]');
   if (writing?.el.contains(e.target)) {
-    if (!writing.dirty && m && e.detail < 2 && !currentRange(writing.side)) selectMark(+m.dataset.idx);
+    if (m && e.detail < 2) {
+      const rg = rangeFrom(m.closest('.difftext'));
+      if (!rg || rg[0] === rg[1]) {
+        if (writing.dirty) endWriting(true);
+        else selectMark(+m.dataset.idx);
+      }
+    }
     return;
   }
   if (b) {
@@ -6949,10 +7066,13 @@ document.addEventListener(
     }
     if (root.hidden) return;
     if (e.isComposing) return;
-    if (writing && e.key === 'Escape') {
+    if ((writing || shadow.activeElement?.isContentEditable) && e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      return endWriting();
+      const dirty = !!writing?.dirty;
+      endWriting(dirty);
+      shadow.activeElement?.blur?.();
+      return;
     }
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -7007,13 +7127,13 @@ document.addEventListener(
         e.preventDefault();
         endWriting();
         step(e.key === 'ArrowUp' ? -1 : 1);
-      } else if (!writing && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
+      } else if (!writing?.dirty && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
         !['INPUT', 'TEXTAREA', 'SELECT'].includes(shadow.activeElement?.tagName)) {
         if (w.undo?.length) {
           e.preventDefault();
           act('undo', '', e).catch(warn);
         }
-      } else if (!writing && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      } else if (!writing?.dirty && !shadow.activeElement?.isContentEditable && !e.ctrlKey && !e.metaKey && !e.altKey &&
         !['INPUT', 'TEXTAREA', 'SELECT'].includes(shadow.activeElement?.tagName)) {
         const k = e.key.toLowerCase();
         if (k === 'j') { e.preventDefault(); step(1); }
