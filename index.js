@@ -1549,7 +1549,7 @@ function paste() {
     '粘贴正文或预设 JSON '+helpTip('支持正文、单一条目或完整预设。左侧已选中文字时，可只比较该选区。') +
       area('clip', '', 12) +
       box('clipPart', '只比较左边选区', !!currentRange('a')) +
-      box('splitHeads', '多个 Markdown 标题分别作为条目', false),
+      box('splitHeads', '按条目名 / 标记自动分段并匹配', false),
     () => {
       let s = V('clip');
       if (!s.trim()) throw Error('请先粘贴正文');
@@ -1567,19 +1567,8 @@ function paste() {
         if (typeof d?.content === 'string') s = d.content;
       }
       if (C('splitHeads')) {
-        const arr = s
-          .split(/(?=^#{1,6}\s+)/m)
-          .filter((x) => x.trim())
-          .map((t) => E.make(t.split('\n')[0].replace(/^#+\s*/, ''), t));
-        addRight(
-          {
-            prompts: arr,
-            prompt_order: [
-              { character_id: 100001, order: arr.map((p) => ({ identifier: p.identifier, enabled: true })) },
-            ],
-          },
-          '分段修改稿',
-        );
+        dismiss();
+        importNotebookCompare(s, '粘贴的分段稿');
         return;
       }
       let rg = C('clipPart') && currentRange('a');
@@ -1591,6 +1580,168 @@ function paste() {
         name: '粘贴的文字',
         part: rg ? { id: w.id, start: rg[0], end: rg[1], source: textOf(pNow()) } : null,
       });
+    },
+    '开始对比',
+    true,
+  );
+}
+function normMatchKey(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/^#+\s*/, '')
+    .replace(/^\d+[\s.、·\-]+/, '')
+    .replace(/[\s\-_—·.,，。:：;；!！?？()（）【】\[\]{}<>《》"'“”‘’]/g, '');
+}
+function parseNotebookSections(raw) {
+  const text = String(raw || '').replace(/\r\n?/g, '\n').trim();
+  if (!text) return [];
+  const hasMd = /^#{1,6}\s+\S/m.test(text);
+  const hasTag = /^(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|^【[^】\n]{1,60}】\s*$|^\[[^\]\n]{1,60}\]\s*$/m.test(text);
+  const hasRule = /^[-=—_*]{3,}\s*$/m.test(text);
+  let chunks = [];
+  if (hasRule) {
+    chunks = text.split(/\n?^[-=—_*]{3,}\s*$\n?/m);
+  } else if (hasMd || hasTag) {
+    chunks = text.split(/(?=^(?:#{1,6}\s+\S|(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|【[^】\n]{1,60}】\s*$|\[[^\]\n]{1,60}\]\s*$))/m);
+  } else {
+    chunks = text.split(/\n{2,}/);
+  }
+  const sections = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const rawChunk = chunks[i].trim();
+    if (!rawChunk) continue;
+    const lines = rawChunk.split('\n');
+    const first = lines[0].trim();
+    let title = '';
+    let idHint = '';
+    let body = rawChunk;
+    const idLine = rawChunk.match(/^(?:ID|id|标识符|条目标记)\s*[：:]\s*([^\n]+)$/m);
+    if (idLine) idHint = idLine[1].trim();
+    if (/^#{1,6}\s+/.test(first)) {
+      title = first.replace(/^#+\s*/, '').trim();
+    } else if (/^(?:条目|标题|名称)\s*[：:]\s*/.test(first)) {
+      title = first.replace(/^(?:条目|标题|名称)\s*[：:]\s*/, '').trim();
+      body = lines.slice(1).join('\n').trim() || rawChunk;
+    } else if (/^ID\s*[：:]\s*/i.test(first)) {
+      title = first.replace(/^ID\s*[：:]\s*/i, '').trim();
+      body = lines.slice(1).join('\n').trim() || rawChunk;
+    } else if (/^【([^】]{1,60})】$/.test(first)) {
+      title = first.slice(1, -1).trim();
+      body = lines.slice(1).join('\n').trim() || rawChunk;
+    } else if (/^\[([^\]]{1,60})\]$/.test(first)) {
+      title = first.slice(1, -1).trim();
+      body = lines.slice(1).join('\n').trim() || rawChunk;
+    } else {
+      const preview = first.replace(/^#+\s*/, '').slice(0, 18);
+      title = '未匹配段 ' + (sections.length + 1) + (preview ? ' · ' + preview + (first.length > 18 ? '…' : '') : '');
+    }
+    if (!title) title = '分段 ' + (sections.length + 1);
+    sections.push({ title, idHint, body, raw: rawChunk });
+  }
+  return sections;
+}
+function matchNotebookSection(sec, presetDoc, used) {
+  const list = presetDoc?.data?.prompts || [];
+  const aliases = book(presetDoc)?.aliases || {};
+  const available = (p) => !used.has(p.identifier);
+  if (sec.idHint) {
+    const exactId = list.find((p) => p.identifier === sec.idHint && available(p));
+    if (exactId) return { id: exactId.identifier, how: '标记精确匹配' };
+  }
+  const t = sec.title.trim();
+  const tn = normMatchKey(t);
+  const byExactId = list.find((p) => p.identifier === t && available(p));
+  if (byExactId) return { id: byExactId.identifier, how: '标记匹配' };
+  const byExactName = list.find(
+    (p) => available(p) && (p.name?.trim() === t || (aliases[p.identifier] || '').trim() === t),
+  );
+  if (byExactName) return { id: byExactName.identifier, how: '名称精确匹配' };
+  if (tn.length >= 2) {
+    const byNorm = list.find((p) => {
+      if (!available(p)) return false;
+      const pn = normMatchKey(p.name);
+      const an = normMatchKey(aliases[p.identifier]);
+      const idn = normMatchKey(p.identifier);
+      return (pn && pn === tn) || (an && an === tn) || (idn && idn === tn);
+    });
+    if (byNorm) return { id: byNorm.identifier, how: '名称近似匹配' };
+    const byInc = list.find((p) => {
+      if (!available(p)) return false;
+      const pn = normMatchKey(p.name);
+      const an = normMatchKey(aliases[p.identifier]);
+      return (pn.length >= 2 && (tn.includes(pn) || pn.includes(tn))) ||
+             (an.length >= 2 && (tn.includes(an) || an.includes(tn)));
+    });
+    if (byInc) return { id: byInc.identifier, how: '标题包含匹配' };
+  }
+  return { id: '', how: '' };
+}
+function importNotebookCompare(raw, fileName = '记事本修改稿') {
+  const sections = parseNotebookSections(raw);
+  if (!sections.length) throw Error('没有检测到可用的文字段落');
+  const used = new Set();
+  const items = sections.map((sec, idx) => {
+    const m = matchNotebookSection(sec, w, used);
+    if (m.id) used.add(m.id);
+    const matched = m.id ? by(w.data, m.id) : null;
+    const content = matched && /^#{1,6}\s+/.test(sec.body) && !/^#{1,6}\s+/.test(textOf(matched))
+      ? sec.body.replace(/^#{1,6}\s+[^\n]*\n?/, '').trim() || sec.body
+      : sec.body;
+    return {
+      idx,
+      name: sec.title,
+      body: content,
+      targetId: m.id,
+      how: m.how,
+    };
+  });
+  const matchedCount = items.filter((x) => x.targetId).length;
+  const entryOpts = [['', '不配对（作为新条目）'], ...ids(w)];
+  const rowsHtml = items.map((it) => {
+    const snippet = it.body.replace(/\s+/g, ' ').slice(0, 56) + (it.body.length > 56 ? '…' : '');
+    const badge = it.targetId
+      ? '<span class="nb-badge ok">✓ ' + esc(it.how) + '</span>'
+      : '<span class="nb-badge pending">待匹配</span>';
+    return '<div class="nb-row' + (it.targetId ? ' matched' : '') + '">' +
+      '<div class="nb-head"><input type="text" class="nb-name" data-i="' + it.idx + '" value="' + esc(it.name) + '" placeholder="段落名称">' + badge + '</div>' +
+      '<div class="nb-snippet">' + esc(snippet) + '</div>' +
+      '<select class="nb-target" data-i="' + it.idx + '">' +
+        entryOpts.map(([id, label]) => '<option value="' + esc(id) + '"' + (id === it.targetId ? ' selected' : '') + '>' + esc(label) + '</option>').join('') +
+      '</select></div>';
+  }).join('');
+  pop(
+    '导入记事本对比 · ' + esc(fileName),
+    '<div class="nb-summary">共 <b>' + items.length + '</b> 段 · 已自动匹配 <b>' + matchedCount + '</b> 段 · 待确认 <b>' + (items.length - matchedCount) + '</b> 段</div>' +
+    '<div class="nb-list">' + rowsHtml + '</div>',
+    () => {
+      const usedFinal = new Set();
+      const prompts = [];
+      for (const it of items) {
+        const nameEl = $('#layer .nb-name[data-i="' + it.idx + '"]');
+        const selEl = $('#layer .nb-target[data-i="' + it.idx + '"]');
+        const finalName = (nameEl?.value || it.name).trim() || ('分段 ' + (it.idx + 1));
+        const pickId = selEl?.value || '';
+        const target = pickId && !usedFinal.has(pickId) ? by(w.data, pickId) : null;
+        if (target) {
+          usedFinal.add(target.identifier);
+          prompts.push({
+            ...clone(target),
+            name: target.name,
+            content: it.body,
+          });
+        } else {
+          prompts.push(E.make(finalName, it.body));
+        }
+      }
+      addRight(
+        {
+          prompts,
+          prompt_order: [
+            { character_id: 100001, order: prompts.map((p) => ({ identifier: p.identifier, enabled: true })) },
+          ],
+        },
+        fileName,
+      );
     },
     '开始对比',
     true,
@@ -2189,13 +2340,23 @@ function review() {
             <label>原预设 ${sel('cmpLeft', [...options(), ...comparisonChoices().filter(([k]) => k.startsWith('saved:'))], w.key)}</label>
             <label>修改稿 ${sel('cmpDoc', comparisonChoices(), '')}</label>
           </div>
+          <textarea id="cmpQuickPaste" class="cmp-quick-paste" rows="4" placeholder="直接在这里 Ctrl+V / 长按粘贴修改稿、记事本或预设 JSON…"></textarea>
           <div class="cmp-empty-actions">
-            ${button('paste', '粘贴修改稿', 'primary')}
-            ${button('rightFile', '导入 JSON')}
+            ${button('quickPasteGo', '开始对比', 'primary')}
+            ${button('rightFile', '导入 JSON / 记事本')}
             ${button('base', '和打开时对比')}
           </div>
         </div>
       </div>`;
+    const qp = $('#cmpQuickPaste');
+    if (qp) {
+      qp.addEventListener('keydown', (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+          ev.preventDefault();
+          act('quickPasteGo', '', ev).catch(warn);
+        }
+      });
+    }
     return;
   }
   const autoOn = S.autoNext !== false;
@@ -3267,7 +3428,7 @@ function cmpToolbar() {
     '</label><label>修改稿 ' +
     sel('cmpDoc', comparisonChoices(), doc(w.right.key)?.key || '') +
     '</label>' +
-    button('rightFile', '导入 JSON') +
+    button('rightFile', '导入 JSON / 记事本') +
     button('paste', '粘贴文字') +
     button('base', '和打开时对比') +
     '</div>'
@@ -3798,8 +3959,25 @@ function openDialog() {
 }
 function openFile(right = false) {
   chooseFile((s, name) => {
-    let d = E.parse(s);
-    validate(d);
+    const trimmed = s.trim();
+    const looksJson = trimmed.startsWith('{') && !trimmed.startsWith('{{');
+    if (right && !looksJson) {
+      dismiss();
+      importNotebookCompare(s, name);
+      return;
+    }
+    let d;
+    try {
+      d = E.parse(s);
+      validate(d);
+    } catch (err) {
+      if (right) {
+        dismiss();
+        importNotebookCompare(s, name);
+        return;
+      }
+      throw err;
+    }
     dismiss();
     if (right) addRight(d, name);
     else create(d, name);
@@ -5594,7 +5772,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.14',
+    '设置 · 浮生录·校墨 1.3.16',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5774,7 +5952,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.14</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.16</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6352,6 +6530,24 @@ async function act(a, k, e) {
     }
     case 'compare':
       return selectCompare();
+    case 'quickPasteGo': {
+      const s = ($('#cmpQuickPaste')?.value || '').trim();
+      if (!s) return toast('请先在上方输入框粘贴或输入修改稿');
+      if ((s.startsWith('{') && !s.startsWith('{{')) || /^```json/.test(s)) {
+        let d;
+        try {
+          d = E.parse(s);
+        } catch (err) {
+          if (s.includes('"prompts"')) throw err;
+        }
+        if (d?.prompts) return addRight(d, '粘贴的预设');
+      }
+      const looksMulti =
+        /^#{1,6}\s+\S/m.test(s) ||
+        /^(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|^【[^】\n]{1,60}】\s*$|^[-=—_*]{3,}\s*$/m.test(s);
+      if (looksMulti) return importNotebookCompare(s, '粘贴的记事本');
+      return setRight({ text: s, forId: w.id, name: '粘贴的文字', part: null });
+    }
     case 'paste':
       return paste();
     case 'base':
