@@ -353,6 +353,7 @@ function switchDoc(key) {
   entryProps = false;
   rightOnlyId = '';
   compareOverview = false;
+  notesOpen = false;
   reset();
   render();
   schedule();
@@ -813,8 +814,8 @@ function currentQuote(){
 function paintNotes(){
  const el=$('#editor'), mirror=$('#noteMirror');
  if(!el||!mirror)return;
- mirror.hidden=!!w.muteNotes;
- if(w.muteNotes)return;
+ mirror.hidden=!notesOpen;
+ if(!notesOpen)return;
  const ranges=book(w).list.filter(a=>a.id===w.id&&a.quote).map(a=>[anchor(w,a).start,a.quote.length,a.kind]).filter(a=>Number.isInteger(a[0])).sort((x,y)=>x[0]-y[0]);
  mirror.replaceChildren();
  if(!ranges.length)return;
@@ -830,7 +831,7 @@ function paintNotes(){
  }
  mirror.append(document.createTextNode(el.value.slice(pos)+'\n'));mirror.scrollTop=el.scrollTop;
 }
-let noteObserver;
+let noteObserver, notesOpen = false;
 function showNotes(){
  const host=$('#jmNotes');if(!host||!w?.id)return;
  const b=book(w), notes=b.list.filter(a=>a.id===w.id),strays=b.list.filter(a=>!by(w.data,a.id));
@@ -838,7 +839,7 @@ function showNotes(){
  const el=$('#editor');
  const active=$('main [data-act=noteToggle]');
  const totalNotes=notes.length+(alias?1:0)+strays.length;
- const collapsed=w.muteNotes!==false;
+ const collapsed=!notesOpen;
  if(active){active.textContent=collapsed?'展开批注 ('+totalNotes+')':'收起批注';active.hidden=!totalNotes}
  const card=(a,orphan=false)=>{
    const loc=anchor(w,a);
@@ -862,7 +863,7 @@ function showNotes(){
  noteObserver=new ResizeObserver(paintNotes);noteObserver.observe(el);paintNotes();
 }
 function editComment(a){
- if(w.muteNotes!==false){w.muteNotes=false;showNotes();}
+ if(!notesOpen){notesOpen=true;showNotes();}
  const target=$('#notesWrite'),range=a||currentQuote();
  const kind=a?.kind||'private';
  target.innerHTML='<div class="commentEditor"><div class="bar wrap">'+
@@ -901,7 +902,7 @@ function noteOp(action,key){
  const a=book(w).list.find(x=>x.key===key);
  if(action==='editComment')return editComment(a);
  if(action==='cancelComment')return showNotes();
- if(action==='noteToggle'){w.muteNotes=w.muteNotes===false;showNotes();schedule();return}
+ if(action==='noteToggle'){notesOpen=!notesOpen;showNotes();return}
  if(action==='brief'){
    const ids=new Set(chosen().filter(x=>!x.marker).map(x=>x.identifier));
    if(!ids.size)return toast('请先选择有正文的条目。酒馆占位符不会加入编辑稿。');
@@ -5574,7 +5575,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.12',
+    '设置 · 浮生录·校墨 1.3.13',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5754,7 +5755,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.12</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.13</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6666,7 +6667,7 @@ async function act(a, k, e) {
     case 'hideRow':return entryLook([k],'hidden');
     case 'hideST':case 'pinST':if(w.id)return entryLook([w.id],a==='pinST'?'quick':'hidden');return;
     case 'hideMulti':if(selected.size)return entryLook([...selected],'hidden');return;
-    case 'addComment':if(w.id){w.muteNotes=false;showNotes();editComment()}return;
+    case 'addComment':if(w.id){notesOpen=true;showNotes();editComment()}return;
     case 'editComment':case 'cancelComment':case 'noteToggle':case 'brief':case 'toQuote':
     case 'reanchor':case 'detachNote':case 'delComment':return noteOp(a,k);
     case 'design':
