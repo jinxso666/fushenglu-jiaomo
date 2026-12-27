@@ -753,7 +753,7 @@ function mergeSavedMargin(d) {
   const saved = S.savedMargins[d.source] || S.savedMargins[d.name];
   if (!saved) return;
   const b = book(d);
-  const sig = (a) => [a.id, a.kind, a.text, a.quote || ''].join(' ');
+  const sig = (a) => [a.id, a.kind, a.text, a.quote || ''].join('\x00');
   const seen = new Set(b.list.map(sig));
   for (const item of saved.list || []) {
     if (!item || typeof item.id !== 'string' || typeof item.text !== 'string') continue;
@@ -926,7 +926,7 @@ function edit() {
     en = entry(w.data, w.id, w.g),
     locked = p?.marker || w.locks.includes(w.id);
   $('main').innerHTML =
-    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2><small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
+    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2>${p ? button('inlineRename', '✎', 'plain title-rename', p.identifier, '修改条目名称') : ''}<small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}${button('paste', '粘贴对比', 'primary')}</div>
  <div class="tools">${[
    ['hideST','在酒馆隐藏'],['pinST','加入常用开关'],['addComment','加批注'],['noteToggle','收起批注'],['brief','复制给 AI'],
    ['compare', '预设对比'],
@@ -5541,7 +5541,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.5',
+    '设置 · 浮生录·校墨 1.3.7',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5721,7 +5721,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.5</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.7</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6417,6 +6417,11 @@ async function act(a, k, e) {
         $('[data-act="toggleMore"]').classList.toggle('plain', !moreActionsOpen);
       }
       return;
+    case 'inlineRename': {
+      const h2 = $('.title h2.editable-title');
+      if (h2 && k) startInlineRename(h2, k);
+      return;
+    }
     case 'quickEdit':
       return act('writeSide', 'a', e);
     case 'clearRange':
@@ -6827,6 +6832,14 @@ shadow.addEventListener('pointerup', (e) => {
       delete state().draft;
     }
     updateScope();
+  }
+});
+shadow.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  const mark = e.target.closest?.('.difftext [data-idx]');
+  if (mark && !writing?.dirty) {
+    e.preventDefault();
+    selectMark(+mark.dataset.idx);
   }
 });
 shadow.addEventListener('focusin', (e) => {

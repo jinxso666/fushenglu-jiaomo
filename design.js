@@ -384,8 +384,8 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
    <section class="lk-left">
    <div class="lk-head"><strong>已有条目</strong><small id="lk-count"></small></div>
    <input type="search" id="lk-search" placeholder="搜索名称、别名或分组" autocomplete="off">
-   <div class="lk-tools">${act('all', '全选结果')}${act('none', '清空选择')}${act('hidden', '只看隐藏')}</div>
-   <div id="lk-rows"></div><div class="lk-help">点名称单选，勾选可批量设置。<br>隐藏和折叠保留原有启用状态。</div>
+   <div class="lk-tools">${act('all', '全选结果')}${act('invert', '反选')}${act('none', '清空')}${act('swipe', '滑动多选')}${act('hidden', '只看隐藏')}</div>
+   <div id="lk-rows" tabindex="0" aria-label="条目列表"></div><div class="lk-help">勾选区直接拖/滑连选；Shift 连选，Ctrl/⌘ 加选，↑↓/Space 键盘选。<br>隐藏和折叠保留原有启用状态。</div>
    </section>
    <section class="lk-mid"><div class="lk-head"><strong>酒馆列表预览</strong><select id="lk-mode"><option value="me">设计预览</option><option value="them">接收者视角</option></select></div>
    <div class="lk-frame"><div id="lk-preview"></div></div>
@@ -411,6 +411,9 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
   );
   $('.modal').classList.add('look-dialog');
   let hiddenOnly = false,
+    swipeMode = false,
+    anchorId = '',
+    focusId = '',
     dispose,
     filtered = [];
   const picked = () => rows.filter((r) => ids.has(r.id));
@@ -458,11 +461,13 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
         [names.get(r.id), r.alias, r.group].some((v) => v?.toLowerCase().includes(query)),
     );
     $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
-    $('#lk-rows').innerHTML =
+    const rowsEl = $('#lk-rows');
+    rowsEl.classList.toggle('swipe-mode', swipeMode);
+    rowsEl.innerHTML =
       filtered
         .map(
           (r) =>
-            `<div class="lk-item ${ids.has(r.id) ? 'active' : ''}" data-lid="${esc(r.id)}"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`,
+            `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`,
         )
         .join('') || '<small>没有匹配条目</small>';
   }
@@ -525,18 +530,170 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     left();
     preview();
   }
-  $('#lk-rows').onclick = (e) => {
+  const rowsEl = $('#lk-rows');
+  function syncRowVisuals() {
+    $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
+    for (const el of rowsEl.querySelectorAll('.lk-item')) {
+      const on = ids.has(el.dataset.lid);
+      el.classList.toggle('active', on);
+      el.classList.toggle('focused', focusId === el.dataset.lid);
+      const cb = el.querySelector('input[type=checkbox]');
+      if (cb) cb.checked = on;
+    }
+  }
+  function applyRange(fromId, toId, select) {
+    const a = filtered.findIndex((r) => r.id === fromId);
+    const b = filtered.findIndex((r) => r.id === toId);
+    if (a < 0 || b < 0) return;
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    for (let i = lo; i <= hi; i++) {
+      if (select) ids.add(filtered[i].id);
+      else ids.delete(filtered[i].id);
+    }
+  }
+
+  let drag = null, suppressClick = false;
+  rowsEl.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    const item = e.target.closest('[data-lid]');
+    if (!item) return;
+    const inCheckZone = !!e.target.closest('.lk-check-zone');
+    if (!inCheckZone && !swipeMode) return;
+    if (e.shiftKey) return;
+    const id = item.dataset.lid;
+    const targetVal = !ids.has(id);
+    drag = {
+      pointerId: e.pointerId,
+      startId: id,
+      lastId: id,
+      startY: e.clientY,
+      targetVal,
+      moved: false,
+      snapshot: new Set(ids),
+    };
+    if (inCheckZone || swipeMode) {
+      e.preventDefault();
+      rowsEl.setPointerCapture?.(e.pointerId);
+    }
+  });
+  rowsEl.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.moved && Math.abs(e.clientY - drag.startY) > 6) {
+      drag.moved = true;
+      suppressClick = true;
+      if (drag.targetVal) ids.add(drag.startId);
+      else ids.delete(drag.startId);
+      focusId = anchorId = drag.startId;
+      syncRowVisuals();
+    }
+    if (!drag.moved) return;
+    e.preventDefault();
+    const rect = rowsEl.getBoundingClientRect();
+    if (e.clientY < rect.top + 28) rowsEl.scrollTop -= 12;
+    else if (e.clientY > rect.bottom - 28) rowsEl.scrollTop += 12;
+    const rootNode = rowsEl.getRootNode?.() || document;
+    const hit = rootNode.elementFromPoint?.(e.clientX, e.clientY);
+    const item = hit?.closest?.('[data-lid]');
+    if (!item || !rowsEl.contains(item)) return;
+    const id = item.dataset.lid;
+    if (id === drag.lastId) return;
+    drag.lastId = id;
+    focusId = id;
+    ids.clear();
+    for (const v of drag.snapshot) ids.add(v);
+    applyRange(drag.startId, id, drag.targetVal);
+    syncRowVisuals();
+  });
+  const finishDrag = (e) => {
+    if (!drag || (e.pointerId != null && e.pointerId !== drag.pointerId)) return;
+    const wasMoved = drag.moved;
+    const startId = drag.startId;
+    const targetVal = drag.targetVal;
+    rowsEl.releasePointerCapture?.(drag.pointerId);
+    drag = null;
+    if (wasMoved) {
+      form();
+      setTimeout(() => { suppressClick = false; }, 50);
+    } else if (e.type === 'pointerup') {
+      // Single tap/click inside prevented check-zone or swipeMode
+      if (targetVal) ids.add(startId);
+      else ids.delete(startId);
+      anchorId = focusId = startId;
+      suppressClick = true;
+      syncRowVisuals();
+      form();
+      setTimeout(() => { suppressClick = false; }, 50);
+    }
+  };
+  rowsEl.addEventListener('pointerup', finishDrag);
+  rowsEl.addEventListener('pointercancel', finishDrag);
+
+  rowsEl.onclick = (e) => {
+    if (suppressClick) {
+      e.preventDefault();
+      return;
+    }
     const item = e.target.closest('[data-lid]');
     if (!item) return;
     const id = item.dataset.lid;
-    if (!e.target.matches('input')) {
+    const isCheck = !!e.target.closest('.lk-check-zone');
+    if (e.shiftKey && anchorId && filtered.some((r) => r.id === anchorId)) {
+      e.preventDefault();
+      const select = isCheck ? !ids.has(id) : true;
+      applyRange(anchorId, id, select);
+      focusId = id;
+    } else if (isCheck || e.ctrlKey || e.metaKey || swipeMode) {
+      if (ids.has(id)) ids.delete(id);
+      else ids.add(id);
+      anchorId = focusId = id;
+    } else {
       ids.clear();
       ids.add(id);
-    } else if (ids.has(id)) ids.delete(id);
-    else ids.add(id);
-    left();
+      anchorId = focusId = id;
+    }
+    syncRowVisuals();
     form();
+    rowsEl.focus({ preventScroll: true });
   };
+
+  rowsEl.addEventListener('keydown', (e) => {
+    if (!filtered.length) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      for (const r of filtered) ids.add(r.id);
+      syncRowVisuals();
+      form();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const cur = filtered.findIndex((r) => r.id === (focusId || anchorId));
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      const nextIdx = cur < 0 ? (step > 0 ? 0 : filtered.length - 1) : Math.max(0, Math.min(filtered.length - 1, cur + step));
+      const nextId = filtered[nextIdx].id;
+      if (e.shiftKey) {
+        if (!anchorId) anchorId = filtered[Math.max(0, cur)].id;
+        applyRange(anchorId, nextId, true);
+      } else {
+        anchorId = nextId;
+      }
+      focusId = nextId;
+      syncRowVisuals();
+      form();
+      rowsEl.querySelector(`[data-lid="${CSS.escape(nextId)}"]`)?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      const targetId = focusId || anchorId || filtered[0]?.id;
+      if (!targetId) return;
+      if (ids.has(targetId)) ids.delete(targetId);
+      else ids.add(targetId);
+      anchorId = focusId = targetId;
+      syncRowVisuals();
+      form();
+    }
+  });
   $('.look').onclick = (e) => {
     const chip = e.target.closest('[data-palette]');
     if (chip) {
@@ -555,7 +712,13 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
     if (!a) return;
     if (a === 'all') for (const r of filtered) ids.add(r.id);
+    if (a === 'invert') for (const r of filtered) ids.has(r.id) ? ids.delete(r.id) : ids.add(r.id);
     if (a === 'none') ids.clear();
+    if (a === 'swipe') {
+      swipeMode = !swipeMode;
+      e.target.classList.toggle('soft', swipeMode);
+      e.target.textContent = swipeMode ? '滑动多选 ✓' : '滑动多选';
+    }
     if (a === 'hidden') {
       hiddenOnly = !hiddenOnly;
       e.target.classList.toggle('soft', hiddenOnly);

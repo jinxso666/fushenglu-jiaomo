@@ -2498,3 +2498,112 @@ input.inline-rename {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--main) 22%, transparent);
 }
+
+/* ===== v1.3.6 条目美化滑动/键盘多选 ===== */
+#lk-rows {
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#lk-rows.swipe-mode {
+  touch-action: none;
+}
+.lk-check-zone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px 6px 4px;
+  margin: -4px 0 -4px -4px;
+  cursor: grab;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.lk-check-zone:active {
+  cursor: grabbing;
+}
+.lk-item.focused {
+  outline: 1.5px solid var(--main);
+  outline-offset: -1.5px;
+}
+
+/* ===== v1.3.7 移动端全功能触控适配 ===== */
+.title-rename {
+  padding: 2px 6px !important;
+  font-size: 13px !important;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+.title-rename:hover,
+.title-rename:active {
+  opacity: 1;
+}
+.title h2.editable-title,
+#list .row .entry,
+.seg-group button,
+.review-nav button,
+.review .actions button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 850px) {
+  #app .review .actions {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 6px;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  #app .review .actions > i {
+    display: none;
+  }
+  #app .review .actions .progress-chips {
+    order: 2;
+    flex: 0 0 auto;
+  }
+  #app .review .actions .review-jump {
+    order: 1;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-inline: none;
+    padding-inline: 0;
+    gap: 5px;
+  }
+  #app .review .actions .review-advance {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  #app .review .actions .review-advance button {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  #app .review .actions .scope-pills {
+    order: 3;
+  }
+  #app .review .actions [data-act="toggleMore"] {
+    order: 4;
+    margin-left: auto;
+  }
+  #app .review-nav {
+    padding: 5px 6px;
+    gap: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lk-item {
+    min-height: 40px;
+  }
+  .lk-check-zone {
+    padding: 10px 10px 10px 6px;
+  }
+  .more-pop {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .more-pop button {
+    min-height: 34px;
+    padding: 6px 10px;
+  }
+}
