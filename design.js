@@ -25,16 +25,17 @@ export function mountLook(config, previewRoot) {
     'style',
     'jm120-style',
     `
-    .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .55em;line-height:1.45;border-radius:6px;white-space:normal;overflow-wrap:anywhere}
-    .jm120-g{width:100%;font-weight:650;margin:.28em 0;background:color-mix(in srgb,currentColor 9%,transparent)}
-    .jm120-tool{font-size:.88em;opacity:.87}
-    .jm120-g:hover,.jm120-tool:hover,.jm120-pop button:hover{background:color-mix(in srgb,currentColor 17%,transparent)}
+    .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .6em;line-height:1.45;border-radius:7px;white-space:normal;overflow-wrap:anywhere;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
+    .jm120-g{width:100%;font-weight:600;letter-spacing:.02em;margin:.3em 0;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+    .jm120-tool{font-size:.86em;opacity:.82}
+    .jm120-g:hover,.jm120-tool:hover,.jm120-pop button:hover{background:color-mix(in srgb,currentColor 11%,transparent)}
     #completion_prompt_manager_list .jm120-hide{display:none!important}
-    #completion_prompt_manager_list .jm120-tight{padding-block:.19em!important;margin-bottom:.17em!important}
-    #completion_prompt_manager_list .jm120-div{border-top:2px solid currentColor!important;margin-top:.45em}
-    #completion_prompt_manager_list .jm120-label{color:var(--jm120-fg,inherit)!important;font-weight:var(--jm120-weight,inherit)!important}
-    #completion_prompt_manager_list .jm120-bg{background:color-mix(in srgb,var(--jm120-bg) 22%,transparent)!important}
-    .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.83em;opacity:.78;padding:.16em .35em}
+    #completion_prompt_manager_list .jm120-tight{padding-block:.2em!important;margin-bottom:.16em!important}
+    #completion_prompt_manager_list .jm120-div{border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
+    #completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 84%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;letter-spacing:.01em}
+    #completion_prompt_manager_list .jm120-bg{border-radius:7px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 68%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 14%,transparent) 0%,color-mix(in srgb,var(--jm120-bg) 4%,transparent) 78%,transparent 100%)!important;transition:background .18s ease,border-color .18s ease}
+    #completion_prompt_manager_list .jm120-bg:hover{background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 20%,transparent) 0%,color-mix(in srgb,var(--jm120-bg) 7%,transparent) 82%,transparent 100%)!important;border-left-color:color-mix(in srgb,var(--jm120-bg) 88%,transparent)!important}
+    .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.78em;line-height:1.48;opacity:.68;padding:.18em .45em .18em .7em;margin:.14em 0 .06em .2em;border-left:1.5px solid color-mix(in srgb,currentColor 20%,transparent)}
     .jm120-pop{position:fixed;z-index:2900;right:8px;bottom:16vh;display:flex;align-items:end;flex-direction:column;gap:6px;color:var(--SmartThemeBodyColor,#eee);font:14px/1.5 system-ui}
     .jm120-pop>button,.jm120-menu{background:var(--SmartThemeBlurTintColor,#243833);backdrop-filter:blur(18px);box-shadow:0 3px 16px #0003;border:1px solid #8885;border-radius:12px}
     .jm120-pop>button{padding:2px 6px;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#243833) 82%,transparent);color:inherit;font-size:11px;opacity:.42;transition:opacity .18s ease,padding .18s ease,transform .18s ease;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}

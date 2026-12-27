@@ -2328,7 +2328,7 @@ function review() {
     side,
     name,
     desc,
-  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && (d || w.right.text != null) ? button('clearRight', '× 关闭', 'plain', '', '关闭并清空当前修改稿') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   if (!d && r.missing) {
     $('main').innerHTML =
@@ -2363,7 +2363,8 @@ function review() {
   $('main').innerHTML =
     `<div class="review-nav">
  ${button('side', '目录', 'plain', '', '显示或收起条目目录')}
- ${toggle('sources', d ? '换稿' : '选择对比稿', '选择预设、导入 JSON、粘贴文字或和打开时对比')}
+ ${toggle('sources', d ? '换稿' : '换对比稿', '选择预设、导入 JSON/TXT、粘贴文字或和打开时对比')}
+ ${button('rightFile', '导入 TXT/JSON', 'plain', '', '直接导入 .txt / .md 记事本或预设 .json')}
  ${!d ? button('paste', '粘贴新稿', 'soft', '', '粘贴新的 AI 修改稿进行对比') : ''}
  ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
  <i></i>
@@ -5772,7 +5773,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.16',
+    '设置 · 浮生录·校墨 1.3.18',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5952,7 +5953,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.16</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.18</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6403,6 +6404,20 @@ async function act(a, k, e) {
       return openFile();
     case 'rightFile':
       return openFile(true);
+    case 'clearRight':
+      if (w.right.forId && w.pasteDrafts) delete w.pasteDrafts[w.right.forId];
+      w.right = {};
+      rightOnlyId = '';
+      compareOverview = false;
+      readSide = '';
+      inFocus = false;
+      lastRange = {};
+      pairCache = null;
+      resetReview();
+      render();
+      schedule();
+      toast('已关闭当前修改稿');
+      return;
     case 'export':
       if (w) return exportDialog();
       return;
