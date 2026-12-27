@@ -788,7 +788,17 @@ function entryLook(ids,prop){
  saveLook(current);
  toast(prop==='hidden'?(next?'酒馆列表将隐藏，校墨保留全文。保存与导出后生效。':'已恢复酒馆显示。'):(next?'已加入酒馆聊天框旁的常用开关。隐藏项不会显示。':'已移出常用开关。'));
 }
-function saveLook(look){
+function syncLiveLook(docData) {
+ try {
+   if (carriesLook(docData)) {
+     const cfg = packed(docData);
+     if (cfg) mountLook(cfg);
+   } else {
+     window.parent.document.__jm120Dispose?.();
+   }
+ } catch {}
+}
+function saveLook(look, silent = false){
  finish();book(w);
  const before=clone(w.data),next=clone(w.data);
  const appearance=writeLook(next,look);
@@ -799,6 +809,39 @@ function saveLook(look){
  }
  looks.delete(w);schedule(10);sidebar();
  if($('#editor'))refreshTools();
+ const cur = liveName();
+ if (cur && (w.source === cur || w.name === cur)) syncLiveLook(w.data);
+ if (!silent) toast('已应用到草稿' + (cur && (w.source === cur || w.name === cur) ? '并实时生效（点「保存」可永久写入预设）' : ''));
+}
+async function saveLookToST(look){
+ saveLook(look, true);
+ const pm = ctx()?.getPresetManager?.('openai');
+ const targetName = (w.source || w.name || liveName() || '').trim();
+ if (!pm || !targetName) {
+   toast('已应用到草稿，请在保存窗口写入酒馆预设。');
+   setTimeout(() => saveDialog(false), 60);
+   return;
+ }
+ try {
+   const candidate = clone(w.data);
+   const isLive = targetName === liveName();
+   await pm.savePreset(targetName, clone(candidate), { skipUpdate: !isLive });
+   if (!isLive) {
+     const { presets: allPresets, preset_names: pnames } = pm.getPresetList();
+     if (Object.hasOwn(pnames, targetName)) allPresets[pnames[targetName]] = clone(candidate);
+   }
+   w.source = w.name = targetName;
+   w.disk = clone(candidate);
+   saveMarginMirror(w, targetName);
+   if (isLive) syncLiveLook(candidate);
+   record(w, '已保存美化 · ' + targetName);
+   await flush();
+   render();
+   toast('已保存到酒馆预设「' + targetName + '」并立即生效');
+ } catch (err) {
+   warn(err);
+   return false;
+ }
 }
 function refreshTools(){
  const design=sideLook(),r=design?.map.get(w.id);
@@ -5791,7 +5834,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.26',
+    '设置 · 浮生录·校墨 1.3.27',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5971,7 +6014,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.26</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.27</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6955,7 +6998,7 @@ async function act(a, k, e) {
     case 'reanchor':case 'detachNote':case 'delComment':return noteOp(a,k);
     case 'design':
       book(w);
-      return designer(w,chosen(),{pop,esc,$,apply:saveLook,explanations:book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status)});
+      return designer(w,chosen(),{pop,esc,$,apply:saveLook,applyAndSave:saveLookToST,explanations:book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status)});
     case 'regex':
     case 'beauty':
       return effects(a === 'regex' ? 'regex' : 'style');
@@ -7489,8 +7532,9 @@ function upgradeLiveQuickToggle() {
     const curName = liveName();
     const cur = curName && livePreset(curName);
     if (!cur || !carriesLook(cur)) return;
+    const hasStyle = !!document.querySelector('style.jm120-style');
     const oldPop = document.querySelector('.jm120-pop');
-    if (oldPop && !oldPop.querySelector('.jm120-ico')) {
+    if (!hasStyle || (oldPop && !oldPop.querySelector('.jm120-ico'))) {
       mountLook(packed(cur));
     }
   } catch {}

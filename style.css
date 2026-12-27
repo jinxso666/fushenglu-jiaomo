@@ -3172,3 +3172,148 @@ input.inline-rename {
   font-size: 12px;
   min-height: 28px;
 }
+
+/* ===== v1.3.27 统一开关联动与互斥框架（搜索多选 / 1配多 / 双向互相 / 多重分组） ===== */
+.lk-rc-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.lk-rc-tabs button {
+  font-size: 11.5px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lk-rc-tabs button.on {
+  background: color-mix(in srgb, var(--main) 14%, var(--paper));
+  border-color: var(--main);
+  color: var(--main);
+  font-weight: 600;
+}
+.lk-pick-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 7px;
+  background: var(--paper);
+}
+.lk-pick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.lk-pick-bar b {
+  font-size: 12px;
+  width: 100%;
+  color: var(--ink);
+}
+.lk-pick-bar input[type="search"] {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-size: 12px;
+  min-height: 28px;
+  padding: 3px 8px;
+}
+.lk-pick-bar button {
+  flex: none;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.lk-pick-empty {
+  font-size: 11px;
+  color: var(--soft);
+}
+.lk-pick-list {
+  max-height: 132px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lk-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.lk-pick-row:hover {
+  background: color-mix(in srgb, var(--main) 8%, transparent);
+}
+.lk-pick-row.on {
+  background: color-mix(in srgb, var(--main) 14%, transparent);
+  font-weight: 500;
+}
+.lk-pick-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lk-mutual-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--main) 9%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--main) 28%, var(--line));
+  cursor: pointer;
+  font-weight: 500;
+}
+.lk-existing-groups {
+  align-items: center;
+}
+.lk-existing-groups > small {
+  font-size: 11px;
+  color: var(--soft);
+}
+.lk-gchip.on {
+  border-color: var(--main);
+  background: color-mix(in srgb, var(--main) 14%, var(--paper));
+  color: var(--main);
+  font-weight: 600;
+}
+.lk-rc-submit-row {
+  display: flex;
+  justify-content: stretch;
+}
+.lk-rc-submit-row button {
+  width: 100%;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.lk-rc-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  padding-top: 2px;
+}
+.lk-rc-summary small {
+  font-size: 11px;
+  color: var(--soft);
+}
+.lk-gcard-head small {
+  font-size: 11px;
+  color: var(--soft);
+}

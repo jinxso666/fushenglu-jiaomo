@@ -50,7 +50,7 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g{border:0!important;background:transparent!important;text-align:center!important;opacity:.85}
     #completion_prompt_manager_list[data-jm-center="1"] li{position:relative}
-    #completion_prompt_manager_list[data-jm-center="1"] li>[data-pm-name]{flex:1!important;text-align:center!important;justify-content:center!important;display:flex!important;align-items:center!important}
+    #completion_prompt_manager_list[data-jm-center="1"] li [data-pm-name]{flex:1!important;text-align:center!important;justify-content:center!important;display:flex!important;align-items:center!important}
     #completion_prompt_manager_list[data-jm-center="1"] .jm120-note{text-align:center!important;border-left:0!important;padding-inline:1em!important;margin-left:0!important}
     #completion_prompt_manager_list.jm120-has-bg{position:relative;background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important;border-radius:12px!important;padding:10px 8px!important;overflow:hidden}
     #completion_prompt_manager_list.jm120-has-bg li{text-shadow:0 1px 4px rgba(0,0,0,.55)}
@@ -343,31 +343,47 @@ export function mountLook(config, previewRoot) {
       return true;
     }
   }
+  const listOf = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
   function applySwitchRules(id, turnedOn) {
     if (syncing) return;
     const r = items.get(id);
     if (!r) return;
-    const hasSync = !!r.sync;
-    const hasMutex = !!r.mutex;
+    const hasSync = listOf(r.sync).length > 0;
+    const hasMutex = listOf(r.mutex).length > 0;
     const hasOff = Array.isArray(r.off) && r.off.length > 0;
     if (!hasSync && !hasMutex && !hasOff) return;
     syncing = true;
     try {
       const synced = [];
       const disabled = [];
-      const sameSync = hasSync ? config.rows.filter((x) => x.sync === r.sync && x.id !== id).map((x) => x.id) : [];
+      const syncSet = new Set([id]);
+      const queue = [id];
+      while (queue.length) {
+        const cur = items.get(queue.shift());
+        const sgs = listOf(cur?.sync);
+        if (!sgs.length) continue;
+        for (const x of config.rows) {
+          if (syncSet.has(x.id)) continue;
+          if (listOf(x.sync).some((g) => sgs.includes(g))) {
+            syncSet.add(x.id);
+            queue.push(x.id);
+          }
+        }
+      }
+      const sameSync = [...syncSet].filter((x) => x !== id);
       for (const sid of sameSync) {
         if (setToggleState(sid, turnedOn)) synced.push(sid);
       }
       if (turnedOn) {
-        const activeIds = new Set([id, ...sameSync]);
+        const activeIds = syncSet;
         const toDisable = new Set();
         for (const aid of activeIds) {
           const ar = items.get(aid);
           if (!ar) continue;
-          if (ar.mutex) {
+          const mgs = listOf(ar.mutex);
+          if (mgs.length) {
             for (const x of config.rows) {
-              if (x.mutex === ar.mutex && !activeIds.has(x.id)) toDisable.add(x.id);
+              if (!activeIds.has(x.id) && listOf(x.mutex).some((g) => mgs.includes(g))) toDisable.add(x.id);
             }
           }
           if (Array.isArray(ar.off)) {
@@ -376,11 +392,15 @@ export function mountLook(config, previewRoot) {
             }
           }
         }
-        for (const did of [...toDisable]) {
-          const dr = items.get(did);
-          if (dr?.sync) {
-            for (const x of config.rows) {
-              if (x.sync === dr.sync && !activeIds.has(x.id)) toDisable.add(x.id);
+        const dq = [...toDisable];
+        while (dq.length) {
+          const dr = items.get(dq.shift());
+          const dsgs = listOf(dr?.sync);
+          if (!dsgs.length) continue;
+          for (const x of config.rows) {
+            if (!activeIds.has(x.id) && !toDisable.has(x.id) && listOf(x.sync).some((g) => dsgs.includes(g))) {
+              toDisable.add(x.id);
+              dq.push(x.id);
             }
           }
         }
@@ -408,7 +428,7 @@ export function mountLook(config, previewRoot) {
       tgl.classList.toggle('fa-toggle-off', !willBeOn);
       tgl.textContent = willBeOn ? '●' : '○';
       const r0 = items.get(id);
-      if (r0 && (r0.sync || r0.mutex || r0.off?.length)) applySwitchRules(id, willBeOn);
+      if (r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length)) applySwitchRules(id, willBeOn);
       else if (typeof config.onRuleTrigger === 'function') config.onRuleTrigger({ id, turnedOn: willBeOn, synced: [], disabled: [] });
     } else {
       setTimeout(() => applySwitchRules(id, willBeOn), 25);
@@ -430,6 +450,7 @@ const sections = {
   rules: ['mutex', 'sync', 'off'],
 };
 const defaults = { style: true, group: true, hide: true, notes: false, quick: true, rules: true };
+const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v.trim()] : []);
 function safeRow(raw) {
   const out = {};
   for (const k of Object.values(sections).flat()) {
@@ -440,6 +461,10 @@ function safeRow(raw) {
       if (v === true) out[k] = true;
     } else if (k === 'iconImg') {
       if (typeof v === 'string' && /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,/i.test(v) && v.length <= 24000) out.iconImg = v;
+    } else if (k === 'mutex' || k === 'sync') {
+      const cleanG = [...new Set(asList(v).map((x) => String(x || '').trim().slice(0, 40)).filter(Boolean))];
+      if (cleanG.length === 1) out[k] = cleanG[0];
+      else if (cleanG.length > 1) out[k] = cleanG;
     } else if (k === 'off') {
       if (Array.isArray(v)) {
         const cleanOff = [...new Set(v.map((x) => String(x || '').trim()).filter((x) => x && x !== raw?.id))];
@@ -461,16 +486,31 @@ export function computeToggleRules(w, id, turnedOn) {
   const enable = new Set();
   const disable = new Set();
   if (!r) return { enable: [], disable: [] };
-  const sameSync = r.sync ? look.rows.filter((x) => x.sync === r.sync && x.id !== id).map((x) => x.id) : [];
+  const syncSet = new Set([id]);
+  const q = [id];
+  while (q.length) {
+    const cur = items.get(q.shift());
+    const sgs = asList(cur?.sync);
+    if (!sgs.length) continue;
+    for (const x of look.rows) {
+      if (syncSet.has(x.id)) continue;
+      if (asList(x.sync).some((g) => sgs.includes(g))) {
+        syncSet.add(x.id);
+        q.push(x.id);
+      }
+    }
+  }
+  const sameSync = [...syncSet].filter((x) => x !== id);
   for (const sid of sameSync) (turnedOn ? enable : disable).add(sid);
   if (turnedOn) {
-    const activeIds = new Set([id, ...sameSync]);
+    const activeIds = syncSet;
     for (const aid of activeIds) {
       const ar = items.get(aid);
       if (!ar) continue;
-      if (ar.mutex) {
+      const mgs = asList(ar.mutex);
+      if (mgs.length) {
         for (const x of look.rows) {
-          if (x.mutex === ar.mutex && !activeIds.has(x.id)) disable.add(x.id);
+          if (!activeIds.has(x.id) && asList(x.mutex).some((g) => mgs.includes(g))) disable.add(x.id);
         }
       }
       if (Array.isArray(ar.off)) {
@@ -479,11 +519,15 @@ export function computeToggleRules(w, id, turnedOn) {
         }
       }
     }
-    for (const did of [...disable]) {
-      const dr = items.get(did);
-      if (dr?.sync) {
-        for (const x of look.rows) {
-          if (x.sync === dr.sync && !activeIds.has(x.id)) disable.add(x.id);
+    const dq = [...disable];
+    while (dq.length) {
+      const dr = items.get(dq.shift());
+      const dsgs = asList(dr?.sync);
+      if (!dsgs.length) continue;
+      for (const x of look.rows) {
+        if (!activeIds.has(x.id) && !disable.has(x.id) && asList(x.sync).some((g) => dsgs.includes(g))) {
+          disable.add(x.id);
+          dq.push(x.id);
         }
       }
     }
@@ -594,7 +638,7 @@ export function writeLook(data, look) {
   return { ...look, scope:conf?.scope||look.scope, stamp: JSON.stringify(conf) };
 }
 
-export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) {
+export function designer(w, selection, { pop, esc, $, apply, applyAndSave, explanations=[] }) {
   const look = readLook(w);
   if(!w.appearance&&!carriesLook(w.data))look.publish=true;
   const rows = look.rows;
@@ -658,8 +702,8 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
        <label class="lk-range"><span>遮罩暗度</span><input type="range" id="look-bgDim" min="0" max="85" value="${Math.round((look.bgDim ?? 0.45) * 100)}"><small id="look-bgDimVal">${Math.round((look.bgDim ?? 0.45) * 100)}%</small></label>
      </div>
    </details>
-   <details class="lk-fold lk-bg-fold" data-gfold="globalRules"><summary><span>互斥与联动总管（不选条目也能配）</span><small id="lk-grules-count">0 条规则 ▾</small></summary>
-     <div class="lk-fold-body" id="lk-grules"></div>
+   <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter"><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
+     <div class="lk-fold-body" id="lk-rc"></div>
    </details>
    <div class="lk-help" id="quickHint"></div><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
      <div id="lk-options" class="lk-checks">${Object.entries(rights)
@@ -669,14 +713,30 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
    </div>
    </section>
  </div>`,
-    () => {
+    async () => {
       look.rows = rows.map((r) => ({ id: r.id, ...safeRow(r) }));
+      if (applyAndSave) return await applyAndSave(look);
       apply(look);
     },
-    '应用到草稿',
+    applyAndSave ? '应用并保存到酒馆' : '应用到草稿',
     true,
   );
   $('.modal').classList.add('look-dialog');
+  if (applyAndSave) {
+    const subBtn = $('.modal [data-act="submit"]');
+    if (subBtn) {
+      const draftBtn = document.createElement('button');
+      draftBtn.type = 'button';
+      draftBtn.textContent = '仅存草稿';
+      draftBtn.title = '只保存到校墨草稿并在当前酒馆实时预览，不立即覆盖预设文件';
+      draftBtn.onclick = () => {
+        look.rows = rows.map((r) => ({ id: r.id, ...safeRow(r) }));
+        apply(look);
+        $('.modal [data-act="dismiss"]')?.click();
+      };
+      subBtn.before(draftBtn);
+    }
+  }
   let hiddenOnly = false,
     swipeMode = false,
     anchorId = '',
@@ -741,17 +801,20 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     filtered = rows.filter(
       (r) =>
         (!hiddenOnly || r.hidden) &&
-        [names.get(r.id), r.alias, r.group, r.mutex, r.sync].some((v) => v?.toLowerCase().includes(query)),
+        [names.get(r.id), r.alias, r.group, ...asList(r.mutex), ...asList(r.sync)].some((v) => v?.toLowerCase().includes(query)),
     );
     $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
     const rowsEl = $('#lk-rows');
     rowsEl.classList.toggle('swipe-mode', swipeMode);
     rowsEl.innerHTML =
       filtered
-        .map(
-          (r) =>
-            `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${r.mutex ? '<small class="lk-tag-m" title="互斥组：' + esc(r.mutex) + '">斥:' + esc(r.mutex) + '</small>' : ''}${r.sync ? '<small class="lk-tag-s" title="联动组：' + esc(r.sync) + '">联:' + esc(r.sync) + '</small>' : ''}${r.off?.length ? '<small class="lk-tag-o">关' + r.off.length + '</small>' : ''}${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`,
-        )
+        .map((r) => {
+          const ms = asList(r.mutex);
+          const ss = asList(r.sync);
+          const mTag = ms.length ? '<small class="lk-tag-m" title="互斥组：' + esc(ms.join('、')) + '">斥:' + esc(ms[0]) + (ms.length > 1 ? '+' + (ms.length - 1) : '') + '</small>' : '';
+          const sTag = ss.length ? '<small class="lk-tag-s" title="联动组：' + esc(ss.join('、')) + '">联:' + esc(ss[0]) + (ss.length > 1 ? '+' + (ss.length - 1) : '') + '</small>' : '';
+          return `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${mTag}${sTag}${r.off?.length ? '<small class="lk-tag-o">关' + r.off.length + '</small>' : ''}${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`;
+        })
         .join('') || '<small>没有匹配条目</small>';
   }
   function form() {
@@ -762,7 +825,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     $('[data-look="reset"]').disabled = !r;
     const area = $('#lk-edit');
     if (!r) {
-      area.textContent = '在左侧勾选条目可改单个样式/名字；不选条目也可以直接在下方「互斥与联动总管」配置规则。';
+      area.textContent = '在左侧勾选条目可修改样式、分组与名字；开关联动与互斥可在下方统一配置。';
       return;
     }
     const mixed = (k) => set.some((x) => x[k] !== r[k]);
@@ -778,10 +841,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     const curOrn = mixed('orn') ? '' : (r.orn || '');
     const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider);
     const hasGroup = set.some((x) => x.group);
-    const hasRules = set.some((x) => x.mutex || x.sync || x.off?.length);
     const allGroups = [...new Set(rows.map((u) => u.group).filter(Boolean))];
-    const allMutexes = [...new Set(rows.map((u) => u.mutex).filter(Boolean))];
-    const allSyncs = [...new Set(rows.map((u) => u.sync).filter(Boolean))];
     const pickSelect = (prop, label, opts, cur) =>
       `<select class="lk-pick-existing" data-pick-for="${prop}" aria-label="${label}"><option value="">${opts.length ? label + '（' + opts.length + '）' : '暂无已有' + label}</option>${opts.map((n) => `<option value="${esc(n)}" ${cur === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
     area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
@@ -848,21 +908,6 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
        <div class="lk-pair">${check('fold', '默认折叠')}${color('tint', '组名', '#529d85')}</div>
      </div>
    </details>
-   <details class="lk-fold" data-fold="rules" ${openFolds.has('rules') ? 'open' : ''}><summary><span>开关联动与互斥</span><small>${hasRules ? '已设规则' : '展开'} ▾</small></summary>
-     <div class="lk-fold-body">
-       <div class="lk-combo">${text('mutex', '互斥组（同组只能开1个）', 40)}${pickSelect('mutex', '选已有互斥组', allMutexes, mixed('mutex') ? '' : r.mutex)}</div>
-       <datalist id="lk-mutexes">${allMutexes.map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
-       <div class="lk-combo">${text('sync', '联动组（同组同开同关）', 40)}${pickSelect('sync', '选已有联动组', allSyncs, mixed('sync') ? '' : r.sync)}</div>
-       <datalist id="lk-syncs">${allSyncs.map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
-       <div class="lk-off-wrap">
-         <select id="lk-off-add" aria-label="开启时自动关闭指定条目">
-           <option value="">＋ 添加「开启此条时自动关闭」的条目…</option>
-           ${rows.filter((x) => !ids.has(x.id)).map((x) => `<option value="${esc(x.id)}">${esc(names.get(x.id))}</option>`).join('')}
-         </select>
-         <div class="lk-off-chips">${[...new Set(set.flatMap((x) => x.off || []))].map((oid) => `<button type="button" class="lk-off-chip" data-off-del="${esc(oid)}" title="移除此条关闭规则">关：${esc(names.get(oid) || oid)} ×</button>`).join('')}</div>
-       </div>
-     </div>
-   </details>
    <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。</div>`;
     for (const det of area.querySelectorAll('details[data-fold]')) {
       det.addEventListener('toggle', () => {
@@ -872,58 +917,192 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     }
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
-  function renderGlobalRules() {
-    const host = $('#lk-grules');
+  let rbMode = 'mutex';
+  let rbGroupName = '';
+  const rbSelA = new Set();
+  const rbSelB = new Set();
+  let rbSearchA = '';
+  let rbSearchB = '';
+  let rbMutual = true;
+
+  const setListProp = (r, k, arr) => {
+    const clean = [...new Set(arr.map((x) => String(x || '').trim().slice(0, 40)).filter(Boolean))];
+    if (!clean.length) delete r[k];
+    else if (clean.length === 1) r[k] = clean[0];
+    else r[k] = clean;
+  };
+  const addGroupToRow = (r, k, gname) => setListProp(r, k, [...asList(r[k]), gname]);
+  const removeGroupFromRow = (r, k, gname) => setListProp(r, k, asList(r[k]).filter((x) => x !== gname));
+  const rowLabel = (id) => {
+    const r = rows.find((x) => x.id === id);
+    return r?.alias || names.get(id) || id;
+  };
+  const matchRow = (r, q) => {
+    if (!q) return true;
+    const s = q.trim().toLowerCase();
+    return [names.get(r.id), r.alias, r.group, ...asList(r.mutex), ...asList(r.sync)].some((v) => v?.toLowerCase().includes(s));
+  };
+
+  function renderPickerList(side) {
+    const q = side === 'a' ? rbSearchA : rbSearchB;
+    const sel = side === 'a' ? rbSelA : rbSelB;
+    const listEl = $('#rb-list-' + side);
+    if (!listEl) return;
+    const matched = rows.filter((r) => matchRow(r, q));
+    listEl.innerHTML = matched.length
+      ? matched
+          .map((r) => {
+            const on = sel.has(r.id);
+            const ms = asList(r.mutex);
+            const ss = asList(r.sync);
+            const badges =
+              (ms.length ? `<small class="lk-tag-m">斥:${esc(ms.join('/'))}</small>` : '') +
+              (ss.length ? `<small class="lk-tag-s">联:${esc(ss.join('/'))}</small>` : '');
+            return `<label class="lk-pick-row ${on ? 'on' : ''}" data-rb-side="${side}" data-rb-id="${esc(r.id)}"><input type="checkbox" ${on ? 'checked' : ''}><span>${esc(rowLabel(r.id))}</span>${badges}</label>`;
+          })
+          .join('')
+      : '<div class="lk-help">没有匹配的条目</div>';
+  }
+
+  function renderPickerChips(side) {
+    const sel = side === 'a' ? rbSelA : rbSelB;
+    const chipsEl = $('#rb-chips-' + side);
+    if (!chipsEl) return;
+    chipsEl.innerHTML = sel.size
+      ? [...sel]
+          .map((id) => `<button type="button" class="lk-gchip" data-rb-unpick="${side}:${esc(id)}" title="取消勾选">${esc(rowLabel(id))} ×</button>`)
+          .join('')
+      : '<small class="lk-pick-empty">暂未勾选条目（可在下方搜索多选，或点「带入左侧已选」）</small>';
+    updateRbSubmit();
+  }
+
+  function updateRbSubmit() {
+    const btnEl = $('#rb-submit');
+    if (!btnEl) return;
+    if (rbMode === 'pair') {
+      const a = rbSelA.size, b = rbSelB.size;
+      btnEl.disabled = !a || !b;
+      btnEl.textContent = rbMutual
+        ? `应用双向互相（${a} ⇄ ${b}）`
+        : `应用定向关闭（${a} → ${b}）`;
+    } else {
+      const nm = rbGroupName.trim();
+      const label = rbMode === 'mutex' ? '互斥组' : '联动组';
+      btnEl.disabled = !nm || !rbSelA.size;
+      btnEl.textContent = `加入${label}${nm ? '「' + nm + '」' : ''}（已选 ${rbSelA.size} 条）`;
+    }
+  }
+
+  function renderRulesCenter() {
+    const host = $('#lk-rc');
     if (!host) return;
     const mutexMap = new Map();
     const syncMap = new Map();
-    const offList = [];
+    const offMap = new Map();
+    const idxMap = new Map(rows.map((r, i) => [r.id, i]));
     for (const r of rows) {
-      if (r.mutex) (mutexMap.get(r.mutex) || mutexMap.set(r.mutex, []).get(r.mutex)).push(r);
-      if (r.sync) (syncMap.get(r.sync) || syncMap.set(r.sync, []).get(r.sync)).push(r);
-      if (r.off?.length) offList.push(r);
+      for (const mg of asList(r.mutex)) (mutexMap.get(mg) || mutexMap.set(mg, []).get(mg)).push(r);
+      for (const sg of asList(r.sync)) (syncMap.get(sg) || syncMap.set(sg, []).get(sg)).push(r);
+      if (r.off?.length) offMap.set(r.id, new Set(r.off));
     }
-    const total = mutexMap.size + syncMap.size + offList.length;
-    const cnt = $('#lk-grules-count');
-    if (cnt) cnt.textContent = (total ? total + ' 组规则' : '点击配置') + ' ▾';
-    const optsHtml = rows.map((r) => `<option value="${esc(r.id)}">${esc(names.get(r.id))}</option>`).join('');
-    const groupCards = (map, kind, titlePrefix, tagCls) =>
-      [...map.entries()].map(([gname, list]) =>
-        `<div class="lk-gcard"><div class="lk-gcard-head"><span class="${tagCls}">${titlePrefix}</span><b>${esc(gname)}</b><i></i><button type="button" data-gsel="${kind}:${esc(gname)}" title="在左侧勾选本组全部条目">选中本组</button></div>` +
-        `<div class="lk-off-chips">${list.map((r) => `<button type="button" class="lk-gchip" data-grem="${kind}:${esc(r.id)}" title="从此组移除">${esc(names.get(r.id))} ×</button>`).join('')}</div>` +
-        `<select class="lk-gadd-sel" data-gadd="${kind}:${esc(gname)}"><option value="">＋ 往「${esc(gname)}」加入条目…</option>${rows.filter((x) => x[kind] !== gname).map((x) => `<option value="${esc(x.id)}">${esc(names.get(x.id))}</option>`).join('')}</select></div>`
-      ).join('');
-    const offCards = offList.map((r) =>
-      `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-o">定向关闭</span><b>开「${esc(names.get(r.id))}」时关闭</b></div>` +
-      `<div class="lk-off-chips">${r.off.map((oid) => `<button type="button" class="lk-off-chip" data-goff-del="${esc(r.id)}::${esc(oid)}" title="移除此条关闭规则">${esc(names.get(oid) || oid)} ×</button>`).join('')}</div></div>`
-    ).join('');
-    host.innerHTML =
-      `<div class="lk-gbuilder">
-        <div class="lk-gbuilder-row">
-          <select id="lk-gb-kind"><option value="mutex">互斥组（单选）</option><option value="sync">联动组（同开同关）</option></select>
-          <input id="lk-gb-name" placeholder="输入组名，如：人称 / 思维链" maxlength="40">
+    const mutualBySrc = new Map();
+    const oneWayBySrc = new Map();
+    for (const [u, set] of offMap.entries()) {
+      for (const v of set) {
+        const isMutual = offMap.get(v)?.has(u);
+        if (isMutual) {
+          if ((idxMap.get(u) ?? 0) < (idxMap.get(v) ?? 0)) {
+            (mutualBySrc.get(u) || mutualBySrc.set(u, []).get(u)).push(v);
+          }
+        } else {
+          (oneWayBySrc.get(u) || oneWayBySrc.set(u, []).get(u)).push(v);
+        }
+      }
+    }
+    const totalCards = mutexMap.size + syncMap.size + mutualBySrc.size + oneWayBySrc.size;
+    const cnt = $('#lk-rc-count');
+    if (cnt) cnt.textContent = (totalCards ? totalCards + ' 组规则' : '点击配置') + ' ▾';
+
+    const existingNames = rbMode === 'mutex' ? [...mutexMap.keys()] : rbMode === 'sync' ? [...syncMap.keys()] : [];
+    const pickerBox = (side, title) =>
+      `<div class="lk-pick-box">
+        <div class="lk-pick-bar">
+          <b>${title}</b>
+          <input type="search" id="rb-search-${side}" placeholder="搜索条目名称/别名/分组…" value="${esc(side === 'a' ? rbSearchA : rbSearchB)}" autocomplete="off">
+          <button type="button" data-rb-import="${side}" title="将左侧已勾选的条目直接带入">带入左侧(${ids.size})</button>
+          <button type="button" data-rb-clear="${side}">清空</button>
         </div>
-        <div class="lk-gbuilder-row">
-          <select id="lk-gb-entry"><option value="">选要加入的第一条…</option>${optsHtml}</select>
-          <button type="button" data-look="gAddGroup" class="soft">添加</button>
-        </div>
-      </div>
-      <div class="lk-gbuilder">
-        <div class="lk-gbuilder-row">
-          <select id="lk-goff-src"><option value="">开启哪条…</option>${optsHtml}</select>
-          <select id="lk-goff-dst"><option value="">自动关闭哪条…</option>${optsHtml}</select>
-          <button type="button" data-look="gAddOff" class="soft">添加</button>
-        </div>
+        <div class="lk-off-chips" id="rb-chips-${side}"></div>
+        <div class="lk-pick-list" id="rb-list-${side}"></div>
+      </div>`;
+
+    const builderHtml =
+      `<div class="lk-rc-tabs">
+        <button type="button" data-rb-mode="mutex" class="${rbMode === 'mutex' ? 'on' : ''}">互斥组（单选）</button>
+        <button type="button" data-rb-mode="sync" class="${rbMode === 'sync' ? 'on' : ''}">联动组（同开同关）</button>
+        <button type="button" data-rb-mode="pair" class="${rbMode === 'pair' ? 'on' : ''}">1配多 / 双向互相</button>
       </div>` +
+      (rbMode === 'pair'
+        ? `${pickerBox('a', 'A 侧（开启这些条目时）')}
+           <label class="lk-mutual-toggle"><input type="checkbox" id="rb-mutual" ${rbMutual ? 'checked' : ''}><span>⇄ 双向互相（开 A 关 B，开 B 也自动关 A）</span></label>
+           ${pickerBox('b', rbMutual ? 'B 侧（与 A 侧互相关闭）' : 'B 侧（被自动关闭的条目）')}`
+        : `<div class="lk-gbuilder-row">
+             <input id="rb-gname" placeholder="${rbMode === 'mutex' ? '输入或点选互斥组名（支持同一条目属于多个组）' : '输入或点选联动组名（支持同一条目属于多个组）'}" maxlength="40" value="${esc(rbGroupName)}">
+           </div>
+           ${existingNames.length ? `<div class="lk-off-chips lk-existing-groups"><small>已有组：</small>${existingNames.map((n) => `<button type="button" class="lk-gchip ${rbGroupName === n ? 'on' : ''}" data-rb-usegroup="${esc(n)}">${esc(n)} (${(rbMode === 'mutex' ? mutexMap : syncMap).get(n).length})</button>`).join('')}</div>` : ''}
+           ${pickerBox('a', rbMode === 'mutex' ? '选择要加入此互斥组的条目（可多选）' : '选择要加入此联动组的条目（可多选）')}`) +
+      `<div class="lk-rc-submit-row"><button type="button" id="rb-submit" data-look="rbApply" class="soft"></button></div>`;
+
+    const groupCards = (map, kind, titlePrefix, tagCls) =>
+      [...map.entries()]
+        .map(
+          ([gname, list]) =>
+            `<div class="lk-gcard"><div class="lk-gcard-head"><span class="${tagCls}">${titlePrefix}</span><b>${esc(gname)}</b><small>${list.length} 条</small><i></i><button type="button" data-rc-add="${kind}:${esc(gname)}" title="在上方继续往本组加条目">＋加人</button><button type="button" data-rc-sel="${kind}:${esc(gname)}" title="在左侧勾选本组全部条目">选中</button><button type="button" data-rc-delgrp="${kind}:${esc(gname)}" title="删除整个组">删整组</button></div>` +
+            `<div class="lk-off-chips">${list.map((r) => `<button type="button" class="lk-gchip" data-rc-rem="${kind}::${esc(gname)}::${esc(r.id)}" title="仅从此组移除">${esc(rowLabel(r.id))} ×</button>`).join('')}</div></div>`,
+        )
+        .join('');
+
+    const mutualCards = [...mutualBySrc.entries()]
+      .map(
+        ([u, vs]) =>
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-m">双向互相</span><b>${esc(rowLabel(u))} ⇄</b><i></i><button type="button" data-rc-selids="${esc([u, ...vs].join(','))}">选中</button><button type="button" data-rc-delmut="${esc(u)}::${esc(vs.join(','))}">删整条</button></div>` +
+          `<div class="lk-off-chips">${vs.map((v) => `<button type="button" class="lk-off-chip" data-rc-unmut="${esc(u)}::${esc(v)}" title="解除双向互相">${esc(rowLabel(v))} ×</button>`).join('')}</div></div>`,
+      )
+      .join('');
+
+    const oneWayCards = [...oneWayBySrc.entries()]
+      .map(
+        ([u, vs]) =>
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-o">定向关闭</span><b>开「${esc(rowLabel(u))}」时关闭</b><i></i><button type="button" data-rc-selids="${esc([u, ...vs].join(','))}">选中</button><button type="button" data-rc-deloff="${esc(u)}::${esc(vs.join(','))}">删整条</button></div>` +
+          `<div class="lk-off-chips">${vs.map((v) => `<button type="button" class="lk-off-chip" data-rc-unoff="${esc(u)}::${esc(v)}" title="移除此条关闭规则">${esc(rowLabel(v))} ×</button>`).join('')}</div></div>`,
+      )
+      .join('');
+
+    const summaryBar = totalCards
+      ? `<div class="lk-rc-summary"><b>已配置的规则</b><small>互斥组 ${mutexMap.size} · 联动组 ${syncMap.size} · 互相/关闭 ${mutualBySrc.size + oneWayBySrc.size}</small></div>`
+      : '<div class="lk-help">还没有规则。在上方搜索并多选条目即可创建互斥组、联动组或 1 配多 / 双向互相规则。</div>';
+
+    host.innerHTML =
+      `<div class="lk-gbuilder">${builderHtml}</div>` +
+      summaryBar +
       groupCards(mutexMap, 'mutex', '互斥', 'lk-tag-m') +
       groupCards(syncMap, 'sync', '联动', 'lk-tag-s') +
-      offCards +
-      (!total ? '<div class="lk-help">还没有规则。直接在上方添加，或勾选左侧条目后批量设置。</div>' : '');
+      mutualCards +
+      oneWayCards;
+
+    renderPickerChips('a');
+    renderPickerList('a');
+    if (rbMode === 'pair') {
+      renderPickerChips('b');
+      renderPickerList('b');
+    }
+    updateRbSubmit();
   }
+
   function refresh() {
     left();
     form();
-    renderGlobalRules();
+    renderRulesCenter();
     preview();
   }
   function update(k, v) {
@@ -955,6 +1134,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
   const rowsEl = $('#lk-rows');
   function syncRowVisuals() {
     $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
+    for (const b of $('.look').querySelectorAll('[data-rb-import]')) b.textContent = '带入左侧(' + ids.size + ')';
     for (const el of rowsEl.querySelectorAll('.lk-item')) {
       const on = ids.has(el.dataset.lid);
       el.classList.toggle('active', on);
@@ -1126,43 +1306,123 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       refresh();
       return;
     }
-    const gsel = e.target.closest('[data-gsel]');
-    if (gsel) {
-      const [kind, ...rest] = gsel.dataset.gsel.split(':');
+    const modeBtn = e.target.closest('[data-rb-mode]');
+    if (modeBtn) {
+      rbMode = modeBtn.dataset.rbMode;
+      renderRulesCenter();
+      return;
+    }
+    const useGrp = e.target.closest('[data-rb-usegroup]');
+    if (useGrp) {
+      rbGroupName = useGrp.dataset.rbUsegroup;
+      const inp = $('#rb-gname');
+      if (inp) inp.value = rbGroupName;
+      for (const b of $('#lk-rc').querySelectorAll('[data-rb-usegroup]')) b.classList.toggle('on', b.dataset.rbUsegroup === rbGroupName);
+      updateRbSubmit();
+      return;
+    }
+    const impBtn = e.target.closest('[data-rb-import]');
+    if (impBtn) {
+      const side = impBtn.dataset.rbImport;
+      const sel = side === 'a' ? rbSelA : rbSelB;
+      for (const id of ids) sel.add(id);
+      renderPickerChips(side);
+      renderPickerList(side);
+      return;
+    }
+    const clrBtn = e.target.closest('[data-rb-clear]');
+    if (clrBtn) {
+      const side = clrBtn.dataset.rbClear;
+      (side === 'a' ? rbSelA : rbSelB).clear();
+      renderPickerChips(side);
+      renderPickerList(side);
+      return;
+    }
+    const unpick = e.target.closest('[data-rb-unpick]');
+    if (unpick) {
+      const [side, ...rest] = unpick.dataset.rbUnpick.split(':');
+      const id = rest.join(':');
+      (side === 'a' ? rbSelA : rbSelB).delete(id);
+      renderPickerChips(side);
+      renderPickerList(side);
+      return;
+    }
+    const rcAdd = e.target.closest('[data-rc-add]');
+    if (rcAdd) {
+      const [kind, ...rest] = rcAdd.dataset.rcAdd.split(':');
+      rbMode = kind;
+      rbGroupName = rest.join(':');
+      renderRulesCenter();
+      $('#rb-search-a')?.focus();
+      return;
+    }
+    const rcSel = e.target.closest('[data-rc-sel]');
+    if (rcSel) {
+      const [kind, ...rest] = rcSel.dataset.rcSel.split(':');
       const gname = rest.join(':');
       ids.clear();
-      for (const r of rows) if (r[kind] === gname) ids.add(r.id);
+      for (const r of rows) if (asList(r[kind]).includes(gname)) ids.add(r.id);
       refresh();
       return;
     }
-    const grem = e.target.closest('[data-grem]');
-    if (grem) {
-      const [kind, ...rest] = grem.dataset.grem.split(':');
-      const rid = rest.join(':');
+    const rcSelIds = e.target.closest('[data-rc-selids]');
+    if (rcSelIds) {
+      ids.clear();
+      for (const id of rcSelIds.dataset.rcSelids.split(',').filter(Boolean)) ids.add(id);
+      refresh();
+      return;
+    }
+    const rcRem = e.target.closest('[data-rc-rem]');
+    if (rcRem) {
+      const [kind, gname, rid] = rcRem.dataset.rcRem.split('::');
       const r = rows.find((x) => x.id === rid);
-      if (r) { delete r[kind]; refresh(); }
+      if (r) { removeGroupFromRow(r, kind, gname); refresh(); }
       return;
     }
-    const goffDel = e.target.closest('[data-goff-del]');
-    if (goffDel) {
-      const [srcId, dstId] = goffDel.dataset.goffDel.split('::');
-      const r = rows.find((x) => x.id === srcId);
-      if (r && Array.isArray(r.off)) {
-        r.off = r.off.filter((x) => x !== dstId);
-        if (!r.off.length) delete r.off;
-        refresh();
-      }
+    const rcDelGrp = e.target.closest('[data-rc-delgrp]');
+    if (rcDelGrp) {
+      const [kind, ...rest] = rcDelGrp.dataset.rcDelgrp.split(':');
+      const gname = rest.join(':');
+      for (const r of rows) removeGroupFromRow(r, kind, gname);
+      refresh();
       return;
     }
-    const offDel = e.target.closest('[data-off-del]');
-    if (offDel) {
-      const target = offDel.dataset.offDel;
-      for (const r of picked()) {
-        if (Array.isArray(r.off)) {
-          r.off = r.off.filter((x) => x !== target);
-          if (!r.off.length) delete r.off;
-        }
+    const rcUnmut = e.target.closest('[data-rc-unmut]');
+    if (rcUnmut) {
+      const [u, v] = rcUnmut.dataset.rcUnmut.split('::');
+      const ru = rows.find((x) => x.id === u), rv = rows.find((x) => x.id === v);
+      if (ru?.off) { ru.off = ru.off.filter((x) => x !== v); if (!ru.off.length) delete ru.off; }
+      if (rv?.off) { rv.off = rv.off.filter((x) => x !== u); if (!rv.off.length) delete rv.off; }
+      refresh();
+      return;
+    }
+    const rcDelMut = e.target.closest('[data-rc-delmut]');
+    if (rcDelMut) {
+      const [u, vsStr] = rcDelMut.dataset.rcDelmut.split('::');
+      const vs = new Set(vsStr.split(',').filter(Boolean));
+      const ru = rows.find((x) => x.id === u);
+      if (ru?.off) { ru.off = ru.off.filter((x) => !vs.has(x)); if (!ru.off.length) delete ru.off; }
+      for (const v of vs) {
+        const rv = rows.find((x) => x.id === v);
+        if (rv?.off) { rv.off = rv.off.filter((x) => x !== u); if (!rv.off.length) delete rv.off; }
       }
+      refresh();
+      return;
+    }
+    const rcUnoff = e.target.closest('[data-rc-unoff]');
+    if (rcUnoff) {
+      const [u, v] = rcUnoff.dataset.rcUnoff.split('::');
+      const ru = rows.find((x) => x.id === u);
+      if (ru?.off) { ru.off = ru.off.filter((x) => x !== v); if (!ru.off.length) delete ru.off; }
+      refresh();
+      return;
+    }
+    const rcDelOff = e.target.closest('[data-rc-deloff]');
+    if (rcDelOff) {
+      const [u, vsStr] = rcDelOff.dataset.rcDeloff.split('::');
+      const vs = new Set(vsStr.split(',').filter(Boolean));
+      const ru = rows.find((x) => x.id === u);
+      if (ru?.off) { ru.off = ru.off.filter((x) => !vs.has(x)); if (!ru.off.length) delete ru.off; }
       refresh();
       return;
     }
@@ -1202,26 +1462,36 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       e.target.classList.toggle('soft', hiddenOnly);
       e.target.textContent = hiddenOnly ? '显示全部' : '只看隐藏';
     }
-    if (a === 'gAddGroup') {
-      const kind = $('#lk-gb-kind')?.value || 'mutex';
-      const gname = ($('#lk-gb-name')?.value || '').trim();
-      const eid = $('#lk-gb-entry')?.value || '';
-      if (!gname) return;
-      const targets = eid ? rows.filter((x) => x.id === eid) : picked();
-      if (!targets.length) return;
-      for (const r of targets) r[kind] = gname;
-      refresh();
-      return;
-    }
-    if (a === 'gAddOff') {
-      const srcId = $('#lk-goff-src')?.value || '';
-      const dstId = $('#lk-goff-dst')?.value || '';
-      if (!srcId || !dstId || srcId === dstId) return;
-      const r = rows.find((x) => x.id === srcId);
-      if (r) {
-        r.off = [...new Set([...(r.off || []), dstId])];
+    if (a === 'rbApply') {
+      if (rbMode === 'pair') {
+        if (!rbSelA.size || !rbSelB.size) return;
+        for (const aid of rbSelA) {
+          const ra = rows.find((x) => x.id === aid);
+          if (!ra) continue;
+          const addB = [...rbSelB].filter((b) => b !== aid);
+          if (addB.length) ra.off = [...new Set([...(ra.off || []), ...addB])];
+        }
+        if (rbMutual) {
+          for (const bid of rbSelB) {
+            const rb = rows.find((x) => x.id === bid);
+            if (!rb) continue;
+            const addA = [...rbSelA].filter((a) => a !== bid);
+            if (addA.length) rb.off = [...new Set([...(rb.off || []), ...addA])];
+          }
+        }
+        rbSelA.clear();
+        rbSelB.clear();
         refresh();
+        return;
       }
+      const gname = rbGroupName.trim();
+      if (!gname || !rbSelA.size) return;
+      for (const rid of rbSelA) {
+        const r = rows.find((x) => x.id === rid);
+        if (r) addGroupToRow(r, rbMode, gname);
+      }
+      rbSelA.clear();
+      refresh();
       return;
     }
     if (a === 'applyRealName') {
@@ -1313,18 +1583,42 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
     refresh();
   };
   $('.look').onchange = (e) => {
-    if (e.target.dataset.gadd) {
-      const [kind, ...rest] = e.target.dataset.gadd.split(':');
-      const gname = rest.join(':');
-      const rid = e.target.value;
-      const r = rows.find((x) => x.id === rid);
-      if (r && gname) { r[kind] = gname; refresh(); }
+    if (e.target.id === 'rb-mutual') {
+      rbMutual = e.target.checked;
+      renderRulesCenter();
+      return;
+    }
+    const pickRow = e.target.closest?.('.lk-pick-row');
+    if (pickRow) {
+      const side = pickRow.dataset.rbSide;
+      const rid = pickRow.dataset.rbId;
+      const sel = side === 'a' ? rbSelA : rbSelB;
+      if (e.target.checked) sel.add(rid);
+      else sel.delete(rid);
+      pickRow.classList.toggle('on', e.target.checked);
+      renderPickerChips(side);
+      return;
     }
   };
   $('.look').oninput = (e) => {
     const el = e.target,
       k = el.dataset.prop;
     if (el.id === 'lk-search') return left();
+    if (el.id === 'rb-gname') {
+      rbGroupName = el.value;
+      updateRbSubmit();
+      return;
+    }
+    if (el.id === 'rb-search-a') {
+      rbSearchA = el.value;
+      renderPickerList('a');
+      return;
+    }
+    if (el.id === 'rb-search-b') {
+      rbSearchB = el.value;
+      renderPickerList('b');
+      return;
+    }
     if (k) {
       update(k, el.type === 'checkbox' ? el.checked : el.value);
       if (el.type === 'color') el.parentElement.querySelector('button').textContent = '×';
@@ -1351,17 +1645,7 @@ export function designer(w, selection, { pop, esc, $, apply, explanations=[] }) 
       }
       return;
     }
-    if (e.target.id === 'lk-off-add') {
-      const target = e.target.value;
-      if (target) {
-        for (const r of picked()) {
-          if (r.id === target) continue;
-          r.off = [...new Set([...(r.off || []), target])];
-        }
-        refresh();
-      }
-      return;
-    }
+
     if (e.target.tagName === 'SELECT' && e.target.dataset.prop) {
       update(e.target.dataset.prop, e.target.value);
       return;
