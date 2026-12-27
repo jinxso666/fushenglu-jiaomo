@@ -300,8 +300,10 @@ function defaults() {
     tab: 0,
     days: 30,
     long: 180,
-    filter: { mode: 'char' },
+    filter: { mode: 'sentence' },
     sync: true,
+    align: true,
+    autoNext: true,
     scope: 'paragraph',
     expiry: {},
     templates: [],
@@ -1681,8 +1683,8 @@ function readback() {
     shortPassage(r.after[side], l, end, value) + '</div>' +
     (tail ? '<small>' + tail + '</small>' : '') +
     button('inspectResult','改前改后','plain') +
-    button('resultPosition',r.moved ? '查看新位置':'回看','plain') +
-    (!r.undo ? button('undoResult','↶ 撤销本步','soft') : '') + '</div>';
+    button('resultPosition',r.moved ? '新位置':'回看','plain') +
+    (!r.undo ? button('undoResult','↶ 撤销','soft') : '') + '</div>';
 }
 function previewWrite(act) {
   const hint = $('#scopeInfo');
@@ -1716,14 +1718,7 @@ function previewWrite(act) {
       shortPassage(text,place,end,value,75) + '</span>';
   } catch {}
 }
-for (const event of ['pointerover','focusin','pointerout','focusout']) {
-  shadow.addEventListener(event, e => {
-    const el = e.target.closest('.actions :is([data-act=use],[data-act=reverse],[data-act=both])');
-    if (!el || el.disabled || !el.isConnected) return;
-    if (event === 'pointerover' || event === 'focusin') previewWrite(el.dataset.act);
-    else updateScope();
-  });
-}
+// Hover preview disabled in v1.3.4 to prevent bottom-bar layout shift during rapid review.
 
 function changedSpan(before, after) {
   let start = 0, end = before.length, stop = after.length;
@@ -1865,8 +1860,14 @@ function compute() {
   if (view.st === st && !r.d && view.hs) carryMarks(st, view, a, b, hs);
   if (recent) {
     recent.next = findFollowing(hs, st);
-    if (recent.next >= 0) st.idx = recent.next;
-    else {
+    if (S.autoNext !== false && !recent.undo && !recent.manual && !recent.ready && recent.next >= 0) {
+      recent.ready = true;
+      recent.activeKey = hs[recent.next].key;
+      st.idx = recent.next;
+      st.goto = true;
+    } else if (recent.next >= 0) {
+      st.idx = recent.next;
+    } else {
       recent.ready = false;
       const idx = hs.findIndex(z => z.a >= recent.cursor);
       st.idx = idx < 0 ? 0 : idx;
@@ -2017,7 +2018,9 @@ function bindReviewScroll(st) {
       other.scrollTop = u * extent(other);
       // Suppress only this exact mirrored event, never the next user frame.
       record(peer);
+      scheduleFloat();
     };
+    el.addEventListener('scroll', scheduleFloat, { passive: true });
   }
 }
 function align() {
@@ -2103,33 +2106,37 @@ function review() {
     side,
     name,
     desc,
-  ) => `<div class="pane"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b>${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '双击修改', 'plain', side, '双击正文原位修改，或点这里开始。直接写入本栏草稿。')}${side === 'b' ? button('undoRight', '↶ 撤销', 'plain', '', '撤销修改稿操作') : button('undo', '↶ 撤销', 'plain', '', '撤销原文操作')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : button('writeSide', '✎ 编辑', 'plain', side, '双击正文原位修改，或按 E 键直接修改')}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
+  const autoOn = S.autoNext !== false;
   $('main').innerHTML =
     `<div class="review-nav">
- ${d ? button('pairs', '← 总览', 'soft', '', '返回对比总览') : button('compare', '选择预设')}
- ${toggle('menu', '菜单', '显示校墨导航、设置、备份与归档')}${button('side', '目录', 'plain', '', '显示或收起条目目录')}
- ${d ? toggle('sources', '换稿', '选择预设、导入 JSON 或粘贴文字') : button('paste', '粘贴对比', 'plain')}
- ${toggle('tools', '工具', '忽略规则、对齐段落、字号、选段和排版')}${notesCount?button('readNotes','批注 '+notesCount,'plain'):''}${button('clean', '净屏', 'plain', '', '只显示对比栏，按 Esc 退出')}
+ ${d ? button('pairs', '← 总览', 'soft', '', '返回对比总览') : button('compare', '换预设', 'plain', '', '选择另一份预设对比')}
+ ${button('side', '目录', 'plain', '', '显示或收起条目目录')}
+ ${d ? toggle('sources', '换稿', '选择预设、导入 JSON 或粘贴文字') : button('paste', '粘贴新稿', 'soft', '', '粘贴新的 AI 修改稿进行对比')}
  ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
- <i></i><div class="review-position">${sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx)}${entryNav}</div><i></i>
+ <i></i>
+ <div class="seg-group" role="group" aria-label="视图模式">${button('fullMode', '全文', !S.only && !inFocus ? 'on' : 'plain')}${button('only', '仅差异', S.only ? 'on' : 'plain', '', '只看有改动的段落')}${button('focus', '专注', inFocus ? 'on' : 'plain', '', '只看当前差异附近')}</div>
  ${sel(
    'mode',
    [
-     ['char', '逐字标记'],
-     ['word', '逐词标记'],
-     ['sentence', '逐句标记'],
-     ['para', '逐段标记'],
+     ['sentence', '逐句'],
+     ['word', '逐词'],
+     ['char', '逐字'],
+     ['para', '逐段'],
    ],
    S.filter.mode,
  )}
- ${button('sync', S.sync ? '同步滚动 ✓' : '独立滚动', 'plain')}
- ${button('fullMode', '全文', !S.only && !inFocus ? 'soft' : 'plain')}${button('only', '仅看差异', S.only ? 'soft' : 'plain', '', '仅看正文差异')}${button('focus', inFocus ? '返回全文' : '专注审稿', inFocus ? 'soft' : 'plain')}${button('ref', '查阅', 'plain')}
- <i></i><small class="review-status">${esc($('#saveStatus').textContent)}</small>${button('save', '保存与导出', 'primary')}${button('close', '×', 'plain', '', '关闭校墨')}</div>
- ${d ? cmpToolbar() : ''}<div class="review-options">${extraLine()}</div>
+ <div class="review-position">${sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx)}${entryNav}</div>
+ <i></i>
+ ${button('toggleAutoNext', autoOn ? '连审 ✓' : '连审', autoOn ? 'soft' : 'plain', '', '开启后，采纳差异自动跳到下一处未审差异')}
+ ${toggle('tools', '工具' + (notesCount ? ' · 批注' + notesCount : ''), '同步滚动、对齐段落、忽略规则、查阅、净屏、字号等')}
+ ${toggle('menu', '菜单', '显示校墨导航、设置、备份与归档')}
+ ${button('save', '保存', 'primary', '', '保存与导出预设（Ctrl+S）')}${button('close', '×', 'plain', '', '关闭校墨')}</div>
+ ${d ? cmpToolbar() : ''}<div class="review-options">${extraLine(notesCount)}</div>
  <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
- ${readSide === 'b' ? '' : pane('a', '原文', w.name + ' · 当前草稿')}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
- </div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段修改文字。') + button('compare', '选择对比稿', 'primary') + button('paste', '粘贴对比') + '</div>' : ''}
+ ${readSide === 'b' ? '' : pane('a', '原文', w.name)}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
+ </div><div id="diffFloat" class="diff-float" hidden></div>${r.missing ? '<div class="bar center">' + note('请选择对比稿或粘贴一段 AI 修改稿开始审稿。') + button('paste', '粘贴修改稿', 'primary') + button('compare', '选择对比稿') + '</div>' : ''}
  ${reviewBar(h, hs, st, done, later)}</div><div id="drawer" hidden></div></div>`;
   reviewPanel(panel, true);
   updateScope();
@@ -2140,6 +2147,7 @@ function review() {
     if (!currentPanes?.isConnected || tab !== 1 || compareOverview || rightOnlyId || st !== view.st) return;
     align();
     bindReviewScroll(st);
+    positionFloat();
   });
 }
 function newIndex(i) {
@@ -2288,10 +2296,17 @@ function reviewTools() {
     )
   );
 }
-function extraLine() {
+function extraLine(notesCount = 0) {
   const b = (a, label, tip = '') => button(a, label, 'plain', '', tip);
   return (
-    '<div class="line-tools">' + reviewTools() + b('fontDown', 'A−', '减小字号') + b('fontUp', 'A＋', '增大字号') +
+    '<div class="line-tools">' +
+    button('sync', S.sync ? '同步滚动 ✓' : '独立滚动', 'plain', '', '双栏同步滚动') +
+    reviewTools() +
+    b('clean', '净屏', '只显示对比栏，按 Esc 退出') +
+    b('ref', '查阅', '查阅其他预设条目') +
+    (notesCount ? button('readNotes', '批注 ' + notesCount, 'plain') : '') +
+    b('paste', '粘贴新稿', '粘贴一段新文字作为修改稿') +
+    b('fontDown', 'A−', '减小字号') + b('fontUp', 'A＋', '增大字号') +
     b('swap', '左右换位', '交换查看方向，不互换正文') +
     b('manual', '指定对应段落') +
     b('unpair', '恢复自动配对') +
@@ -2312,11 +2327,15 @@ function extraLine() {
     '</div>'
   );
 }
+let moreActionsOpen = false;
 function reviewBar(h, hs, st, done, later) {
   const d = view.r.d;
+  const scope = st.scope || 'diff';
+  const kept = done - later;
+  const todo = hs.length - done;
   let next;
-  if (hs.length !== done) {
-    next = button('next', '下一处', pendingResult() && recent.next >= 0 ? 'primary' : 'soft', '', '前往下一处未审差异（Alt + ↓）');
+  if (todo > 0) {
+    next = button('next', '下一处 ↓', pendingResult() && recent.next >= 0 ? 'primary' : 'plain', '', '下一处未审差异（J 或 Alt+↓）');
   } else if (d) {
     const rows = auditedRows(d);
     next = entryNavigation(nextEntry(rows), true, rows.find(matchRow)?.progress);
@@ -2326,46 +2345,42 @@ function reviewBar(h, hs, st, done, later) {
       ? button('next', target.label, 'primary', '', target.tip || target.label)
       : '<small class="review-end" role="status">' + target.label + '</small>';
   }
+  const scopePills = [
+    ['diff', '本处'],
+    ['sentence', '本句'],
+    ['paragraph', '本段'],
+    ['whole', view.part ? '选区' : '整条'],
+  ].map(([k, lbl]) => button('setScope', lbl, scope === k ? 'on' : 'plain', k, '切换操作范围：' + lbl)).join('');
   return (
-    readback() + '<div id="scopeInfo" aria-live="polite"></div><div class="bar actions">' +
-    (h
-      ? button(
-          'keep',
-          st.marks[h.key] === 'keep' ? '取消保留' : '保留并跳过',
-          'plain',
-          '',
-          '当前范围内的差异标为已审，不改正文',
-        ) +
-        button(
-          'later',
-          st.marks[h.key] === 'later' ? '取消待复看' : '标记待复看',
-          'plain',
-          '',
-          '标记并转到下一处未审差异',
-        ) : '') +
-    (hs.length ?
-        button('nextTodo', '未审 ' + (hs.length - done), 'plain', '', '跳到下一处未审差异') +
-        button('jumpKeep', '已保留 ' + (done - later), 'plain', '', '逐处查看有意保留的原文') +
-        button('revisit', '待复看 ' + later, later ? 'soft' : 'plain', '', '循环回到标记的差异')
-      : '') +
-    '<i></i><div class="review-jump">' + button('prev', '上一处', 'plain', '', '回到上一处差异') + '<small>操作范围</small>' +
-    sel(
-      'scope',
-      [
-        ['diff', '当前框选差异'],
-        ['sentence', '当前句'],
-        ['paragraph', '当前段'],
-        ['selection', '手动选区'],
-        ['whole', view.part ? '本次对比范围' : '整条正文'],
-      ],
-      st.scope || 'diff',
-    ) +
-    button('reverse', '原文 → 修改稿', '', '', '用原文覆盖修改稿的指定范围') +
-    button('exchange', '互换选区', 'soft', '', '左右各拖选一段，一次交换两段内容') +
-    '<div class="review-advance">' +
-    button('use', '修改稿 → 原文', 'primary', '', '将修改稿写入原文的指定范围') +
-    (h?.type === '移动' && h.also ? button('both', '位置和文字都用修改稿') : '') +
-    '<span class="review-next">' + next + '</span></div></div></div>'
+    readback() +
+    '<div id="scopeInfo" aria-live="polite"></div>' +
+    '<div id="reviewMore" class="more-pop"' + (moreActionsOpen ? '' : ' hidden') + '>' +
+      button('reverse', '原文 → 修改稿', 'plain', '', '用左侧原文覆盖右侧修改稿') +
+      button('exchange', '⇄ 互换选区', 'plain', '', '左右各拖选一段后同时对调') +
+      (h?.type === '移动' && h.also ? button('both', '位置和文字都用修改稿', 'plain') : '') +
+      '<span class="shortcut-tip">快捷键：<b>A</b> 采纳 · <b>X</b> 保留 · <b>F</b> 稍后 · <b>E</b> 微调 · <b>J/K</b> 切换 · <b>Ctrl+Z</b> 撤销</span>' +
+    '</div>' +
+    '<div class="bar actions">' +
+    '<div class="progress-chips">' +
+      (hs.length ?
+        button('nextTodo', '未审 ' + todo, todo ? 'soft' : 'plain', '', '跳到下一处未审差异') +
+        (later ? button('revisit', '待复看 ' + later, 'soft', '', '循环查看标记待复看的差异') : '') +
+        (kept ? button('jumpKeep', '已保留 ' + kept, 'plain', '', '逐处查看有意保留的原文') : '')
+      : '<small class="review-end">无差异</small>') +
+    '</div>' +
+    '<i></i>' +
+    '<div class="review-jump">' +
+      button('prev', '↑', 'plain', '', '上一处差异（K 或 Alt+↑）') +
+      '<input type="hidden" id="scope" value="' + esc(scope) + '">' +
+      '<div class="seg-group scope-pills" role="group" aria-label="操作范围">' + scopePills + '</div>' +
+      '<div class="review-advance">' +
+        button('use', '✓ 采纳', 'primary', '', '采用修改稿写入原文（快捷键 A）') +
+        (h ? button('keep', st.marks[h.key] === 'keep' ? '取消保留' : '✕ 保留', 'soft', '', '保留原文并跳过（快捷键 X）') : '') +
+        (h ? button('later', st.marks[h.key] === 'later' ? '取消稍后' : '⚑', 'plain', '', '标记待复看（快捷键 F）') : '') +
+        '<span class="review-next">' + next + '</span>' +
+      '</div>' +
+      button('toggleMore', '更多 ▾', moreActionsOpen ? 'soft' : 'plain', '', '反向写入、互换选区与快捷键说明') +
+    '</div></div>'
   );
 }
 function fragments(side) {
@@ -2427,22 +2442,138 @@ function showRange(side, [l, r]) {
     '</span>'
   );
 }
+let floatRaf = 0;
+function scheduleFloat() {
+  if (floatRaf) return;
+  floatRaf = requestAnimationFrame(() => {
+    floatRaf = 0;
+    positionFloat();
+  });
+}
+function renderFloat(useLabel, useDisabled) {
+  const el = $('#diffFloat');
+  if (!el) return;
+  const nav = $('.review-nav');
+  if (writing || !view.st || view.r.missing || nav?.dataset.panel === 'clean') {
+    el.hidden = true;
+    return;
+  }
+  const scope = view.st.scope || 'diff';
+  const h = view.h;
+  if (scope === 'selection') {
+    const la = currentRange('a'), lb = currentRange('b');
+    if (!la && !lb) { el.hidden = true; return; }
+    if (la && lb) {
+      el.innerHTML =
+        button('use', '✓ 右替换左', 'primary', '', '用右侧选区替换左侧选区') +
+        button('exchange', '⇄ 互换', 'plain', '', '交换左右选区') +
+        button('clearRange', '✕', 'plain', '', '取消手动选区');
+    } else if (lb) {
+      el.innerHTML =
+        button('copyRight', '复制选文', 'soft', '', '复制修改稿选中文字') +
+        '<small class="float-tip">再框选左侧可替换</small>' +
+        button('clearRange', '✕', 'plain', '', '取消选区');
+    } else {
+      el.innerHTML =
+        button('copy', '复制', 'soft', '', '复制原文选中文字') +
+        button('savePiece', '★ 收藏', 'plain', '', '收藏到资料库') +
+        button('clearRange', '✕', 'plain', '', '取消选区');
+    }
+    el.hidden = false;
+    scheduleFloat();
+    return;
+  }
+  if (!h || pendingResult()) {
+    el.hidden = true;
+    return;
+  }
+  const kept = view.st.marks[h.key] === 'keep';
+  const flagged = view.st.marks[h.key] === 'later';
+  el.innerHTML =
+    `<button type="button" data-act="use" class="primary" ${useDisabled ? 'disabled' : ''} title="采用修改稿写入原文（快捷键 A）">${esc(useLabel)}</button>` +
+    (h.type === '移动' && h.also && !useDisabled ? button('both', '移位并改字', 'soft', '', '同时采用位置和文字修改') : '') +
+    button('keep', kept ? '取消保留' : '✕ 保留', kept ? 'soft' : 'plain', '', '保留原文并跳过（快捷键 X）') +
+    (!lockedSide('a') ? button('quickEdit', '✎ 改', 'plain', '', '直接在左侧原位微调（快捷键 E）') : '') +
+    button('later', '⚑', flagged ? 'soft' : 'plain', '', '标记待复看（快捷键 F）') +
+    '<span class="float-sep"></span>' +
+    button('prev', '↑', 'plain', '', '上一处（K）') +
+    button('next', '↓', 'plain', '', '下一处（J）');
+  el.hidden = false;
+  scheduleFloat();
+}
+function positionFloat() {
+  const el = $('#diffFloat'), col = $('.col.review'), panes = $('.review .panes');
+  if (!el || el.hidden || !col || !panes) return;
+  const colRect = col.getBoundingClientRect();
+  const panesRect = panes.getBoundingClientRect();
+  let targetRect = null;
+  const scope = view.st?.scope || 'diff';
+  if (scope === 'selection') {
+    const selObj = shadow.getSelection?.() || window.getSelection();
+    if (selObj?.rangeCount && !selObj.isCollapsed) {
+      const r = selObj.getRangeAt(0).getBoundingClientRect();
+      if (r.width || r.height) targetRect = r;
+    }
+  }
+  if (!targetRect) {
+    const sideOrder = readSide === 'a' ? ['a'] : readSide === 'b' ? ['b'] : ['b', 'a'];
+    for (const side of sideOrder) {
+      const pane = $('#' + side);
+      const m = pane?.querySelector('.active');
+      if (!pane || !m) continue;
+      const pr = pane.getBoundingClientRect();
+      const mr = m.getBoundingClientRect();
+      if (mr.bottom < pr.top + 4 || mr.top > pr.bottom - 4) continue;
+      targetRect = mr;
+      break;
+    }
+  }
+  if (!targetRect) {
+    el.style.opacity = '0';
+    el.style.pointerEvents = 'none';
+    return;
+  }
+  el.style.opacity = '1';
+  el.style.pointerEvents = 'auto';
+  const fw = el.offsetWidth || 260;
+  const fh = el.offsetHeight || 36;
+  let top = targetRect.top - colRect.top - fh - 8;
+  const minTop = panesRect.top - colRect.top + 38;
+  const maxTop = panesRect.bottom - colRect.top - fh - 8;
+  if (top < minTop) top = targetRect.bottom - colRect.top + 8;
+  top = Math.max(minTop, Math.min(maxTop, top));
+  let left = targetRect.left - colRect.left + targetRect.width / 2 - fw / 2;
+  const minLeft = panesRect.left - colRect.left + 8;
+  const maxLeft = panesRect.right - colRect.left - fw - 8;
+  left = Math.max(minLeft, Math.min(maxLeft, left));
+  el.style.top = Math.round(top) + 'px';
+  el.style.left = Math.round(left) + 'px';
+}
 function updateScope() {
   const hint = $('#scopeInfo');
   if (!hint) return;
   paintResult();
-  const btn = (a) => $('[data-act="' + a + '"]'),
+  const btn = (a) => $('.review .actions [data-act="' + a + '"]') || $('#reviewMore [data-act="' + a + '"]') || $('[data-act="' + a + '"]'),
     useBtn = btn('use'),
     rev = btn('reverse'),
     ex = btn('exchange');
   const scope = state().scope || 'diff',
     h = view.h;
-  const label = { diff: '本处', sentence: '本句', paragraph: '本段', selection: '选区', whole: '全部' }[
+  if ($('#scope')) $('#scope').value = scope;
+  for (const p of all('.scope-pills [data-act="setScope"]')) {
+    const on = p.dataset.k === scope;
+    p.classList.toggle('on', on);
+    p.classList.toggle('plain', !on);
+  }
+  const label = { diff: '本处', sentence: '本句', paragraph: '本段', selection: '选区', whole: '整条' }[
     scope
   ];
   if (h && btn('keep')) {
-    btn('keep').textContent = state().marks[h.key] === 'keep' ? '取消保留' : '保留' + label + '并跳过';
-    btn('later').textContent = state().marks[h.key] === 'later' ? '取消待复看' : '标记待复看';
+    btn('keep').textContent = state().marks[h.key] === 'keep' ? '取消保留' : (scope === 'diff' ? '✕ 保留' : '✕ 保留' + label);
+    if (btn('later')) {
+      btn('later').classList.toggle('soft', state().marks[h.key] === 'later');
+      btn('later').classList.toggle('plain', state().marks[h.key] !== 'later');
+    }
   }
   for (const a of ['fastFormat', 'insertSelect']) if (btn(a)) btn(a).disabled = !!lockedSide('a');
   const undoLeft = $('.review [data-act="undo"]');
@@ -2453,11 +2584,16 @@ function updateScope() {
   if (btn('swap')) btn('swap').disabled = !view.r.d || !view.r.p || !!view.part;
 
   const move = h?.type === '移动' && !['selection', 'whole'].includes(scope);
-  useBtn.textContent = move ? '原文按修改稿移位' : '修改稿 → 原文';
-  rev.textContent = '原文 → 修改稿';
-  rev.title = '用左侧原文替换右侧框内文字';
-  useBtn.title = move ? '把原文段落移到修改稿对应位置' : '用右侧修改稿替换左侧框内文字';
-  ex.hidden = scope !== 'selection';
+  let useText = move ? '✓ 移位' : '✓ 采纳';
+  if (useBtn) {
+    useBtn.textContent = useText;
+    useBtn.title = move ? '把原文段落移到修改稿对应位置（快捷键 A）' : '用右侧修改稿替换左侧框内文字（快捷键 A）';
+  }
+  if (rev) {
+    rev.textContent = '原文 → 修改稿';
+    rev.title = '用左侧原文替换右侧框内文字';
+  }
+  if (ex) ex.hidden = scope !== 'selection';
   const both = btn('both');
   if (both) {
     both.hidden = !move;
@@ -2466,42 +2602,49 @@ function updateScope() {
   if (pendingResult() && !h && !['selection','whole'].includes(scope)) {
     hint.innerHTML = '<span>' + (recent.next < 0 ? (view.hs.some(z => !view.st.marks[z.key]) ? '本条还有未审差异，点「未审」回看。' : ($('.review-next button') ? '正文已核对，点右下角按钮继续下一条。' : '没有下一处未审差异。')) : '下一处 · '+esc(changeCaption(view.hs[recent.next]))+'　'+(recent.undo ? '点「下一处」返回。' : '点「下一处」可直接前往。')) + '</span>';
     paintRanges();
-    useBtn.disabled = rev.disabled = ex.disabled = true;
+    if (useBtn) useBtn.disabled = true;
+    if (rev) rev.disabled = true;
+    if (ex) ex.disabled = true;
+    renderFloat(useText, true);
     return;
   }
   try {
-    if (view.r.missing) throw Error('请选择修改稿条目，或粘贴修改稿。');
+    if (view.r.missing) throw Error('');
     if (writing?.unmatched && scope === 'diff') throw Error('此处已相同或被忽略，点完成修改重新核对。');
     const pair = ranges(scope),
       [l, r] = pair;
-    hint.innerHTML = showRange('a', l) + showRange('b', r);
+    hint.innerHTML = scope === 'selection' ? showRange('a', l) + showRange('b', r) : '';
     paintRanges(pair);
-    useBtn.disabled = !!lockedSide('a');
-    rev.disabled = !!lockedSide('b') || move;
-    ex.disabled = !!(rev.disabled || useBtn.disabled || !currentRange('a') || !currentRange('b'));
+    const leftLocked = !!lockedSide('a');
+    if (useBtn) useBtn.disabled = leftLocked;
+    if (rev) rev.disabled = !!lockedSide('b') || move;
+    if (ex) ex.disabled = !!(rev?.disabled || leftLocked || !currentRange('a') || !currentRange('b'));
     if (l[0] === l[1] && r[0] !== r[1]) {
-      useBtn.textContent = '补到原文';
-      useBtn.title = '把右侧框内文字补到左侧空位';
-      rev.textContent = '删除修改稿选文';
-      rev.title = '只删除右侧框内文字';
+      useText = '✓ 补入';
+      if (useBtn) { useBtn.textContent = useText; useBtn.title = '把右侧新增文字补入原文（快捷键 A）'; }
+      if (rev) { rev.textContent = '删除修改稿选文'; rev.title = '只删除右侧框内文字'; }
     } else if (r[0] === r[1] && l[0] !== l[1]) {
-      useBtn.textContent = '删除原文选文';
-      useBtn.title = '只删除左侧框内文字';
-      rev.textContent = '补到修改稿';
-      rev.title = '把左侧框内文字补到右侧空位';
+      useText = '✓ 删去';
+      if (useBtn) { useBtn.textContent = useText; useBtn.title = '删去原文多余文字（快捷键 A）'; }
+      if (rev) { rev.textContent = '补到修改稿'; rev.title = '把左侧文字补到右侧空位'; }
     } else if (!move) {
-      useBtn.textContent = '替换原文';
-      rev.textContent = '替换修改稿';
+      useText = scope === 'diff' ? '✓ 采纳' : '✓ 采纳' + label;
+      if (useBtn) useBtn.textContent = useText;
+      if (rev) rev.textContent = '原文 → 修改稿';
     }
     if (scope === 'whole') {
-      useBtn.textContent = view.part ? '覆盖原文选区' : '覆盖整条原文';
-      rev.textContent = view.part ? '覆盖修改稿选区' : '覆盖整条修改稿';
+      useText = view.part ? '✓ 覆盖选区' : '✓ 覆盖整条';
+      if (useBtn) useBtn.textContent = useText;
+      if (rev) rev.textContent = view.part ? '覆盖修改稿选区' : '覆盖整条修改稿';
     }
+    renderFloat(useText, leftLocked);
   } catch (e) {
     paintRanges();
     hint.textContent = e.message;
-    useBtn.disabled = rev.disabled = ex.disabled = true;
-    paintRanges();
+    if (useBtn) useBtn.disabled = true;
+    if (rev) rev.disabled = true;
+    if (ex) ex.disabled = true;
+    renderFloat(useText, true);
   }
 }
 function selectMark(i, automatic = false) {
@@ -2518,7 +2661,8 @@ function selectMark(i, automatic = false) {
     const {hs, st} = view;
     const old = $('.review .actions');
     $('#readback')?.remove();
-    $('#scopeInfo').remove();
+    $('#scopeInfo')?.remove();
+    $('#reviewMore')?.remove();
     old.outerHTML = reviewBar(h, hs, st, hs.filter(z => st.marks[z.key]).length, hs.filter(z => st.marks[z.key] === 'later').length);
     if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin',button('undoExchange','撤销互换','soft'));
     $('#diffJump').innerHTML = opt(jumpOptions(hs, st),i);
@@ -2527,7 +2671,7 @@ function selectMark(i, automatic = false) {
       el.disabled = true;
     }
   }
-  $('#scope').value = view.st.scope || 'diff';
+  if ($('#scope')) $('#scope').value = view.st.scope || 'diff';
   $('#diffJump').value = i;
   all('.difftext [data-idx]').forEach((el) => el.classList.toggle('active', +el.dataset.idx === i));
   updateScope();
@@ -2662,7 +2806,7 @@ function endWriting(repaint = true) {
   el.removeAttribute('contenteditable');
   const b = $('[data-act=writeSide][data-k=' + side + ']');
   if (b) {
-    b.textContent = '双击修改';
+    b.textContent = '✎ 编辑';
     b.classList.remove('soft');
   }
   finish();
@@ -5424,7 +5568,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.3',
+    '设置 · 浮生录·校墨 1.3.4',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5604,7 +5748,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.3</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.4</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6281,6 +6425,37 @@ async function act(a, k, e) {
       return exchange();
     case 'undoExchange':
       return undoExchange();
+    case 'toggleAutoNext':
+      S.autoNext = S.autoNext === false;
+      review();
+      schedule();
+      return toast(S.autoNext ? '已开启连审：采纳后自动跳到下一处' : '已关闭连审：采纳后停在原处');
+    case 'setScope':
+      state().scope = k;
+      delete state().draft;
+      updateScope();
+      schedule();
+      return;
+    case 'toggleMore':
+      moreActionsOpen = !moreActionsOpen;
+      if ($('#reviewMore')) $('#reviewMore').hidden = !moreActionsOpen;
+      if ($('[data-act="toggleMore"]')) {
+        $('[data-act="toggleMore"]').classList.toggle('soft', moreActionsOpen);
+        $('[data-act="toggleMore"]').classList.toggle('plain', !moreActionsOpen);
+      }
+      return;
+    case 'quickEdit':
+      return act('writeSide', 'a', e);
+    case 'clearRange':
+      lastRange = {};
+      (shadow.getSelection?.() || window.getSelection())?.removeAllRanges?.();
+      state().scope = 'diff';
+      updateScope();
+      return;
+    case 'copyRight': {
+      const rg = currentRange('b');
+      return rg ? copy(view.b.slice(...rg)) : toast('请先选中修改稿文字');
+    }
     case 'use':
       return use();
     case 'both':
@@ -6898,6 +7073,7 @@ document.addEventListener(
       if($('#layer .naming-box input:disabled'))return;
       if (!$('#layer').hidden) dismiss();
       else if (!$('#dock').hidden) undock();
+      else if (moreActionsOpen) { moreActionsOpen = false; if ($('#reviewMore')) $('#reviewMore').hidden = true; }
       else if ($('.review-nav')?.dataset.panel) reviewPanel('');
       else if (refOpen) {
         refOpen = false;
@@ -6938,18 +7114,36 @@ document.addEventListener(
       tab === 1 &&
       !compareOverview &&
       !rightOnlyId &&
-      e.altKey &&
-      ['ArrowUp', 'ArrowDown'].includes(e.key) &&
       $('#layer').hidden
     ) {
-      e.preventDefault();
-      endWriting();
-      step(e.key === 'ArrowUp' ? -1 : 1);
+      if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        endWriting();
+        step(e.key === 'ArrowUp' ? -1 : 1);
+      } else if (!writing && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes(shadow.activeElement?.tagName)) {
+        if (w.undo?.length) {
+          e.preventDefault();
+          act('undo', '', e).catch(warn);
+        }
+      } else if (!writing && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes(shadow.activeElement?.tagName)) {
+        const k = e.key.toLowerCase();
+        if (k === 'j') { e.preventDefault(); step(1); }
+        else if (k === 'k') { e.preventDefault(); step(-1); }
+        else if (k === 'a' && view.h && !lockedSide('a')) { e.preventDefault(); act('use', '', e).catch(warn); }
+        else if ((k === 'x' || k === 's') && view.h) { e.preventDefault(); markReview('keep'); }
+        else if (k === 'f' && view.h) { e.preventDefault(); markReview('later'); }
+        else if (k === 'e' && !lockedSide('a')) { e.preventDefault(); act('quickEdit', '', e).catch(warn); }
+      }
     }
   },
   true,
 );
 shadow.addEventListener('keydown', (e) => e.stopPropagation());
+window.addEventListener('resize', () => {
+  if (!root.hidden && tab === 1 && !compareOverview) scheduleFloat();
+});
 window.addEventListener('pagehide', () => {
   if (!root.hidden) {
     finish();

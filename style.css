@@ -517,30 +517,49 @@ main,
 }
 mark {
   color: var(--newink);
-  background: var(--new);
-  border-bottom: 2px solid;
+  background: color-mix(in srgb, var(--new) 58%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--newink) 32%, transparent);
   font: inherit;
-  border-radius: 3px;
+  padding: 1px 2px;
+  border-radius: 4px;
   cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+mark:hover {
+  background: var(--new);
 }
 mark.old {
-  background: var(--old);
+  background: color-mix(in srgb, var(--old) 58%, transparent);
   color: var(--oldink);
-  border-bottom: 2px dashed;
+  border-bottom: 1px dashed color-mix(in srgb, var(--oldink) 38%, transparent);
+}
+mark.old:hover {
+  background: var(--old);
 }
 mark.done {
   background: transparent;
-  color: var(--muted);
+  color: inherit;
+  border-bottom: 1px dotted color-mix(in srgb, var(--muted) 32%, transparent);
 }
 mark.moved {
   color: var(--fg);
-  background: var(--soft);
-  border-bottom: 1px dotted;
+  background: color-mix(in srgb, var(--soft) 72%, transparent);
+  border-bottom: 1px dotted color-mix(in srgb, var(--main) 45%, transparent);
 }
-mark.active,
+mark.active {
+  background: var(--new);
+  border-bottom-color: transparent;
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--main);
+  position: relative;
+  z-index: 2;
+}
+mark.old.active {
+  background: var(--old);
+}
 .jump.active {
-  outline: 1px solid currentColor;
+  outline: 2px solid var(--main);
   outline-offset: 2px;
+  border-radius: 3px;
 }
 mark.zero:before,
 .jump:before {
@@ -2361,4 +2380,138 @@ button:disabled {
 @media(max-width:850px){
   #app .review .actions > .review-jump {width:100%}
   #app .review .review-next {width:105px}
+}
+
+
+/* ===== v1.3.4 顺流审稿体验优化 ===== */
+.col.review {
+  position: relative;
+}
+.pane-badge {
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.pane-badge.a {
+  background: color-mix(in srgb, var(--old) 78%, transparent);
+  color: var(--oldink);
+}
+.pane-badge.b {
+  background: color-mix(in srgb, var(--new) 78%, transparent);
+  color: var(--newink);
+}
+.seg-group {
+  display: inline-flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--line) 42%, transparent);
+  padding: 2px;
+  border-radius: 8px;
+  gap: 2px;
+}
+#app .seg-group button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+#app .seg-group button:hover {
+  color: var(--fg);
+}
+#app .seg-group button.on {
+  background: var(--paper);
+  color: var(--main);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+#app .review #scopeInfo:empty {
+  display: none;
+}
+#app .review #scopeInfo {
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 13px;
+  padding: 4px 12px;
+}
+.progress-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.more-pop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.shortcut-tip {
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 12px;
+}
+.shortcut-tip b {
+  color: var(--fg);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-weight: 600;
+  font-size: 11px;
+}
+.diff-float {
+  position: absolute;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--main) 30%, var(--line));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+  transition: opacity 0.12s ease, top 0.1s ease, left 0.1s ease;
+  max-width: calc(100% - 16px);
+}
+#app .diff-float button {
+  font-size: 12.5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.diff-float .float-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.diff-float .float-tip {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.review-nav[data-panel="clean"] ~ .body #diffFloat,
+.review-nav[data-panel="clean"] ~ .body #reviewMore {
+  display: none !important;
+}
+@media (max-width: 850px) {
+  .diff-float {
+    padding: 3px 5px;
+    gap: 3px;
+  }
+  #app .diff-float button {
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+  .shortcut-tip {
+    display: none;
+  }
 }
