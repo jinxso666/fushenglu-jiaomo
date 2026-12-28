@@ -89,17 +89,23 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g.jm120-gs-plain{border:0!important;background:transparent!important;opacity:.88}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep):not(.jm120-hide){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)!important;align-items:center!important;column-gap:6px!important}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) [data-pm-name],#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) [data-pm-name]{grid-column:2!important;grid-row:1!important;justify-self:center!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;min-width:0!important}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-left-ico{grid-column:1!important;grid-row:1!important;justify-self:start!important}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{grid-column:3!important;grid-row:1!important;justify-self:end!important}
-    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{grid-column:1!important;grid-row:1!important;justify-self:start!important;flex-direction:row-reverse!important}
-    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-left-ico{grid-column:3!important;grid-row:1!important;justify-self:end!important;margin-right:0!important;margin-left:4px!important}
+    #completion_prompt_manager_list li.jm120-sep-fold{cursor:pointer!important;user-select:none}
+    #completion_prompt_manager_list li.jm120-sep-fold [data-pm-name]{gap:5px!important}
+    #completion_prompt_manager_list li.jm120-sep-fold .jm120-garr{font-size:.82em;opacity:.72;flex:none}
+    #completion_prompt_manager_list li.jm120-sep-fold .jm120-gcnt{font-size:.74em;font-weight:500;opacity:.55;padding:0 5px;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent);flex:none}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep):not(.jm120-hide){display:grid!important;grid-template-columns:2.8em minmax(0,1fr) minmax(0,auto) minmax(0,1fr) 2.8em!important;align-items:center!important;column-gap:4px!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-title,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-title{grid-column:3!important;grid-row:1!important;justify-self:center!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;width:auto!important;max-width:100%!important;min-width:0!important;margin:0!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-drag{grid-column:1!important;grid-row:1!important;justify-self:start!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-ctrl{grid-column:4!important;grid-row:1!important;justify-self:end!important;display:inline-flex!important;align-items:center!important;gap:5px!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-tok{grid-column:5!important;grid-row:1!important;justify-self:end!important;text-align:right!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-tok{grid-column:1!important;grid-row:1!important;justify-self:start!important;text-align:left!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-ctrl{grid-column:2!important;grid-row:1!important;justify-self:start!important;display:inline-flex!important;align-items:center!important;flex-direction:row-reverse!important;gap:5px!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-drag{grid-column:5!important;grid-row:1!important;justify-self:end!important;margin-right:0!important;margin-left:4px!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-note,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-note{grid-column:1/-1!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep){flex-direction:row-reverse!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{flex-direction:row-reverse!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) [data-pm-name]{flex:1 1 auto!important;min-width:0!important;text-align:right!important;justify-content:flex-end!important;display:flex!important;align-items:center!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-left-ico{margin-right:0!important;margin-left:4px!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep):not(.jm120-hide){flex-direction:row-reverse!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-ctrl{flex-direction:row-reverse!important;display:inline-flex!important;align-items:center!important;gap:5px!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-title{flex:1 1 auto!important;min-width:0!important;text-align:right!important;justify-content:flex-end!important;display:flex!important;align-items:center!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-drag{margin-right:0!important;margin-left:4px!important}
     #completion_prompt_manager_list.jm120-has-bg{position:relative;background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important;border-radius:12px!important;padding:10px 8px!important;overflow:hidden}
     #completion_prompt_manager_list.jm120-has-bg li{text-shadow:0 1px 4px rgba(0,0,0,.55)}
     #completion_prompt_manager_list[data-jm-txta] li [data-pm-name],#completion_prompt_manager_list li.jm120-txta [data-pm-name]{opacity:var(--jm120-row-txta,var(--jm120-txta,1))!important;transition:opacity .16s ease}
@@ -310,6 +316,15 @@ export function mountLook(config, previewRoot) {
       menu.replaceChildren(head);
       if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
+    const visibleIds = new Set(rows.filter((li) => !get(li).hidden).map((li) => li.dataset.pmIdentifier));
+    const headGroups = new Map();
+    for (const li of rows) {
+      const r = get(li);
+      if (r.hidden || !r.group || !r.gHead || !visibleIds.has(r.gHead)) continue;
+      const rec = headGroups.get(r.gHead) || { group: r.group, count: 0, gStyle: r.gStyle, gAlign: r.gAlign, tint: r.tint, gBg: r.gBg };
+      rec.count++;
+      headGroups.set(r.gHead, rec);
+    }
     let previous = null, prevMenuGroup = null;
     for (const li of rows) {
       const r = get(li);
@@ -385,7 +400,27 @@ export function mountLook(config, previewRoot) {
         add(li, 'hide');
         continue;
       }
-      if (r.group && r.group !== previous) {
+      const boundGrp = headGroups.get(li.dataset.pmIdentifier);
+      if (boundGrp && title) {
+        const closed = folds.has(boundGrp.group);
+        add(li, 'sep-fold');
+        const arr = owned(node('span', 'jm120-garr', closed ? '▸' : '▾'));
+        const cnt = owned(node('small', 'jm120-gcnt', String(boundGrp.count)));
+        title.prepend(arr);
+        title.append(cnt);
+        const onFoldClick = (ev) => {
+          if (ev.target.closest?.('.prompt-manager-edit-action,.prompt-manager-detach-action,.fa-ellipsis,.fa-pencil')) return;
+          if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (folds.has(boundGrp.group)) folds.delete(boundGrp.group);
+          else folds.add(boundGrp.group);
+          draw();
+        };
+        li.addEventListener('click', onFoldClick, true);
+        clean.push(() => li.removeEventListener('click', onFoldClick, true));
+      }
+      if (r.group && r.group !== previous && !(r.gHead && headGroups.has(r.gHead))) {
         const closed = folds.has(r.group);
         let blockCount = 0;
         const startIdx = rows.indexOf(li);
@@ -426,6 +461,16 @@ export function mountLook(config, previewRoot) {
         add(li, 'sep');
         if (r.hStyle) add(li, 'hs-' + r.hStyle);
         if (r.hAlign) add(li, 'ha-' + r.hAlign);
+      } else {
+        const kids = [...li.children].filter((c) => !c.classList.contains('jm120-note'));
+        const titleEl = title && kids.includes(title) ? title : kids.find((c) => c.hasAttribute('data-pm-name') || c.querySelector('[data-pm-name]'));
+        if (titleEl) add(titleEl, 'c-title');
+        const ctrlEl = kids.find((c) => c !== titleEl && (c.matches('.prompt_manager_prompt_controls,.completion_prompt_manager_prompt_controls') || c.querySelector('.prompt-manager-toggle-action,.prompt-manager-edit-action,.fa-ellipsis')));
+        if (ctrlEl) add(ctrlEl, 'c-ctrl');
+        const tokEl = kids.find((c) => c !== titleEl && c !== ctrlEl && (c.matches('.prompt_manager_prompt_tokens,.completion_prompt_manager_prompt_tokens,.prompt-manager-prompt-tokens') || /^\s*(\d+|-)\s*$/.test(c.textContent || '')));
+        if (tokEl) add(tokEl, 'c-tok');
+        const dragEl = kids.find((c) => c !== titleEl && c !== ctrlEl && c !== tokEl);
+        if (dragEl) add(dragEl, 'c-drag');
       }
       if (r.bg) {
         add(li, 'bg');
@@ -673,7 +718,7 @@ export function mountLook(config, previewRoot) {
 const marker = '// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ';
 const sections = {
   style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider', 'bgAlpha', 'textAlpha', 'heading', 'hStyle', 'hAlign'],
-  group: ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign'],
+  group: ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign', 'gHead'],
   hide: ['hidden'],
   notes: ['note'],
   quick: ['quick'],
@@ -713,6 +758,7 @@ function safeRow(raw) {
     delete out.gBg;
     delete out.gStyle;
     delete out.gAlign;
+    delete out.gHead;
   }
   return out;
 }
@@ -931,57 +977,89 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <div class="lk-frame"><div id="lk-preview"></div></div>
    <div class="lk-help" id="lk-hint"></div></section>
    <section class="lk-right">
-   <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
-   <div id="lk-edit"></div>
-   <div class="lk-line"><b>整体风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
-   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('cleanIcons', '精简两侧图标', look.cleanIcons !== false)}</div>
-     <div class="lk-sublabel">标题与开关位置</div>
-     <div class="lk-styles">${[['left','左标·右开'],['center','中标·右开'],['flip','左开·右标'],['flipCenter','左开·中标']].map(([k,t]) => `<button type="button" data-look-layout="${k}" class="${(look.rowLayout||(look.centerTitle?'center':'left'))===k?'on':''}">${t}</button>`).join('')}</div>
-     <div class="lk-pair">
-       <select id="look-noteMode" aria-label="标注显示方式">
-         <option value="hide" ${(look.noteMode||'hide')==='hide'?'selected':''}>标注：默认隐藏（悬停展开）</option>
-         <option value="one" ${look.noteMode==='one'?'selected':''}>标注：单行略览</option>
-         <option value="show" ${look.noteMode==='show'?'selected':''}>标注：始终展开</option>
-       </select>
-       <select id="look-noteAlign" aria-label="标注对齐">
-         <option value="" ${!look.noteAlign?'selected':''}>标注对齐：随标题</option>
-         <option value="center" ${look.noteAlign==='center'?'selected':''}>标注：居中</option>
-         <option value="left" ${look.noteAlign==='left'?'selected':''}>标注：靠左</option>
-         <option value="right" ${look.noteAlign==='right'?'selected':''}>标注：靠右</option>
-       </select>
-     </div>
-     <div class="lk-sublabel">两侧按钮样式</div>
-     <div class="lk-styles">${[['soft','柔和微光'],['pill','圆润胶囊'],['crystal','琉璃晶点'],['ink','水墨素雅'],['minimal','极简隐形']].map(([k,t]) => `<button type="button" data-look-btn="${k}" class="${(look.btnStyle||'soft')===k?'on':''}">${t}</button>`).join('')}</div>
-     <label class="lk-range"><span>底色透明度</span><input type="range" id="look-bgAlpha" min="0" max="100" value="${Math.round((look.bgAlpha ?? 1) * 100)}"><small id="look-bgAlphaVal">${Math.round((look.bgAlpha ?? 1) * 100)}%</small></label>
-     <label class="lk-range"><span>文字透明度</span><input type="range" id="look-textAlpha" min="20" max="100" value="${Math.round((look.textAlpha ?? 1) * 100)}"><small id="look-textAlphaVal">${Math.round((look.textAlpha ?? 1) * 100)}%</small></label>
+   <div class="lk-rtabs" role="tablist" aria-label="美化配置分区">
+     <button type="button" data-rtab="global" class="on" role="tab">① 整体定调</button>
+     <button type="button" data-rtab="entry" role="tab">② 条目精修</button>
+     <button type="button" data-rtab="org" role="tab">③ 分组与规则</button>
    </div>
-   <details class="lk-fold lk-bg-fold" ${look.bgImg ? 'open' : ''}><summary><span>整张列表背景图</span><small>${look.bgImg ? '已设置' : '可铺整张画卷'}</small></summary>
-     <div class="lk-fold-body">
-       <div class="lk-upload-row">
-         <button type="button" data-look="uploadBg" class="soft">＋ 上传背景大图</button>
-         <button type="button" data-look="clearBg">清除背景图</button>
+   <div class="lk-rp" data-rp="global">
+     <div class="lk-line"><b>基础风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
+     <div class="lk-line"><b>排版与按钮</b>
+       <div class="lk-sublabel">标题与开关位置</div>
+       <div class="lk-styles">${[['left','左标·右开'],['center','中标·右开'],['flip','左开·右标'],['flipCenter','左开·中标']].map(([k,t]) => `<button type="button" data-look-layout="${k}" class="${(look.rowLayout||(look.centerTitle?'center':'left'))===k?'on':''}">${t}</button>`).join('')}</div>
+       <div class="lk-sublabel">两侧按钮样式</div>
+       <div class="lk-styles">${[['soft','柔和微光'],['pill','圆润胶囊'],['crystal','琉璃晶点'],['ink','水墨素雅'],['minimal','极简隐形']].map(([k,t]) => `<button type="button" data-look-btn="${k}" class="${(look.btnStyle||'soft')===k?'on':''}">${t}</button>`).join('')}</div>
+       <div class="lk-checks">${flag('tight', '紧凑行距', look.tight)}${flag('cleanIcons', '精简两侧图标', look.cleanIcons !== false)}</div>
+     </div>
+     <div class="lk-line"><b>透明度与标注</b>
+       <label class="lk-range"><span>底色透明度</span><input type="range" id="look-bgAlpha" min="0" max="100" value="${Math.round((look.bgAlpha ?? 1) * 100)}"><small id="look-bgAlphaVal">${Math.round((look.bgAlpha ?? 1) * 100)}%</small></label>
+       <label class="lk-range"><span>文字透明度</span><input type="range" id="look-textAlpha" min="20" max="100" value="${Math.round((look.textAlpha ?? 1) * 100)}"><small id="look-textAlphaVal">${Math.round((look.textAlpha ?? 1) * 100)}%</small></label>
+       <div class="lk-pair">
+         <select id="look-noteMode" aria-label="标注显示方式">
+           <option value="hide" ${(look.noteMode||'hide')==='hide'?'selected':''}>标注：默认隐藏（悬停展开）</option>
+           <option value="one" ${look.noteMode==='one'?'selected':''}>标注：单行略览</option>
+           <option value="show" ${look.noteMode==='show'?'selected':''}>标注：始终展开</option>
+         </select>
+         <select id="look-noteAlign" aria-label="标注对齐">
+           <option value="" ${!look.noteAlign?'selected':''}>标注对齐：随标题</option>
+           <option value="center" ${look.noteAlign==='center'?'selected':''}>标注：居中</option>
+           <option value="left" ${look.noteAlign==='left'?'selected':''}>标注：靠左</option>
+           <option value="right" ${look.noteAlign==='right'?'selected':''}>标注：靠右</option>
+         </select>
        </div>
-       <input type="url" id="look-bgUrl" placeholder="或直接粘贴图片链接（https://...，不占预设体积）" value="${esc(look.bgImg?.startsWith('http') ? look.bgImg : '')}">
-       <label class="lk-range"><span>遮罩暗度</span><input type="range" id="look-bgDim" min="0" max="85" value="${Math.round((look.bgDim ?? 0.45) * 100)}"><small id="look-bgDimVal">${Math.round((look.bgDim ?? 0.45) * 100)}%</small></label>
      </div>
-   </details>
-   <details class="lk-fold lk-bg-fold" data-gfold="groupsCenter"><summary><span>分组折叠管理</span><small id="lk-gc-count">点击配置 ▾</small></summary>
-     <div class="lk-fold-body" id="lk-gc"></div>
-   </details>
-   <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter"><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
-     <div class="lk-fold-body" id="lk-rc"></div>
-   </details>
-   <details class="lk-fold lk-bg-fold" data-gfold="quickList"><summary><span>聊天框常用开关</span><small id="lk-quick-count">0 条 ▾</small></summary>
-     <div class="lk-fold-body">
-       <div class="lk-checks">${flag('float', '在酒馆聊天框旁显示常用开关', look.float)}</div>
-       <div class="lk-off-chips" id="lk-quick-chips"></div>
-       <div class="lk-help" id="quickHint"></div>
+     <details class="lk-fold lk-bg-fold" ${look.bgImg ? 'open' : ''}><summary><span>整张列表背景图</span><small>${look.bgImg ? '已设置' : '可选'} ▾</small></summary>
+       <div class="lk-fold-body">
+         <div class="lk-upload-row">
+           <button type="button" data-look="uploadBg" class="soft">＋ 上传背景大图</button>
+           <button type="button" data-look="clearBg">清除背景图</button>
+         </div>
+         <input type="url" id="look-bgUrl" placeholder="或直接粘贴图片链接（https://...，不占预设体积）" value="${esc(look.bgImg?.startsWith('http') ? look.bgImg : '')}">
+         <label class="lk-range"><span>遮罩暗度</span><input type="range" id="look-bgDim" min="0" max="85" value="${Math.round((look.bgDim ?? 0.45) * 100)}"><small id="look-bgDimVal">${Math.round((look.bgDim ?? 0.45) * 100)}%</small></label>
+       </div>
+     </details>
+     <details class="lk-fold lk-bg-fold"><summary><span>随预设发布范围</span><small>${look.publish ? '随预设分享' : '仅本机预览'} ▾</small></summary>
+       <div class="lk-fold-body">
+         <div class="lk-share-in">${flag('publish', '随预设保存到酒馆', look.publish)}
+           <div id="lk-options" class="lk-checks">${Object.entries(rights)
+             .map(([k, t]) => flag('share-' + k, t, look.share[k]))
+             .join('')}</div>
+           <div id="lk-publish-info" class="lk-help"></div>
+         </div>
+       </div>
+     </details>
+   </div>
+   <div class="lk-rp" data-rp="entry" hidden>
+     <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
+     <div class="lk-scope-bar">
+       <button type="button" data-look="allNormal" title="一键勾选全部普通条目（不含标题条与隐藏项）">选全部普通条目</button>
+       <button type="button" data-look="allHeadings" title="一键勾选全部标题条">选全部标题条</button>
+       <button type="button" data-look="hideXmlTags" title="把 <char>、</logic> 这类尖括号标记条目一键设为隐藏">一键隐藏 &lt;标签&gt;</button>
      </div>
-   </details><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
-     <div id="lk-options" class="lk-checks">${Object.entries(rights)
-       .map(([k, t]) => flag('share-' + k, t, look.share[k]))
-       .join('')}</div>
-     <div id="lk-publish-info" class="lk-help"></div>
+     <div id="lk-edit"></div>
+   </div>
+   <div class="lk-rp" data-rp="org" hidden>
+     <details class="lk-fold lk-bg-fold" data-gfold="groupsCenter" open><summary><span>分组折叠管理</span><small id="lk-gc-count">点击配置 ▾</small></summary>
+       <div class="lk-fold-body" id="lk-gc"></div>
+     </details>
+     <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter"><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
+       <div class="lk-fold-body" id="lk-rc"></div>
+     </details>
+     <details class="lk-fold lk-bg-fold" data-gfold="quickList"><summary><span>聊天框常用开关</span><small id="lk-quick-count">0 条 ▾</small></summary>
+       <div class="lk-fold-body">
+         <div class="lk-checks">${flag('float', '在酒馆聊天框旁显示常用开关', look.float)}</div>
+         <div class="lk-off-chips" id="lk-quick-chips"></div>
+         <div class="lk-pick-box">
+           <div class="lk-pick-bar">
+             <b>直接勾选常用条目</b>
+             <input type="search" id="qk-search" placeholder="搜索条目名称/别名…" autocomplete="off">
+             <button type="button" data-qk-import="1" title="把左侧已勾选的条目一键加入常用开关">带入左侧(${ids.size})</button>
+           </div>
+           <div class="lk-pick-list" id="qk-list"></div>
+         </div>
+         <div class="lk-help" id="quickHint"></div>
+       </div>
+     </details>
    </div>
    </section>
  </div>`,
@@ -1016,6 +1094,26 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     dispose,
     filtered = [];
   const openFolds = new Set();
+  let rightTab = 'global';
+  let qkSearch = '';
+  function setRightTab(t) {
+    rightTab = t;
+    for (const b of $('.look').querySelectorAll('[data-rtab]')) b.classList.toggle('on', b.dataset.rtab === t);
+    for (const p of $('.look').querySelectorAll('[data-rp]')) p.hidden = p.dataset.rp !== t;
+  }
+  function renderQuickPicker() {
+    const listEl = $('#qk-list');
+    if (!listEl) return;
+    const matched = rows.filter((r) => !r.hidden && matchRow(r, qkSearch));
+    listEl.innerHTML = matched.length
+      ? matched
+          .map((r) => {
+            const on = !!r.quick;
+            return `<label class="lk-pick-row ${on ? 'on' : ''}" data-qk-id="${esc(r.id)}"><input type="checkbox" ${on ? 'checked' : ''}><span>${esc(rowLabel(r.id))}</span></label>`;
+          })
+          .join('')
+      : '<div class="lk-help">没有匹配的条目</div>';
+  }
   const picked = () => rows.filter((r) => ids.has(r.id));
   const current = () => ($('#lk-mode').value === 'them' ? (look.publish ? publicConfig(look) : null) : look);
   function preview() {
@@ -1036,7 +1134,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     list.innerHTML = mock
       .map(
         (r) =>
-          `<li data-pm-identifier="${esc(r.id)}"><span class="jm120-left-ico" aria-hidden="true">✦</span><span data-pm-name="${esc(names.get(r.id))}"><span title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</span></span><span class="prompt_manager_prompt_controls"><span class="fa-ellipsis" aria-hidden="true">···</span><span class="prompt-manager-edit-action fa-pencil" aria-hidden="true">✎</span><span class="prompt-manager-toggle-action ${enabled.get(r.id) ? 'fa-toggle-on' : 'fa-toggle-off'}">${enabled.get(r.id) ? '●' : '○'}</span><span class="prompt_manager_prompt_tokens" aria-hidden="true">${enabled.get(r.id) ? '120' : '-'}</span></span></li>`,
+          `<li data-pm-identifier="${esc(r.id)}"><span class="jm120-left-ico" aria-hidden="true">✦</span><span data-pm-name="${esc(names.get(r.id))}"><span title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</span></span><span class="prompt_manager_prompt_controls"><span class="fa-ellipsis" aria-hidden="true">···</span><span class="prompt-manager-edit-action fa-pencil" aria-hidden="true">✎</span><span class="prompt-manager-toggle-action ${enabled.get(r.id) ? 'fa-toggle-on' : 'fa-toggle-off'}">${enabled.get(r.id) ? '●' : '○'}</span></span><span class="prompt_manager_prompt_tokens" aria-hidden="true">${enabled.get(r.id) ? '120' : '-'}</span></li>`,
       )
       .join('');
     target.append(list);
@@ -1244,13 +1342,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
        <label class="lk-range"><span>文字透明</span><input type="range" id="lk-row-txta" min="20" max="100" value="${curTxtA}"><small id="lk-row-txta-val">${mixed('textAlpha') ? '混合' : curTxtA + '%'}</small><button type="button" data-clear="textAlpha" title="跟随全局文字透明度">重置</button></label>
      </div>
    </details>
-   <div class="lk-quick-group">
-     <div class="lk-combo">
-       ${pickSelect('group', '快速归入已有分组', allGroups, mixed('group') ? '' : r.group)}
-       ${hasGroup ? '<button type="button" data-clear="group" title="把已选条目移出分组">移出分组</button>' : ''}
-       <button type="button" data-look="openGroupsCenter" class="soft">＋ 新建/管理分组</button>
-     </div>
-   </div>
+
    <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。</div>`;
     for (const det of area.querySelectorAll('details[data-fold]')) {
       det.addEventListener('toggle', () => {
@@ -1261,6 +1353,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
   let gcName = '';
+  let gcHead = '';
   let gcSearch = '';
   let gcStyle = 'plain';
   let gcAlign = '';
@@ -1268,6 +1361,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   let gcTint = '';
   let gcBg = '';
   const gcSel = new Set();
+  const isHeadingEntry = (r) => !!r.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(r.id) || '').trim());
   const gStyleLabels = {
     plain: '不美化(朴素)',
     line: '双线横幅',
@@ -1279,6 +1373,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   function loadGroupStyleToEditor(gname) {
     const sample = rows.find((x) => x.group === gname);
     if (!sample) return;
+    gcHead = sample.gHead || '';
     gcStyle = sample.gStyle || 'plain';
     gcAlign = sample.gAlign || '';
     gcFold = !!sample.fold;
@@ -1338,11 +1433,19 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const cnt = $('#lk-gc-count');
     if (cnt) cnt.textContent = (groupMap.size ? '已建 ' + groupMap.size + ' 个分组' : '点击配置') + ' ▾';
     const existingNames = [...groupMap.keys()];
+    const headingRows = rows.filter((r) => !r.hidden && isHeadingEntry(r));
     const styleBtns = Object.entries(gStyleLabels)
       .map(([k, t]) => `<button type="button" data-gc-style="${k}" class="${gcStyle === k ? 'on' : ''}">${t}</button>`)
       .join('');
+    const headChipsHtml = headingRows.length
+      ? `<div class="lk-off-chips lk-existing-groups"><small>直接用已有标题条做分组：</small>${headingRows.map((h) => `<button type="button" class="lk-gchip ${gcHead === h.id ? 'on' : ''}" data-gc-head="${esc(h.id)}" title="直接把这个标题条变成可点击折叠的分组头，无需重输组名">${esc(rowLabel(h.id))}</button>`).join('')}</div>`
+      : '';
+    const autoUnderBtn = gcHead
+      ? `<button type="button" data-gc-under="${esc(gcHead)}" class="soft" title="自动勾选此标题条下方到下一个标题条之间的全部条目">一键勾该标题下方条目</button>`
+      : '';
     const builderHtml =
-      `<div class="lk-gbuilder-row"><input id="gc-name" placeholder="输入新分组名（或点下方已有分组编辑/加人）" maxlength="40" value="${esc(gcName)}"></div>` +
+      headChipsHtml +
+      `<div class="lk-gbuilder-row"><input id="gc-name" placeholder="点上方已有标题条，或输入新分组名" maxlength="40" value="${esc(gcName)}">${autoUnderBtn}</div>` +
       (existingNames.length
         ? `<div class="lk-off-chips lk-existing-groups"><small>已有分组：</small>${existingNames.map((n) => `<button type="button" class="lk-gchip ${gcName === n ? 'on' : ''}" data-gc-use="${esc(n)}">${esc(n)} (${groupMap.get(n).length})</button>`).join('')}</div>`
         : '') +
@@ -1356,8 +1459,10 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         <div class="lk-off-chips" id="gc-chips"></div>
         <div class="lk-pick-list" id="gc-list"></div>
       </div>` +
-      `<div class="lk-sublabel">分组专属美化（可选「不美化」保持纯朴折叠条）</div>
-       <div class="lk-styles">${styleBtns}</div>
+      (gcHead
+        ? `<div class="lk-help">已绑定标题条：点击该标题条本身即可收缩/展开组内条目（直接沿用标题条样式，不会多出重复横幅）。</div>`
+        : `<div class="lk-sublabel">分组专属美化（可选「不美化」保持纯朴折叠条）</div>
+       <div class="lk-styles">${styleBtns}</div>`) + `
        <div class="lk-pair">
          <label class="lk-check"><input type="checkbox" id="gc-fold" ${gcFold ? 'checked' : ''}><span>默认折叠</span></label>
          <select id="gc-align" aria-label="分组标题对齐">
@@ -1585,6 +1690,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     form();
     renderGroupsCenter();
     renderRulesCenter();
+    renderQuickPicker();
     preview();
   }
   function update(k, v) {
@@ -1616,7 +1722,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   const rowsEl = $('#lk-rows');
   function syncRowVisuals() {
     $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
-    for (const b of $('.look').querySelectorAll('[data-rb-import],[data-gc-import]')) b.textContent = '带入左侧(' + ids.size + ')';
+    for (const b of $('.look').querySelectorAll('[data-rb-import],[data-gc-import],[data-qk-import]')) b.textContent = '带入左侧(' + ids.size + ')';
     for (const el of rowsEl.querySelectorAll('.lk-item')) {
       const on = ids.has(el.dataset.lid);
       el.classList.toggle('active', on);
@@ -1741,7 +1847,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     rowsEl.focus({ preventScroll: true });
   };
   $('#lk-preview').addEventListener('click', (e) => {
-    if (e.target.closest('.prompt-manager-toggle-action,.jm120-pop,.jm120-g')) return;
+    if (e.target.closest('.prompt-manager-toggle-action,.jm120-pop,.jm120-g,.jm120-sep-fold')) return;
     const li = e.target.closest('li[data-pm-identifier]');
     if (!li) return;
     const id = li.dataset.pmIdentifier;
@@ -1759,6 +1865,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
     syncRowVisuals();
     form();
+    if (rightTab === 'global') setRightTab('entry');
     for (const el of $('#lk-preview').querySelectorAll('li[data-pm-identifier]')) {
       el.classList.toggle('jm120-sel', ids.has(el.dataset.pmIdentifier));
     }
@@ -1804,6 +1911,20 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
   });
   $('.look').onclick = (e) => {
+    const rtab = e.target.closest('[data-rtab]');
+    if (rtab) {
+      setRightTab(rtab.dataset.rtab);
+      return;
+    }
+    if (e.target.closest('[data-qk-import]')) {
+      let added = false;
+      for (const r of rows) {
+        if (ids.has(r.id) && !r.hidden) { r.quick = true; added = true; }
+      }
+      if (added) { look.float = true; const cb = $('#look-float'); if (cb) cb.checked = true; }
+      refresh();
+      return;
+    }
     const qicon = e.target.closest('[data-qicon]');
     if (qicon) {
       for (const r of picked()) {
@@ -1811,6 +1932,31 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         r.icon = qicon.dataset.qicon;
       }
       refresh();
+      return;
+    }
+    const gcHeadBtn = e.target.closest('[data-gc-head]');
+    if (gcHeadBtn) {
+      const hid = gcHeadBtn.dataset.gcHead;
+      gcHead = hid;
+      gcName = rowLabel(hid).replace(/^[—\-=─━_\s]+|[—\-=─━_\s]+$/g, '').trim() || rowLabel(hid);
+      loadGroupStyleToEditor(gcName);
+      gcHead = hid;
+      renderGroupsCenter();
+      return;
+    }
+    const gcUnderBtn = e.target.closest('[data-gc-under]');
+    if (gcUnderBtn) {
+      const hid = gcUnderBtn.dataset.gcUnder;
+      const start = rows.findIndex((x) => x.id === hid);
+      if (start >= 0) {
+        for (let i = start + 1; i < rows.length; i++) {
+          const x = rows[i];
+          if (isHeadingEntry(x)) break;
+          if (!x.hidden) gcSel.add(x.id);
+        }
+        renderGcChips();
+        renderGcList();
+      }
       return;
     }
     const gcUse = e.target.closest('[data-gc-use]');
@@ -1886,7 +2032,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       const gn = gcDel.dataset.gcDel;
       for (const r of rows) {
         if (r.group === gn) {
-          for (const gk of ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign']) delete r[gk];
+          for (const gk of ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign', 'gHead']) delete r[gk];
         }
       }
       refresh();
@@ -1896,7 +2042,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     if (gcRem) {
       const r = rows.find((x) => x.id === gcRem.dataset.gcRem);
       if (r) {
-        for (const gk of ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign']) delete r[gk];
+        for (const gk of ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign', 'gHead']) delete r[gk];
         refresh();
       }
       return;
@@ -2088,6 +2234,26 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     if (a === 'invert') for (const r of filtered) ids.has(r.id) ? ids.delete(r.id) : ids.add(r.id);
     if (a === 'none') ids.clear();
     const isHeadingRow = (r) => !!r.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(r.id) || '').trim());
+    if (a === 'allNormal') {
+      ids.clear();
+      for (const r of rows) if (!r.hidden && !isHeadingRow(r)) ids.add(r.id);
+      setRightTab('entry');
+      refresh();
+      scrollPreviewTo([...ids][0]);
+      return;
+    }
+    if (a === 'hideXmlTags') {
+      let count = 0;
+      for (const r of rows) {
+        const nm = (names.get(r.id) || '').trim();
+        if (/^<\/?[a-zA-Z0-9_\-\u4e00-\u9fa5]+>$/.test(nm)) {
+          r.hidden = true;
+          count++;
+        }
+      }
+      if (count) refresh();
+      return;
+    }
     if (a === 'allHeadings') {
       ids.clear();
       for (const r of rows) if (isHeadingRow(r)) ids.add(r.id);
@@ -2148,7 +2314,9 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       for (const r of rows) {
         if (!targets.has(r.id)) continue;
         if (!firstId) firstId = r.id;
+        if (gcHead && r.id === gcHead) continue;
         r.group = nm;
+        if (gcHead) r.gHead = gcHead; else delete r.gHead;
         r.gStyle = gcStyle || 'plain';
         if (gcAlign) r.gAlign = gcAlign; else delete r.gAlign;
         if (gcFold) r.fold = true; else delete r.fold;
@@ -2288,6 +2456,24 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       renderRulesCenter();
       return;
     }
+    const qkRow = e.target.closest?.('[data-qk-id]');
+    if (qkRow) {
+      const r = rows.find((x) => x.id === qkRow.dataset.qkId);
+      if (r) {
+        if (e.target.checked) {
+          r.quick = true;
+          look.float = true;
+          const cb = $('#look-float');
+          if (cb) cb.checked = true;
+        } else {
+          delete r.quick;
+        }
+        qkRow.classList.toggle('on', e.target.checked);
+        preview();
+        form();
+      }
+      return;
+    }
     const gcRow = e.target.closest?.('[data-gc-id]');
     if (gcRow) {
       const rid = gcRow.dataset.gcId;
@@ -2321,8 +2507,14 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const el = e.target,
       k = el.dataset.prop;
     if (el.id === 'lk-search') return left();
+    if (el.id === 'qk-search') {
+      qkSearch = el.value;
+      renderQuickPicker();
+      return;
+    }
     if (el.id === 'gc-name') {
       gcName = el.value;
+      if (gcHead && rowLabel(gcHead).replace(/^[—\-=─━_\s]+|[—\-=─━_\s]+$/g, '').trim() !== gcName.trim()) gcHead = '';
       updateGcSubmit();
       return;
     }

@@ -3393,3 +3393,64 @@ input.inline-rename {
 .lk-quick-group {
   margin: 4px 0 6px;
 }
+
+.lk-rtabs {
+  position: sticky;
+  top: -16px;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  padding: 8px 0 10px;
+  margin: -8px 0 8px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.lk-rtabs button {
+  padding: 7px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.lk-rtabs button.on {
+  background: var(--main);
+  color: var(--on);
+  border-color: var(--main);
+}
+.lk-rp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lk-rp[hidden] {
+  display: none !important;
+}
+.lk-scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lk-scope-bar button {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.lk-scope-bar button:hover {
+  border-color: var(--main);
+  color: var(--main);
+}
+.lk-share-in {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
