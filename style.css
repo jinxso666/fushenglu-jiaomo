@@ -4307,6 +4307,8 @@ input.inline-rename {
   -webkit-text-fill-color: transparent !important;
   -webkit-text-stroke: 0 transparent !important;
   text-shadow: none !important;
+}
+#app #noteMirror .nm-hl {
   padding: 0 !important;
   margin: 0 !important;
   border: 0 !important;
