@@ -2541,6 +2541,7 @@ function handleParaPickClick(side, paneEl) {
     const [bl, br, bLine] = paraPick.b;
     const val = view.b.slice(bl, br);
     const next = splice(view.a, al, ar, lineEnd(val, view.a));
+    paraPickMode = false;
     paraPick = { a: null, b: null };
     hideCmpFloat();
     writeLeft(next, '点段直换 · 第' + bLine + '段 → 第' + aLine + '段', { ranges: [[al, ar], [bl, br]], value: val });
@@ -6614,9 +6615,82 @@ function regexDialog() {
   build();
   test(false).catch(warn);
 }
+const DEFAULT_HOTKEYS = {
+  enabled: true,
+  singleKey: true,
+  toggleApp: 'Alt+Shift+J',
+  save: 'Ctrl+S',
+  use: 'A',
+  keep: 'X',
+  later: 'F',
+  next: 'J',
+  prev: 'K',
+  edit: 'E',
+};
+const HOTKEY_META = [
+  ['toggleApp', '呼出 / 收起校墨（全局）', true],
+  ['save', '打开保存与导出', true],
+  ['use', '对比 · 采纳当前差异', false],
+  ['keep', '对比 · 保留原文并跳过', false],
+  ['later', '对比 · 标为待复看', false],
+  ['next', '对比 · 下一处差异', false],
+  ['prev', '对比 · 上一处差异', false],
+  ['edit', '对比 · 直接编辑原文', false],
+];
+const CONFLICT_HOTKEYS = {
+  'Ctrl+C': '系统复制',
+  'Ctrl+V': '系统粘贴',
+  'Ctrl+X': '系统剪切',
+  'Ctrl+Z': '系统撤销',
+  'Ctrl+A': '系统全选',
+  'Ctrl+W': '关闭浏览器标签页',
+  'Ctrl+T': '新建浏览器标签页',
+  'Ctrl+R': '刷新网页',
+  'Ctrl+N': '新建浏览器窗口',
+  'Ctrl+L': '聚焦地址栏',
+  'Ctrl+F': '浏览器页内查找',
+  'Ctrl+P': '浏览器打印',
+  'Ctrl+Shift+I': '浏览器开发者工具',
+  'Ctrl+Shift+J': '浏览器控制台',
+  'Alt+F4': '关闭系统窗口',
+  'Alt+A': '微信默认截图快捷键',
+  'Ctrl+Alt+A': 'QQ 默认截图快捷键',
+  'Alt+Tab': '切换系统窗口',
+};
+function getHotkeys() {
+  return { ...DEFAULT_HOTKEYS, ...(S.hotkeys || {}) };
+}
+function formatKeyEvent(e) {
+  const code = e.code || '';
+  const key = e.key || '';
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return '';
+  const parts = [];
+  if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  let main = '';
+  if (/^Key[A-Z]$/.test(code)) main = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) main = code.slice(5);
+  else if (/^F([1-9]|1[0-2])$/.test(key)) main = key;
+  else if (key === 'ArrowUp') main = 'Up';
+  else if (key === 'ArrowDown') main = 'Down';
+  else if (key === 'ArrowLeft') main = 'Left';
+  else if (key === 'ArrowRight') main = 'Right';
+  else if (key === ' ') main = 'Space';
+  else if (key.length === 1) main = key.toUpperCase();
+  else main = key;
+  if (!main) return '';
+  parts.push(main);
+  return parts.join('+');
+}
+function matchHotkey(e, spec) {
+  if (!spec) return false;
+  return formatKeyEvent(e).toLowerCase() === String(spec).toLowerCase();
+}
+
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.0',
+    '设置 · 浮生录·校墨 1.4.2',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -6674,6 +6748,24 @@ function settingsDialog() {
           <button type="button" id="ui-reset-default" class="jm-btn-danger">一键还原校墨默认外观</button>
         </div>
       </div>` +
+      (() => {
+        const hk = getHotkeys();
+        const rows = HOTKEY_META.map(
+          ([k, lbl]) =>
+            `<div class="jm-hk-row"><span>${esc(lbl)}</span><button type="button" class="jm-hk-btn" data-hk-key="${esc(k)}" title="点击后按下你想设定的键位；按 Backspace 可清空禁用">${esc(hk[k] || '未设置')}</button></div>`,
+        ).join('');
+        return (
+          `<h3>快捷键设置</h3>` +
+          `<details class="lk-fold lk-subfold"><summary><span>自定义快捷键与防冲突保护</span><small>${hk.enabled ? '已启用' : '已关闭'} ▾</small></summary>` +
+          `<div class="lk-fold-body">` +
+          `<div class="lk-help">点击任意键位按钮后直接按键盘即可改键（按 Backspace 清空禁用）。会自动拦截 Ctrl+C/V、Alt+A（微信截图）、Ctrl+Alt+A（QQ 截图）等常见冲突快捷键。</div>` +
+          box('hkEnabled', '启用校墨快捷键（关闭后仅保留 Esc 退出）', !!hk.enabled) +
+          box('hkSingleKey', '启用对比页单键速审（如 A/X/F/J/K，怕误触可关闭）', !!hk.singleKey) +
+          `<div id="jm-hk-list" class="jm-hk-list">${rows}</div>` +
+          `<div class="jm-st-mini-acts"><button type="button" id="jm-hk-reset">恢复默认快捷键</button></div>` +
+          `</div></details>`
+        );
+      })() +
       '<h3>历史与备份</h3><div class="grid">' +
       field('days', '归档或移除草稿后保留操作明细（天）', S.days, 'number') +
       field('long', '自动版本及归档保留（天）', S.long, 'number') +
@@ -6703,6 +6795,12 @@ function settingsDialog() {
         uiColors: C('uiColorOn')
           ? { enabled: true, paper: V('ui-paper'), bg: V('ui-bg'), fg: V('ui-fg'), main: V('ui-main') }
           : null,
+        hotkeys: {
+          ...getHotkeys(),
+          enabled: C('hkEnabled'),
+          singleKey: C('hkSingleKey'),
+          ...Object.fromEntries(HOTKEY_META.map(([k]) => [k, $('#jm-hk-list [data-hk-key="' + k + '"]')?.dataset.val ?? getHotkeys()[k]])),
+        },
         days: n('days', 0, 50000),
         long: n('long', 0, 50000),
       };
@@ -6828,6 +6926,88 @@ function settingsDialog() {
       toast(`已删除外观方案「${item.name}」`);
     };
   }
+  // Bind hotkey recorder inside settingsDialog
+  {
+    const hk = getHotkeys();
+    let recordingBtn = null;
+    for (const [k] of HOTKEY_META) {
+      const b = $('#jm-hk-list [data-hk-key="' + k + '"]');
+      if (b) b.dataset.val = hk[k] || '';
+    }
+    const stopRec = () => {
+      if (!recordingBtn) return;
+      recordingBtn.classList.remove('recording');
+      recordingBtn.textContent = recordingBtn.dataset.val || '未设置';
+      recordingBtn = null;
+    };
+    const hkListEl = $('#jm-hk-list');
+    if (hkListEl) {
+      hkListEl.onclick = (ev) => {
+        const b = ev.target.closest('.jm-hk-btn');
+        if (!b) return;
+        ev.stopPropagation();
+        if (recordingBtn === b) return stopRec();
+        stopRec();
+        recordingBtn = b;
+        b.classList.add('recording');
+        b.textContent = '请按新键位…（Esc取消 / 退格清空）';
+      };
+      const onRecKey = (ev) => {
+        if (!recordingBtn || !recordingBtn.isConnected) {
+          document.removeEventListener('keydown', onRecKey, true);
+          return;
+        }
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (ev.key === 'Escape') return stopRec();
+        if (ev.key === 'Backspace' || ev.key === 'Delete') {
+          recordingBtn.dataset.val = '';
+          stopRec();
+          toast('已清空该快捷键');
+          return;
+        }
+        const combo = formatKeyEvent(ev);
+        if (!combo) return;
+        const keyName = recordingBtn.dataset.hkKey;
+        const needMod = HOTKEY_META.find(([k]) => k === keyName)?.[2];
+        if (needMod && !combo.includes('+')) {
+          toast('全局/保存快捷键需带 Ctrl 或 Alt 组合键，防止打字误触', 4500);
+          return;
+        }
+        const conflict = Object.entries(CONFLICT_HOTKEYS).find(([c]) => c.toLowerCase() === combo.toLowerCase());
+        if (conflict) {
+          toast(`与「${conflict[1]}」(${conflict[0]}) 冲突，请换一个组合键`, 4500);
+          return;
+        }
+        const dup = HOTKEY_META.find(([k]) => k !== keyName && ($('#jm-hk-list [data-hk-key="' + k + '"]')?.dataset.val || '').toLowerCase() === combo.toLowerCase());
+        if (dup) {
+          toast(`该键位已被「${dup[1]}」占用，请换一个或先清空旧键位`, 4500);
+          return;
+        }
+        recordingBtn.dataset.val = combo;
+        stopRec();
+        toast('已设为 ' + combo + '（点底部确定保存生效）');
+      };
+      document.addEventListener('keydown', onRecKey, true);
+    }
+    const hkReset = $('#jm-hk-reset');
+    if (hkReset) {
+      hkReset.onclick = (ev) => {
+        ev.stopPropagation();
+        stopRec();
+        if ($('#hkEnabled')) $('#hkEnabled').checked = DEFAULT_HOTKEYS.enabled;
+        if ($('#hkSingleKey')) $('#hkSingleKey').checked = DEFAULT_HOTKEYS.singleKey;
+        for (const [k] of HOTKEY_META) {
+          const b = $('#jm-hk-list [data-hk-key="' + k + '"]');
+          if (b) {
+            b.dataset.val = DEFAULT_HOTKEYS[k];
+            b.textContent = DEFAULT_HOTKEYS[k];
+          }
+        }
+        toast('已恢复默认快捷键（点底部确定保存）');
+      };
+    }
+  }
   if ($('#ui-reset-default')) {
     let resetTimer = null;
     $('#ui-reset-default').onclick = () => {
@@ -6901,7 +7081,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.0</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.2</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7725,6 +7905,7 @@ async function act(a, k, e) {
       const val = view.b.slice(bl, br);
       const sep = view.a.length && !view.a.endsWith('\n') ? '\n\n' : '';
       const next = view.a + lineEnd(sep + val, view.a);
+      paraPickMode = false;
       paraPick = { a: null, b: null };
       hideCmpFloat();
       writeLeft(next, '追加段落 · 第' + bLine + '段', { ranges: [[view.a.length, view.a.length], [bl, br]], value: val });
@@ -8195,7 +8376,7 @@ shadow.addEventListener('pointerup', (e) => {
   const side = paneEl?.id || '';
   if (e.target.closest('.difftext,#editor,#refbody')) rememberRange(side);
   if (tab === 1 && !compareOverview && !rightOnlyId && $('#scope')) {
-    if (e.target.closest('#cmpFloat')) return;
+    if (e.target.closest('#cmpFloat, #scopeInfo, .actions')) return;
     if (paraPickMode && paneEl) {
       handleParaPickClick(side, paneEl);
       return;
@@ -8483,7 +8664,8 @@ shadow.addEventListener('drop', (e) => {
 document.addEventListener(
   'keydown',
   (e) => {
-    if (e.shiftKey && e.altKey && e.code === 'KeyJ') {
+    const hk = getHotkeys();
+    if (hk.enabled && hk.toggleApp && matchHotkey(e, hk.toggleApp)) {
       e.preventDefault();
       init();
       return;
@@ -8504,6 +8686,7 @@ document.addEventListener(
       if($('#layer .naming-box input:disabled'))return;
       if (!$('#layer').hidden) dismiss();
       else if (!$('#dock').hidden) undock();
+      else if (paraPickMode) { paraPickMode = false; paraPick = { a: null, b: null }; updateParaPickUI(); updateScope(); }
       else if (moreActionsOpen) { moreActionsOpen = false; if ($('#reviewMore')) $('#reviewMore').hidden = true; }
       else if ($('.review-nav')?.dataset.panel) reviewPanel('');
       else if (refOpen) {
@@ -8513,7 +8696,7 @@ document.addEventListener(
         inFocus = false;
         render();
       } else close();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    } else if (hk.enabled && hk.save && matchHotkey(e, hk.save)) {
       e.preventDefault();
       endWriting(false);
       if ($('#layer').hidden) saveDialog();
@@ -8557,15 +8740,15 @@ document.addEventListener(
           e.preventDefault();
           act('undo', '', e).catch(warn);
         }
-      } else if (!writing?.dirty && !shadow.activeElement?.isContentEditable && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      } else if (hk.enabled && !writing?.dirty && !shadow.activeElement?.isContentEditable &&
         !['INPUT', 'TEXTAREA', 'SELECT'].includes(shadow.activeElement?.tagName)) {
-        const k = e.key.toLowerCase();
-        if (k === 'j') { e.preventDefault(); step(1); }
-        else if (k === 'k') { e.preventDefault(); step(-1); }
-        else if (k === 'a' && view.h && !lockedSide('a')) { e.preventDefault(); act('use', '', e).catch(warn); }
-        else if ((k === 'x' || k === 's') && view.h) { e.preventDefault(); markReview('keep'); }
-        else if (k === 'f' && view.h) { e.preventDefault(); markReview('later'); }
-        else if (k === 'e' && !lockedSide('a')) { e.preventDefault(); act('quickEdit', '', e).catch(warn); }
+        const allow = (spec) => spec && (spec.includes('+') || hk.singleKey) && matchHotkey(e, spec);
+        if (allow(hk.next)) { e.preventDefault(); step(1); }
+        else if (allow(hk.prev)) { e.preventDefault(); step(-1); }
+        else if (allow(hk.use) && view.h && !lockedSide('a')) { e.preventDefault(); act('use', '', e).catch(warn); }
+        else if (allow(hk.keep) && view.h) { e.preventDefault(); markReview('keep'); }
+        else if (allow(hk.later) && view.h) { e.preventDefault(); markReview('later'); }
+        else if (allow(hk.edit) && !lockedSide('a')) { e.preventDefault(); act('quickEdit', '', e).catch(warn); }
       }
     }
   },

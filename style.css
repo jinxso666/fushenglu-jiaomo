@@ -4185,3 +4185,33 @@ input.inline-rename {
     max-width: 120px;
   }
 }
+
+
+/* ===== v1.4.1 自定义快捷键设置 ===== */
+.jm-hk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 8px 0;
+}
+.jm-hk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--bg);
+  font-size: 12.5px;
+}
+.jm-hk-btn {
+  min-width: 96px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.jm-hk-btn.recording {
+  border-color: var(--main);
+  background: color-mix(in srgb, var(--main) 14%, var(--paper));
+  color: var(--main);
+}
