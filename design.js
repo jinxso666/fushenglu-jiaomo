@@ -1025,7 +1025,7 @@ export function writeLook(data, look) {
   return { ...look, scope:conf?.scope||look.scope, stamp: JSON.stringify(conf) };
 }
 
-export function designer(w, selection, { pop, esc, $, apply, applyAndSave, explanations=[] }) {
+export function designer(w, selection, { pop, esc, $, apply, applyAndSave, explanations=[], schemes=null, toast=()=>{}, download=null }) {
   const look = readLook(w);
   if(!w.appearance&&!carriesLook(w.data))look.publish=true;
   const rows = look.rows;
@@ -1082,6 +1082,22 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
      <button type="button" data-rtab="rules" role="tab">④ 开关与联动</button>
    </div>
    <div class="lk-rp" data-rp="global">
+     <div class="lk-line jm-scheme-box">
+       <div class="lk-box-head"><b>我的美化方案</b><small id="lk-scheme-count">自定义保存</small></div>
+       <div class="jm-scheme-row">
+         <input id="lk-scheme-name" placeholder="给当前美化起个名（如：古风悬空蓝）" maxlength="48">
+         <button type="button" data-look="saveScheme" class="soft">保存当前</button>
+       </div>
+       <div class="jm-scheme-row">
+         <select id="lk-scheme-pick" aria-label="选择已保存的美化方案"></select>
+         <button type="button" data-look="applyScheme">套用</button>
+         <button type="button" data-look="delScheme" class="jm-btn-danger">删除</button>
+       </div>
+       <div class="jm-st-mini-acts">
+         <button type="button" data-look="exportScheme" title="把所选自定义方案导出为 .json 备份或分享">导出方案 .json</button>
+         <button type="button" data-look="importScheme" title="从 .json 文件导入一套美化方案">导入方案 .json</button>
+       </div>
+     </div>
      <div class="lk-line"><b>基础风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
      <div class="lk-line"><b>排版与按钮</b>
        <div class="lk-sublabel">标题与开关位置</div>
@@ -1174,6 +1190,55 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     true,
   );
   $('.modal').classList.add('look-dialog');
+  const footerBar = $('.modal .bar.end');
+  if (footerBar) {
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'jm-btn-danger jm-footer-reset';
+    resetBtn.textContent = '一键还原酒馆默认';
+    resetBtn.title = '清空本预设的全部条目美化、别名、归类与开关，恢复酒馆原生列表（不改条目正文）';
+    let resetTimer = null;
+    resetBtn.onclick = async () => {
+      if (resetBtn.dataset.ack !== '1') {
+        resetBtn.dataset.ack = '1';
+        resetBtn.classList.add('jm-btn-danger-ack');
+        resetBtn.textContent = '确认还原酒馆默认？（再次点击）';
+        toast('再次点击将清空所有条目美化、别名、归类与开关设置，恢复酒馆原生列表（不改条目正文）', 6000);
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          resetBtn.dataset.ack = '';
+          resetBtn.classList.remove('jm-btn-danger-ack');
+          resetBtn.textContent = '一键还原酒馆默认';
+        }, 6000);
+        return;
+      }
+      clearTimeout(resetTimer);
+      const cleanLook = {
+        share: { ...defaults },
+        publish: false,
+        scope: look.scope,
+        tight: false,
+        float: false,
+        style: 'minimal',
+        noteMode: 'hide',
+        noteAlign: '',
+        rowLayout: 'left',
+        centerTitle: false,
+        bgImg: '',
+        bgDim: 0.45,
+        bgAlpha: 1,
+        textAlpha: 1,
+        cleanIcons: true,
+        btnStyle: 'soft',
+        rows: rows.map((r) => ({ id: r.id })),
+      };
+      if (applyAndSave) await applyAndSave(cleanLook);
+      else apply(cleanLook);
+      toast('已一键还原为酒馆默认列表');
+      $('.modal [data-act="dismiss"]')?.click();
+    };
+    footerBar.prepend(resetBtn);
+  }
   if (applyAndSave) {
     const subBtn = $('.modal [data-act="submit"]');
     if (subBtn) {
@@ -1189,6 +1254,100 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       subBtn.before(draftBtn);
     }
   }
+  function renderLookSchemes(selectId = '') {
+    const sel = $('#lk-scheme-pick');
+    const cnt = $('#lk-scheme-count');
+    if (!sel) return;
+    const list = schemes?.list?.() || [];
+    if (cnt) cnt.textContent = list.length ? `已存 ${list.length} 套` : '尚未保存';
+    sel.innerHTML = list.length
+      ? list.map((x) => `<option value="${esc(x.id)}" ${selectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+      : '<option value="">暂无已存方案</option>';
+  }
+  function syncGlobalControls() {
+    for (const b of $('.look').querySelectorAll('[data-look-style]')) b.classList.toggle('on', b.dataset.lookStyle === (look.style || 'minimal'));
+    const curLayout = look.rowLayout || (look.centerTitle ? 'center' : 'left');
+    for (const b of $('.look').querySelectorAll('[data-look-layout]')) b.classList.toggle('on', b.dataset.lookLayout === curLayout);
+    for (const b of $('.look').querySelectorAll('[data-look-btn]')) b.classList.toggle('on', b.dataset.lookBtn === (look.btnStyle || 'soft'));
+    if ($('#look-tight')) $('#look-tight').checked = !!look.tight;
+    if ($('#look-cleanIcons')) $('#look-cleanIcons').checked = look.cleanIcons !== false;
+    if ($('#look-float')) $('#look-float').checked = !!look.float;
+    if ($('#look-publish')) $('#look-publish').checked = !!look.publish;
+    for (const k of Object.keys(defaults)) {
+      if ($('#look-share-' + k)) $('#look-share-' + k).checked = !!look.share[k];
+    }
+    const bgA = Math.round((look.bgAlpha ?? 1) * 100);
+    if ($('#look-bgAlpha')) $('#look-bgAlpha').value = bgA;
+    if ($('#look-bgAlphaVal')) $('#look-bgAlphaVal').textContent = bgA + '%';
+    const txtA = Math.round((look.textAlpha ?? 1) * 100);
+    if ($('#look-textAlpha')) $('#look-textAlpha').value = txtA;
+    if ($('#look-textAlphaVal')) $('#look-textAlphaVal').textContent = txtA + '%';
+    const dim = Math.round((look.bgDim ?? 0.45) * 100);
+    if ($('#look-bgDim')) $('#look-bgDim').value = dim;
+    if ($('#look-bgDimVal')) $('#look-bgDimVal').textContent = dim + '%';
+    if ($('#look-bgUrl')) $('#look-bgUrl').value = look.bgImg?.startsWith('http') ? look.bgImg : '';
+    if ($('#look-noteMode')) $('#look-noteMode').value = look.noteMode || 'hide';
+    if ($('#look-noteAlign')) $('#look-noteAlign').value = look.noteAlign || '';
+  }
+  function snapshotLookScheme() {
+    const savedRows = rows
+      .map((r) => {
+        const clean = safeRow(r);
+        if (!Object.keys(clean).length) return null;
+        return { id: r.id, origName: names.get(r.id) || '', ...clean };
+      })
+      .filter(Boolean);
+    return {
+      share: { ...look.share },
+      publish: !!look.publish,
+      tight: !!look.tight,
+      float: !!look.float,
+      style: look.style || 'minimal',
+      noteMode: look.noteMode || 'hide',
+      noteAlign: look.noteAlign || '',
+      rowLayout: look.rowLayout || (look.centerTitle ? 'center' : 'left'),
+      centerTitle: !!look.centerTitle,
+      bgImg: look.bgImg || '',
+      bgDim: typeof look.bgDim === 'number' ? look.bgDim : 0.45,
+      bgAlpha: typeof look.bgAlpha === 'number' ? look.bgAlpha : 1,
+      textAlpha: typeof look.textAlpha === 'number' ? look.textAlpha : 1,
+      cleanIcons: look.cleanIcons !== false,
+      btnStyle: look.btnStyle || 'soft',
+      rows: savedRows,
+    };
+  }
+  function applyLookSchemeData(d) {
+    if (!d || typeof d !== 'object') return;
+    look.share = { ...defaults, ...(d.share || {}) };
+    look.publish = d.publish !== undefined ? !!d.publish : true;
+    look.tight = !!d.tight;
+    look.float = !!d.float;
+    look.style = d.style || 'minimal';
+    look.noteMode = d.noteMode || 'hide';
+    look.noteAlign = d.noteAlign || '';
+    look.rowLayout = d.rowLayout || (d.centerTitle ? 'center' : 'left');
+    look.centerTitle = look.rowLayout === 'center' || look.rowLayout === 'flipCenter';
+    look.bgImg = typeof d.bgImg === 'string' ? d.bgImg : '';
+    look.bgDim = typeof d.bgDim === 'number' ? d.bgDim : 0.45;
+    look.bgAlpha = typeof d.bgAlpha === 'number' ? d.bgAlpha : 1;
+    look.textAlpha = typeof d.textAlpha === 'number' ? d.textAlpha : 1;
+    look.cleanIcons = d.cleanIcons !== false;
+    look.btnStyle = d.btnStyle || 'soft';
+    const byId = new Map();
+    const byName = new Map();
+    for (const sr of Array.isArray(d.rows) ? d.rows : []) {
+      if (sr?.id) byId.set(sr.id, sr);
+      if (sr?.origName && !byName.has(sr.origName)) byName.set(sr.origName, sr);
+    }
+    for (const r of rows) {
+      for (const k of Object.keys(r)) if (k !== 'id') delete r[k];
+      const hit = byId.get(r.id) || byName.get(names.get(r.id) || '');
+      if (hit) Object.assign(r, safeRow(hit));
+    }
+    syncGlobalControls();
+    refresh();
+  }
+  renderLookSchemes();
   let hiddenOnly = false,
     swipeMode = false,
     anchorId = '',
@@ -2590,6 +2749,98 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
           img.src = reader.result;
         };
         reader.readAsDataURL(file);
+      };
+      inp.click();
+      return;
+    }
+    if (a === 'saveScheme') {
+      if (!schemes) return;
+      const inp = $('#lk-scheme-name');
+      const name = (inp?.value || '').trim() || `${w.name || '自定义'} · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
+      try {
+        const saved = schemes.save(name, snapshotLookScheme());
+        if (inp) inp.value = '';
+        renderLookSchemes(saved.id);
+        toast(`已保存美化方案「${saved.name}」`);
+      } catch (err) {
+        toast(err.message || '保存失败');
+      }
+      return;
+    }
+    if (a === 'applyScheme') {
+      const id = $('#lk-scheme-pick')?.value;
+      const item = (schemes?.list?.() || []).find((x) => x.id === id);
+      if (!item) return toast('请先选择一个已保存的方案');
+      applyLookSchemeData(item.data);
+      toast(`已套用美化方案「${item.name}」（满意后点右下角保存）`);
+      return;
+    }
+    if (a === 'delScheme') {
+      const btn = e.target;
+      const id = $('#lk-scheme-pick')?.value;
+      const item = (schemes?.list?.() || []).find((x) => x.id === id);
+      if (!item) return toast('暂无可删除的方案');
+      if (btn.dataset.ack !== id) {
+        btn.dataset.ack = id;
+        btn.classList.add('jm-btn-danger-ack');
+        btn.textContent = '确认删除？';
+        toast(`再次点击删除方案「${item.name}」`, 4000);
+        setTimeout(() => {
+          if (btn.dataset.ack === id) {
+            btn.dataset.ack = '';
+            btn.classList.remove('jm-btn-danger-ack');
+            btn.textContent = '删除';
+          }
+        }, 4500);
+        return;
+      }
+      btn.dataset.ack = '';
+      btn.classList.remove('jm-btn-danger-ack');
+      btn.textContent = '删除';
+      schemes.remove(id);
+      renderLookSchemes();
+      toast(`已删除方案「${item.name}」`);
+      return;
+    }
+    if (a === 'exportScheme') {
+      const id = $('#lk-scheme-pick')?.value;
+      const item = (schemes?.list?.() || []).find((x) => x.id === id);
+      const payload = item
+        ? { type: 'jiaomo-look-scheme', name: item.name, data: item.data }
+        : { type: 'jiaomo-look-scheme', name: (w.name || '条目美化') + '-方案', data: snapshotLookScheme() };
+      if (download) {
+        download((payload.name || 'look-scheme') + '.json', JSON.stringify(payload, null, 2));
+        toast(`已导出方案「${payload.name}」`);
+      }
+      return;
+    }
+    if (a === 'importScheme') {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.onchange = () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            const data = parsed?.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+            if (!data || typeof data !== 'object' || (!data.style && !Array.isArray(data.rows))) {
+              throw Error('文件不是有效的校墨美化方案');
+            }
+            const nm = String(parsed?.name || file.name.replace(/\.json$/i, '') || '导入方案').trim();
+            if (schemes) {
+              const saved = schemes.save(nm, data);
+              renderLookSchemes(saved.id);
+            }
+            applyLookSchemeData(data);
+            toast(`已导入并套用方案「${nm}」`);
+          } catch (err) {
+            toast('导入失败：' + (err?.message || 'JSON 格式不正确'));
+          }
+        };
+        reader.readAsText(file);
       };
       inp.click();
       return;

@@ -1,5 +1,6 @@
 import {book,anchor,output,levels,briefing,withoutPresentation,restorePresentation} from './notes.js';
 import {designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js';
+import {regexStudio,statusStudio} from './studio.js';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -143,12 +144,47 @@ function status(s) {
   for (const el of all('#saveStatus, .review-status')) el.textContent = writeFailed ? '未保存！' : s;
 }
 function theme() {
-  $('#app').dataset.theme = S.theme;
-  $('#app').classList.toggle('noBear', !!S.hideBear);
-  $('#app').style.setProperty('--fs', S.fs + 'px');
-  $('#app').style.setProperty('--lh', S.lh);
-  $('#app').style.setProperty('--font', S.font || 'inherit');
-  $('#app').style.setProperty('--panew', S.width + 'px');
+  const app = $('#app');
+  app.dataset.theme = S.theme;
+  app.classList.toggle('noBear', !!S.hideBear);
+  app.style.setProperty('--fs', S.fs + 'px');
+  app.style.setProperty('--lh', S.lh);
+  app.style.setProperty('--font', S.font || 'inherit');
+  app.style.setProperty('--panew', S.width + 'px');
+  const c = S.uiColors;
+  for (const [k, prop] of [['paper', '--paper'], ['bg', '--bg'], ['fg', '--fg'], ['main', '--main']]) {
+    if (c?.enabled && /^#[0-9a-f]{6}$/i.test(c[k] || '')) app.style.setProperty(prop, c[k]);
+    else app.style.removeProperty(prop);
+  }
+}
+function schemeStore(kind) {
+  const bucket = () => {
+    S.savedSchemes ??= {};
+    if (!Array.isArray(S.savedSchemes[kind])) S.savedSchemes[kind] = [];
+    return S.savedSchemes[kind];
+  };
+  return {
+    list: () => bucket(),
+    save(name, payload) {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) throw Error('请输入方案名称');
+      const arr = bucket();
+      const idx = arr.findIndex((x) => x.name === cleanName);
+      const item = { id: idx >= 0 ? arr[idx].id : uid(), name: cleanName, savedAt: Date.now(), data: clone(payload) };
+      if (idx >= 0) arr[idx] = item;
+      else arr.unshift(item);
+      schedule();
+      return item;
+    },
+    remove(id) {
+      const arr = bucket();
+      const idx = arr.findIndex((x) => x.id === id);
+      if (idx < 0) return false;
+      arr.splice(idx, 1);
+      schedule();
+      return true;
+    },
+  };
 }
 function schedule(delay = 300) {
   status('正在保存…');
@@ -310,6 +346,8 @@ function defaults() {
     macros: [],
     bookmarks: [],
     savedMargins: {},
+    uiColors: null,
+    savedSchemes: { look: [], status: [], regex: [], ui: [] },
   };
 }
 function create(data, name, saved = false, activate = true) {
@@ -1019,9 +1057,9 @@ function edit() {
    ['ref', '查阅'],
    ['format', '排版'],
    ['macro', '插入宏'],
-   ['regex', '正则'],
    ['design', '条目美化'],
-   ['beauty', '回复美化'],
+   ['beauty', '状态栏美化'],
+   ['regex', '正则工坊'],
    ['replace', '查找替换'],
    ['check', '检查标签与重复'],
    ['copy', '复制'],
@@ -5157,15 +5195,24 @@ function safePreview(preview, source) {
       continue;
     }
     let el = document.createElement(tag[2].toLowerCase());
-    for (let [, k, v] of token.matchAll(
-      /\b(background|color|padding|border-radius|font-size)\s*:\s*(#[a-fA-F0-9]{6}|\d\d?px)(?=[;"'])/g,
-    ))
-      el.style.setProperty(k, v);
+    const stAttr = token.match(/\bstyle\s*=\s*"([^"]*)"/i);
+    if (stAttr) {
+      const allowedProps = new Set([
+        'background', 'color', 'padding', 'padding-top', 'padding-bottom', 'margin', 'margin-bottom',
+        'border-radius', 'border-bottom-left-radius', 'font-size', 'display', 'white-space',
+        'border', 'border-left', 'border-bottom', 'border-top', 'font-family', 'line-height',
+        'text-align', 'font-weight', 'letter-spacing', 'box-shadow', 'cursor',
+      ]);
+      for (const decl of stAttr[1].split(';')) {
+        const ci = decl.indexOf(':');
+        if (ci < 1) continue;
+        const prop = decl.slice(0, ci).trim().toLowerCase();
+        const val = decl.slice(ci + 1).trim();
+        if (!allowedProps.has(prop) || !val || /url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+        el.style.setProperty(prop, val);
+      }
+    }
     if (el.tagName === 'DETAILS' && /^<details\s+open[ >]/i.test(token)) el.open = true;
-    for (const [, key, value] of token.matchAll(
-      /\b(display|white-space|border(?:-left|-bottom|-top)?|font-family|line-height|text-align|font-weight|letter-spacing|border-bottom-left-radius)\s*:\s*(inline-block|inline|pre-wrap|center|bold|monospace|serif|2|\dpx|\dpx (?:solid|dashed) #[0-9a-f]{6})(?=[;"'])/gi,
-    ))
-      el.style.setProperty(key, value);
     parent.append(el);
     if (el.tagName !== 'BR') parent = el;
   }
@@ -5873,7 +5920,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.46',
+    '设置 · 浮生录·校墨 1.3.48',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5904,6 +5951,32 @@ function settingsDialog() {
       '</div>' +
       box('count', '用酒馆估算 Token', S.count) +
       box('hideBear', '隐藏侧栏头像', S.hideBear) +
+      `<details class="lk-fold lk-subfold" ${S.uiColors?.enabled ? 'open' : ''}><summary><span>校墨内部自定义配色</span><small>${S.uiColors?.enabled ? '已启用' : '可选'} ▾</small></summary>
+        <div class="lk-fold-body">
+          ${box('uiColorOn', '启用自定义配色（覆盖所选主题色）', !!S.uiColors?.enabled)}
+          <div class="jm-ui-colors">
+            <label class="lk-color"><input type="color" id="ui-paper" value="${esc(S.uiColors?.paper || '#fffef8')}"><span>纸面底色</span></label>
+            <label class="lk-color"><input type="color" id="ui-bg" value="${esc(S.uiColors?.bg || '#f2f3e9')}"><span>侧栏背景</span></label>
+            <label class="lk-color"><input type="color" id="ui-fg" value="${esc(S.uiColors?.fg || '#26332b')}"><span>正文文字</span></label>
+            <label class="lk-color"><input type="color" id="ui-main" value="${esc(S.uiColors?.main || '#306149')}"><span>主强调色</span></label>
+          </div>
+        </div>
+      </details>
+      <div class="lk-box jm-scheme-box" id="ui-scheme-box">
+        <div class="lk-box-head"><b>我的校墨外观方案</b><small id="ui-scheme-count">自定义保存</small></div>
+        <div class="jm-scheme-row">
+          <input id="ui-scheme-name" placeholder="给当前校墨外观起个名（如：夜间护眼宋体）" maxlength="48">
+          <button type="button" id="ui-scheme-save" class="soft">存为方案</button>
+        </div>
+        <div class="jm-scheme-row">
+          <select id="ui-scheme-pick" aria-label="选择已保存的校墨外观方案"></select>
+          <button type="button" id="ui-scheme-apply">套用</button>
+          <button type="button" id="ui-scheme-del" class="jm-btn-danger">删除</button>
+        </div>
+        <div class="jm-st-mini-acts">
+          <button type="button" id="ui-reset-default" class="jm-btn-danger">一键还原校墨默认外观</button>
+        </div>
+      </div>` +
       '<h3>历史与备份</h3><div class="grid">' +
       field('days', '归档或移除草稿后保留操作明细（天）', S.days, 'number') +
       field('long', '自动版本及归档保留（天）', S.long, 'number') +
@@ -5930,6 +6003,9 @@ function settingsDialog() {
         width: n('width', 200, 460),
         count: C('count'),
         hideBear: C('hideBear'),
+        uiColors: C('uiColorOn')
+          ? { enabled: true, paper: V('ui-paper'), bg: V('ui-bg'), fg: V('ui-fg'), main: V('ui-main') }
+          : null,
         days: n('days', 0, 50000),
         long: n('long', 0, 50000),
       };
@@ -5955,6 +6031,125 @@ function settingsDialog() {
     },
     '应用设置',
   );
+  const uiSchemes = schemeStore('ui');
+  function renderUiSchemes(selectId = '') {
+    const sel = $('#ui-scheme-pick');
+    const cnt = $('#ui-scheme-count');
+    if (!sel) return;
+    const list = uiSchemes.list();
+    if (cnt) cnt.textContent = list.length ? `已存 ${list.length} 套` : '尚未保存';
+    sel.innerHTML = list.length
+      ? list.map((x) => `<option value="${esc(x.id)}" ${selectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+      : '<option value="">暂无已存方案</option>';
+  }
+  function readUiForm() {
+    return {
+      theme: V('theme'),
+      fs: Number(V('fs')) || 18,
+      lh: Number(V('lh')) || 1.86,
+      width: Number(V('width')) || 248,
+      font: V('font'),
+      hideBear: C('hideBear'),
+      uiColors: C('uiColorOn')
+        ? { enabled: true, paper: V('ui-paper'), bg: V('ui-bg'), fg: V('ui-fg'), main: V('ui-main') }
+        : null,
+    };
+  }
+  function fillUiForm(cfg) {
+    if ($('#theme')) $('#theme').value = cfg.theme || 'follow';
+    if ($('#fs')) $('#fs').value = cfg.fs ?? 18;
+    if ($('#lh')) $('#lh').value = cfg.lh ?? 1.86;
+    if ($('#width')) $('#width').value = cfg.width ?? 248;
+    if ($('#font')) $('#font').value = cfg.font || '';
+    if ($('#hideBear')) $('#hideBear').checked = !!cfg.hideBear;
+    const on = !!cfg.uiColors?.enabled;
+    if ($('#uiColorOn')) $('#uiColorOn').checked = on;
+    if ($('#ui-paper')) $('#ui-paper').value = cfg.uiColors?.paper || '#fffef8';
+    if ($('#ui-bg')) $('#ui-bg').value = cfg.uiColors?.bg || '#f2f3e9';
+    if ($('#ui-fg')) $('#ui-fg').value = cfg.uiColors?.fg || '#26332b';
+    if ($('#ui-main')) $('#ui-main').value = cfg.uiColors?.main || '#306149';
+  }
+  renderUiSchemes();
+  if ($('#ui-scheme-save')) {
+    $('#ui-scheme-save').onclick = () => {
+      const inp = $('#ui-scheme-name');
+      const nm = (inp?.value || '').trim() || `校墨外观 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
+      const saved = uiSchemes.save(nm, readUiForm());
+      if (inp) inp.value = '';
+      renderUiSchemes(saved.id);
+      toast(`已保存校墨外观方案「${saved.name}」`);
+    };
+  }
+  if ($('#ui-scheme-apply')) {
+    $('#ui-scheme-apply').onclick = () => {
+      const id = $('#ui-scheme-pick')?.value;
+      const item = uiSchemes.list().find((x) => x.id === id);
+      if (!item) return toast('请先选择一个已保存的外观方案');
+      fillUiForm(item.data);
+      Object.assign(S, item.data);
+      theme();
+      schedule();
+      toast(`已套用校墨外观方案「${item.name}」`);
+    };
+  }
+  if ($('#ui-scheme-del')) {
+    let delTimer = null;
+    $('#ui-scheme-del').onclick = () => {
+      const btn = $('#ui-scheme-del');
+      const id = $('#ui-scheme-pick')?.value;
+      const item = uiSchemes.list().find((x) => x.id === id);
+      if (!item) return toast('暂无可删除的方案');
+      if (btn.dataset.ack !== id) {
+        btn.dataset.ack = id;
+        btn.classList.add('jm-btn-danger-ack');
+        btn.textContent = '确认删除？';
+        toast(`再次点击删除外观方案「${item.name}」`, 4000);
+        clearTimeout(delTimer);
+        delTimer = setTimeout(() => {
+          btn.dataset.ack = '';
+          btn.classList.remove('jm-btn-danger-ack');
+          btn.textContent = '删除';
+        }, 4500);
+        return;
+      }
+      clearTimeout(delTimer);
+      btn.dataset.ack = '';
+      btn.classList.remove('jm-btn-danger-ack');
+      btn.textContent = '删除';
+      uiSchemes.remove(id);
+      renderUiSchemes();
+      toast(`已删除外观方案「${item.name}」`);
+    };
+  }
+  if ($('#ui-reset-default')) {
+    let resetTimer = null;
+    $('#ui-reset-default').onclick = () => {
+      const btn = $('#ui-reset-default');
+      if (btn.dataset.ack !== '1') {
+        btn.dataset.ack = '1';
+        btn.classList.add('jm-btn-danger-ack');
+        btn.textContent = '确认还原校墨默认外观？（再次点击）';
+        toast('再次点击将恢复校墨默认主题、字号、行距、字体、目录宽度与配色（不影响已保存的方案）', 5000);
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          btn.dataset.ack = '';
+          btn.classList.remove('jm-btn-danger-ack');
+          btn.textContent = '一键还原校墨默认外观';
+        }, 5500);
+        return;
+      }
+      clearTimeout(resetTimer);
+      btn.dataset.ack = '';
+      btn.classList.remove('jm-btn-danger-ack');
+      btn.textContent = '一键还原校墨默认外观';
+      const defUi = { theme: 'follow', fs: 18, lh: 1.86, width: 248, font: '', hideBear: false, uiColors: null };
+      fillUiForm(defUi);
+      Object.assign(S, defUi);
+      theme();
+      schedule();
+      toast('已一键还原为校墨默认外观');
+    };
+  }
   navigator.storage?.estimate().then((o) => {
     if ($('#usage'))
       $('#usage').textContent = '当前站点合计使用约 ' + ((o.usage || 0) / 1048576).toFixed(1) + ' MB';
@@ -6053,7 +6248,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.46</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.48</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7037,10 +7232,13 @@ async function act(a, k, e) {
     case 'reanchor':case 'detachNote':case 'delComment':return noteOp(a,k);
     case 'design':
       book(w);
-      return designer(w,chosen(),{pop,esc,$,apply:saveLook,applyAndSave:saveLookToST,explanations:book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status)});
+      return designer(w,chosen(),{pop,esc,$,apply:saveLook,applyAndSave:saveLookToST,explanations:book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status),schemes:schemeStore('look'),toast,download});
     case 'regex':
+      undock();
+      return regexStudio(w, { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes: schemeStore('regex') });
     case 'beauty':
-      return effects(a === 'regex' ? 'regex' : 'style');
+      undock();
+      return statusStudio(w, { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes: schemeStore('status') });
     case 'check':
       return inspectOrder();
     case 'copySummary':
