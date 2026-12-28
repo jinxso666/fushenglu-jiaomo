@@ -887,12 +887,27 @@ function syncLiveLook(docData) {
 function saveLook(look, silent = false){
  finish();book(w);
  const before=clone(w.data),next=clone(w.data);
+ if(Array.isArray(look.newOrder)&&look.newOrder.length){
+   const grp=next.prompt_order?.[w.g];
+   if(Array.isArray(grp?.order)){
+     const byId=new Map(grp.order.map(e=>[e.identifier,e]));
+     const reordered=[];
+     for(const id of look.newOrder){
+       const hit=byId.get(id);
+       if(hit){reordered.push(hit);byId.delete(id);}
+     }
+     for(const rest of byId.values())reordered.push(rest);
+     grp.order=reordered;
+   }
+ }
  const pubExplanations=book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status);
  const appearance=writeLook(next,{...look,explanations:pubExplanations});
  if(!appearance.scope)appearance.scope=w.key;
  validate(next);verifyLocks(w,before,next);
  if(!eq(next,before)||!eq(w.appearance,appearance)){
-   w.data.extensions=next.extensions;remember(w,before,'酒馆条目显示',{before:w.appearance,after:appearance});w.appearance=appearance;
+   w.data.extensions=next.extensions;
+   w.data.prompt_order=next.prompt_order;
+   remember(w,before,'酒馆条目显示',{before:w.appearance,after:appearance});w.appearance=appearance;
  }
  looks.delete(w);schedule(10);sidebar();
  if($('#editor'))refreshTools();
@@ -7120,7 +7135,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.14',
+    '设置 · 浮生录·校墨 1.4.15',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7511,7 +7526,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.14</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.15</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(

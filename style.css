@@ -4328,3 +4328,10 @@ input.inline-rename {
   background: rgba(143, 98, 207, .14);
   box-shadow: inset 0 -2px 0 rgba(130, 88, 195, .55);
 }
+
+/* v1.4.15 条目美化左侧列表拖拽手柄与落位提示线 */
+#app .lk-item .lk-drag { flex: none; margin-left: auto; padding: 0 4px; color: var(--muted); opacity: .55; cursor: grab; user-select: none; font-size: 13px; letter-spacing: -1px; }
+#app .lk-item:hover .lk-drag { opacity: 1; color: var(--main); }
+#app .lk-item .lk-drag:active { cursor: grabbing; }
+#app .lk-item.lk-drop-above { box-shadow: inset 0 2px 0 0 var(--main); }
+#app .lk-item.lk-drop-below { box-shadow: inset 0 -2px 0 0 var(--main); }

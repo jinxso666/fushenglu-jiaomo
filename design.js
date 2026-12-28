@@ -1089,8 +1089,8 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <section class="lk-left">
    <div class="lk-head"><strong>已有条目</strong><small id="lk-count"></small></div>
    <input type="search" id="lk-search" placeholder="搜索名称、别名或分组" autocomplete="off">
-   <div class="lk-tools">${act('all', '全选结果')}${act('invert', '反选')}${act('none', '清空')}${act('allHeadings', '选全部标题')}${act('swipe', '滑动多选')}${act('hidden', '只看隐藏')}</div>
-   <div id="lk-rows" tabindex="0" aria-label="条目列表"></div><div class="lk-help">勾选区直接拖/滑连选；Shift 连选，Ctrl/⌘ 加选，↑↓/Space 键盘选。<br>隐藏和折叠保留原有启用状态。</div>
+   <div class="lk-tools">${act('all', '全选结果')}${act('invert', '反选')}${act('none', '清空')}${act('allHeadings', '选全部标题')}${act('swipe', '滑动多选')}${act('hidden', '只看隐藏')}${act('moveUp', '↑ 上移')}${act('moveDown', '↓ 下移')}</div>
+   <div id="lk-rows" tabindex="0" aria-label="条目列表"></div><div class="lk-help">按住右侧 ⋮⋮ 可上下拖动排序，或选中后点「↑ 上移 / ↓ 下移」；勾选区拖/滑连选。<br>隐藏和折叠保留原有启用状态。</div>
    </section>
    <section class="lk-mid"><div class="lk-head"><strong>酒馆列表预览</strong><div class="lk-mid-acts"><button type="button" data-look="swapLayout" title="在「预览居中」与「左选+中改紧挨」之间切换">⇄ 紧挨编辑</button><select id="lk-mode"><option value="me">设计预览</option><option value="them">接收者视角</option></select></div></div>
    <div id="lk-rule-log" class="lk-rule-log">点预览条目直接选中编辑（Ctrl/Shift多选），点右侧开关 ● / ○ 实测互斥联动</div>
@@ -1206,6 +1206,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
  </div>`,
     async () => {
       look.rows = rows.map((r) => ({ id: r.id, ...safeRow(r) }));
+      if (orderChanged) look.newOrder = rows.map((r) => r.id);
       if (applyAndSave) return await applyAndSave(look);
       apply(look);
     },
@@ -1271,6 +1272,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       draftBtn.title = '只保存到校墨草稿并在当前酒馆实时预览，不立即覆盖预设文件';
       draftBtn.onclick = () => {
         look.rows = rows.map((r) => ({ id: r.id, ...safeRow(r) }));
+        if (orderChanged) look.newOrder = rows.map((r) => r.id);
         apply(look);
         $('.modal [data-act="dismiss"]')?.click();
       };
@@ -1371,7 +1373,8 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     refresh();
   }
   renderLookSchemes();
-  let hiddenOnly = false,
+  let orderChanged = false,
+    hiddenOnly = false,
     swipeMode = false,
     anchorId = '',
     focusId = '',
@@ -1511,7 +1514,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
           const hTag = isHd ? '<small class="lk-tag-h" title="标题条">标</small>' : '';
           const mTag = ms.length ? '<small class="lk-tag-m" title="互斥组：' + esc(ms.join('、')) + '">斥:' + esc(ms[0]) + (ms.length > 1 ? '+' + (ms.length - 1) : '') + '</small>' : '';
           const sTag = ss.length ? '<small class="lk-tag-s" title="联动组：' + esc(ss.join('、')) + '">联:' + esc(ss[0]) + (ss.length > 1 ? '+' + (ss.length - 1) : '') + '</small>' : '';
-          return `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${hTag}${mTag}${sTag}${r.off?.length ? '<small class="lk-tag-o">关' + r.off.length + '</small>' : ''}${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}</div>`;
+          return `<div class="lk-item ${ids.has(r.id) ? 'active' : ''} ${focusId === r.id ? 'focused' : ''}" data-lid="${esc(r.id)}"><label class="lk-check-zone"><input type="checkbox" aria-label="选择 ${esc(names.get(r.id))}" ${ids.has(r.id) ? 'checked' : ''}></label><button type="button" title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</button>${hTag}${mTag}${sTag}${r.off?.length ? '<small class="lk-tag-o">关' + r.off.length + '</small>' : ''}${r.hidden ? '<small>隐藏</small>' : !enabled.has(r.id) ? '<small>未用</small>' : ''}<span class="lk-drag" draggable="true" title="按住上下拖动调整顺序" aria-label="拖动排序">⋮⋮</span></div>`;
         })
         .join('') || '<small>没有匹配条目</small>';
   }
@@ -2533,6 +2536,36 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       if (count) refresh();
       return;
     }
+    if (a === 'moveUp' || a === 'moveDown') {
+      if (!ids.size) { toast?.('请先勾选要移动的条目'); return; }
+      const dir = a === 'moveUp' ? -1 : 1;
+      let moved = false;
+      if (dir < 0) {
+        for (let i = 1; i < rows.length; i++) {
+          if (ids.has(rows[i].id) && !ids.has(rows[i - 1].id)) {
+            [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+            moved = true;
+          }
+        }
+      } else {
+        for (let i = rows.length - 2; i >= 0; i--) {
+          if (ids.has(rows[i].id) && !ids.has(rows[i + 1].id)) {
+            [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
+            moved = true;
+          }
+        }
+      }
+      if (!moved) return;
+      orderChanged = true;
+      look.rows = rows;
+      refresh();
+      const firstId = rows.find((r) => ids.has(r.id))?.id;
+      if (firstId) {
+        scrollBox($('#lk-rows'), $('#lk-rows .lk-item[data-lid="' + CSS.escape(firstId) + '"]'));
+        scrollPreviewTo(firstId);
+      }
+      return;
+    }
     if (a === 'allHeadings') {
       ids.clear();
       for (const r of rows) if (isHeadingRow(r)) ids.add(r.id);
@@ -3072,6 +3105,64 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       el.blur();
     }
   });
+  {
+    const rowsBox = $('#lk-rows');
+    let dragIds = [];
+    const clearDropMarks = () => {
+      rowsBox.querySelectorAll('.lk-drop-above,.lk-drop-below').forEach((el) => el.classList.remove('lk-drop-above', 'lk-drop-below'));
+    };
+    rowsBox.addEventListener('dragstart', (ev) => {
+      const handle = ev.target.closest?.('.lk-drag');
+      const item = ev.target.closest?.('.lk-item');
+      if (!handle || !item) { ev.preventDefault(); return; }
+      const lid = item.dataset.lid;
+      dragIds = ids.has(lid) && ids.size > 1 ? rows.filter((r) => ids.has(r.id)).map((r) => r.id) : [lid];
+      ev.dataTransfer.effectAllowed = 'move';
+      try { ev.dataTransfer.setData('text/plain', lid); } catch {}
+    });
+    rowsBox.addEventListener('dragover', (ev) => {
+      if (!dragIds.length) return;
+      const item = ev.target.closest?.('.lk-item');
+      if (!item || dragIds.includes(item.dataset.lid)) return;
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = 'move';
+      clearDropMarks();
+      const rect = item.getBoundingClientRect();
+      item.classList.add(ev.clientY < rect.top + rect.height / 2 ? 'lk-drop-above' : 'lk-drop-below');
+    });
+    rowsBox.addEventListener('dragleave', (ev) => {
+      if (!rowsBox.contains(ev.relatedTarget)) clearDropMarks();
+    });
+    rowsBox.addEventListener('dragend', () => {
+      dragIds = [];
+      clearDropMarks();
+    });
+    rowsBox.addEventListener('drop', (ev) => {
+      if (!dragIds.length) return;
+      const item = ev.target.closest?.('.lk-item');
+      clearDropMarks();
+      if (!item || dragIds.includes(item.dataset.lid)) { dragIds = []; return; }
+      ev.preventDefault();
+      const targetId = item.dataset.lid;
+      const rect = item.getBoundingClientRect();
+      const placeAfter = ev.clientY >= rect.top + rect.height / 2;
+      const movingSet = new Set(dragIds);
+      const moving = rows.filter((r) => movingSet.has(r.id));
+      const rest = rows.filter((r) => !movingSet.has(r.id));
+      const tIdx = rest.findIndex((r) => r.id === targetId);
+      if (tIdx < 0) { dragIds = []; return; }
+      rest.splice(placeAfter ? tIdx + 1 : tIdx, 0, ...moving);
+      rows.length = 0;
+      rows.push(...rest);
+      orderChanged = true;
+      look.rows = rows;
+      const firstMoved = dragIds[0];
+      dragIds = [];
+      refresh();
+      if (firstMoved) scrollPreviewTo(firstMoved);
+    });
+  }
+
   $('#lk-edit').onchange = (e) => {
     if (e.target.dataset.pickFor) {
       const prop = e.target.dataset.pickFor;
