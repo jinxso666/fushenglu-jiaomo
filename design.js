@@ -69,11 +69,17 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g{border:0!important;background:transparent!important;text-align:center!important;opacity:.85}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) [data-pm-name],#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) [data-pm-name]{flex:1 1 auto!important;min-width:0!important;text-align:center!important;justify-content:center!important;display:flex!important;align-items:center!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep){flex-direction:row-reverse!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{flex-direction:row-reverse!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)!important;align-items:center!important;column-gap:6px!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) [data-pm-name],#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) [data-pm-name]{grid-column:2!important;grid-row:1!important;justify-self:center!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;min-width:0!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-left-ico{grid-column:1!important;grid-row:1!important;justify-self:start!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{grid-column:3!important;grid-row:1!important;justify-self:end!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{grid-column:1!important;grid-row:1!important;justify-self:start!important;flex-direction:row-reverse!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-left-ico{grid-column:3!important;grid-row:1!important;justify-self:end!important;margin-right:0!important;margin-left:4px!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-note,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-note{grid-column:1/-1!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep){flex-direction:row-reverse!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{flex-direction:row-reverse!important}
     #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) [data-pm-name]{flex:1 1 auto!important;min-width:0!important;text-align:right!important;justify-content:flex-end!important;display:flex!important;align-items:center!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-left-ico,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-left-ico{margin-right:0!important;margin-left:4px!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-left-ico{margin-right:0!important;margin-left:4px!important}
     #completion_prompt_manager_list.jm120-has-bg{position:relative;background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important;border-radius:12px!important;padding:10px 8px!important;overflow:hidden}
     #completion_prompt_manager_list.jm120-has-bg li{text-shadow:0 1px 4px rgba(0,0,0,.55)}
     #completion_prompt_manager_list[data-jm-txta] li [data-pm-name],#completion_prompt_manager_list li.jm120-txta [data-pm-name]{opacity:var(--jm120-row-txta,var(--jm120-txta,1))!important;transition:opacity .16s ease}
@@ -877,7 +883,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <section class="lk-left">
    <div class="lk-head"><strong>已有条目</strong><small id="lk-count"></small></div>
    <input type="search" id="lk-search" placeholder="搜索名称、别名或分组" autocomplete="off">
-   <div class="lk-tools">${act('all', '全选结果')}${act('invert', '反选')}${act('none', '清空')}${act('swipe', '滑动多选')}${act('hidden', '只看隐藏')}</div>
+   <div class="lk-tools">${act('all', '全选结果')}${act('invert', '反选')}${act('none', '清空')}${act('allHeadings', '选全部标题')}${act('swipe', '滑动多选')}${act('hidden', '只看隐藏')}</div>
    <div id="lk-rows" tabindex="0" aria-label="条目列表"></div><div class="lk-help">勾选区直接拖/滑连选；Shift 连选，Ctrl/⌘ 加选，↑↓/Space 键盘选。<br>隐藏和折叠保留原有启用状态。</div>
    </section>
    <section class="lk-mid"><div class="lk-head"><strong>酒馆列表预览</strong><div class="lk-mid-acts"><button type="button" data-look="swapLayout" title="在「预览居中」与「左选+中改紧挨」之间切换">⇄ 紧挨编辑</button><select id="lk-mode"><option value="me">设计预览</option><option value="them">接收者视角</option></select></div></div>
@@ -1119,6 +1125,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
            <option value="right" ${curHAlign === 'right' ? 'selected' : ''}>靠右对齐</option>
          </select>
        </div>
+       <div class="lk-upload-row"><button type="button" data-look="applyAllHeadings" class="soft" title="将当前标题条的样式、排列、颜色与字形一键同步到所有标题条">一键套用到全部标题条</button><button type="button" data-look="allHeadings">选中全部标题条</button></div>
        <div class="lk-help">勾选上方「设为标题条」即可把任意条目变成纯视觉标题横幅（左侧列表会标「标」），可配合下方「分组折叠」收拢同区条目。</div>
      </div>
    </details>
@@ -1794,6 +1801,29 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     if (a === 'all') for (const r of filtered) ids.add(r.id);
     if (a === 'invert') for (const r of filtered) ids.has(r.id) ? ids.delete(r.id) : ids.add(r.id);
     if (a === 'none') ids.clear();
+    const isHeadingRow = (r) => !!r.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(r.id) || '').trim());
+    if (a === 'allHeadings') {
+      ids.clear();
+      for (const r of rows) if (isHeadingRow(r)) ids.add(r.id);
+      refresh();
+      scrollPreviewTo([...ids][0]);
+      return;
+    }
+    if (a === 'applyAllHeadings') {
+      const src = picked()[0];
+      if (!src) return;
+      const copyKeys = ['hStyle', 'hAlign', 'fg', 'bg', 'font', 'size', 'bold', 'italic', 'glow', 'orn', 'bgAlpha', 'textAlpha'];
+      for (const r of rows) {
+        if (!isHeadingRow(r)) continue;
+        r.heading = true;
+        for (const k of copyKeys) {
+          if (src[k] !== undefined && src[k] !== '') r[k] = src[k];
+          else delete r[k];
+        }
+      }
+      refresh();
+      return;
+    }
     if (a === 'swipe') {
       swipeMode = !swipeMode;
       e.target.classList.toggle('soft', swipeMode);
@@ -2010,6 +2040,38 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     else if (el.id.startsWith('look-')) look[el.id.slice(5)] = el.checked;
     preview();
   };
+  $('.look').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const el = e.target;
+    if (el.id === 'lk-realname') {
+      e.preventDefault();
+      e.stopPropagation();
+      const set = picked();
+      const nv = (el.value || '').trim();
+      if (set.length === 1 && nv) {
+        const p = w.data.prompts.find((x) => x.identifier === set[0].id);
+        if (p) {
+          p.name = nv;
+          names.set(p.identifier, nv);
+          refresh();
+          scrollPreviewTo(p.identifier);
+        }
+      }
+      return;
+    }
+    if (el.id === 'rb-gname') {
+      e.preventDefault();
+      e.stopPropagation();
+      const submitBtn = $('#rb-submit');
+      if (submitBtn && !submitBtn.disabled) submitBtn.click();
+      return;
+    }
+    if (el.matches('input[data-prop]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      el.blur();
+    }
+  });
   $('#lk-edit').onchange = (e) => {
     if (e.target.dataset.pickFor) {
       const prop = e.target.dataset.pickFor;
