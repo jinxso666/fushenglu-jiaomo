@@ -3499,3 +3499,15 @@ input.inline-rename {
   flex: 1 1 auto;
   min-width: 0;
 }
+
+.lk-hc-create {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+#hc-new-pos {
+  width: 100%;
+  font-size: 12px;
+}
