@@ -33,13 +33,28 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list .jm120-hide{display:none!important}
     #completion_prompt_manager_list .jm120-tight{padding-block:.18em!important;margin-bottom:1px!important}
     #completion_prompt_manager_list .jm120-div{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
-    #completion_prompt_manager_list .jm120-sep{position:relative!important;justify-content:center!important;text-align:center!important;background:transparent!important;border:0!important;padding:.5em .2em .32em!important;margin:.45em 0 .2em!important;font-size:.82em!important;letter-spacing:.08em!important;opacity:.72!important;display:flex!important;align-items:center!important;gap:8px!important}
-    #completion_prompt_manager_list .jm120-sep::before,#completion_prompt_manager_list .jm120-sep::after{content:"";flex:1 1 12px!important;min-width:12px!important;height:1px;background:color-mix(in srgb,currentColor 24%,transparent)}
-    #completion_prompt_manager_list .jm120-sep [data-pm-name]{flex:0 1 auto!important;min-width:0!important;max-width:calc(100% - 40px)!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;white-space:normal!important;line-height:1.4!important}
-    #completion_prompt_manager_list .jm120-sep .jm120-orn::before,#completion_prompt_manager_list .jm120-sep .jm120-orn::after{display:none!important}
-    #completion_prompt_manager_list .jm120-sep>:not([data-pm-name]):not(.jm120-note){position:absolute!important;right:4px!important;opacity:0!important;pointer-events:none!important;transition:opacity .15s ease}
-    #completion_prompt_manager_list .jm120-sep:hover>:not([data-pm-name]):not(.jm120-note){opacity:.85!important;pointer-events:auto!important;background:var(--SmartThemeBlurTintColor,#1d1d22)!important;border-radius:6px!important;padding:1px 4px!important}
-    #completion_prompt_manager_list .jm120-sep .prompt-manager-toggle-action{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep{position:relative!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:center!important;width:100%!important;box-sizing:border-box!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:.52em .25em .34em!important;margin:.48em 0 .22em!important;font-size:.86em!important;letter-spacing:.08em!important;opacity:.88!important;gap:8px!important;grid-template-columns:none!important}
+    #completion_prompt_manager_list li.jm120-sep::before,#completion_prompt_manager_list li.jm120-sep::after{content:"";flex:1 1 10px!important;min-width:10px!important;height:1px;background:color-mix(in srgb,var(--jm120-fg,currentColor) 28%,transparent)}
+    #completion_prompt_manager_list li.jm120-sep [data-pm-name]{flex:0 1 auto!important;width:auto!important;min-width:0!important;max-width:calc(100% - 28px)!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:anywhere!important;line-height:1.4!important;padding:0!important;margin:0!important}
+    #completion_prompt_manager_list li.jm120-sep [data-pm-name] a,#completion_prompt_manager_list li.jm120-sep [data-pm-name] span{white-space:normal!important;display:inline!important;width:auto!important}
+    #completion_prompt_manager_list li.jm120-sep [data-pm-name]>.fa-solid,#completion_prompt_manager_list li.jm120-sep [data-pm-name]>.fa-regular,#completion_prompt_manager_list li.jm120-sep .jm120-left-ico{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep>:not([data-pm-name]):not(.jm120-note){display:none!important}
+    #completion_prompt_manager_list li.jm120-sep:hover>:not([data-pm-name]):not(.jm120-note){display:inline-flex!important;position:absolute!important;right:4px!important;top:50%!important;transform:translateY(-50%)!important;z-index:3;opacity:.9!important;background:var(--SmartThemeBlurTintColor,#1f2228)!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:999px!important;padding:2px 6px!important;gap:5px!important}
+    #completion_prompt_manager_list li.jm120-sep .prompt-manager-toggle-action{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-ha-left{justify-content:flex-start!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-ha-left::before{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-ha-left [data-pm-name]{text-align:left!important;justify-content:flex-start!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-ha-right{justify-content:flex-end!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-ha-right::after{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-ha-right [data-pm-name]{text-align:right!important;justify-content:flex-end!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-orn [data-pm-name]::before{content:"✦";opacity:.65;margin-right:.35em}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-orn [data-pm-name]::after{content:"✦";opacity:.65;margin-left:.35em}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-pill::before,#completion_prompt_manager_list li.jm120-sep.jm120-hs-pill::after{opacity:.4}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-pill [data-pm-name]{padding:.18em .9em!important;border-radius:999px!important;border:1px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 36%,transparent)!important;background:color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 14%,transparent)!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-ribbon::before,#completion_prompt_manager_list li.jm120-sep.jm120-hs-ribbon::after{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-ribbon [data-pm-name]{width:100%!important;max-width:100%!important;padding:.24em .8em!important;border-radius:6px!important;border-left:3px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 75%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 16%,transparent) 0%,transparent 92%)!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-underline::before,#completion_prompt_manager_list li.jm120-sep.jm120-hs-underline::after{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-hs-underline [data-pm-name]{width:100%!important;max-width:100%!important;padding:.18em .2em .32em!important;border-bottom:1.5px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 38%,transparent)!important;font-size:1.06em!important}
     #completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg{background:transparent!important;border-radius:4px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 72%,transparent)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg:hover{background:color-mix(in srgb,currentColor 5%,transparent)!important}
@@ -76,6 +91,15 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-clean="1"] li:hover [data-pm-name]>.fa-solid,#completion_prompt_manager_list[data-jm-clean="1"] li:hover [data-pm-name]>.fa-regular,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-thumbtack,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-asterisk,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-file-lines,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-file-alt{opacity:.58!important}
     #completion_prompt_manager_list[data-jm-clean="1"] li .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-clean="1"] li .prompt-manager-detach-action,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-ellipsis,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-ellipsis-vertical,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-pencil,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-pen,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-unlink{opacity:.12!important}
     #completion_prompt_manager_list[data-jm-clean="1"] li:hover .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .prompt-manager-detach-action,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-ellipsis,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-ellipsis-vertical,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-pencil,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-pen,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-unlink{opacity:.88!important}
+    #completion_prompt_manager_list .jm120-left-ico{font-size:.82em;opacity:.45;margin-right:4px;flex:none;transition:opacity .16s ease}
+    #completion_prompt_manager_list[data-jm-clean="1"] li:not(:hover) .jm120-left-ico{opacity:.14!important}
+    #completion_prompt_manager_list[data-jm-btn="pill"] li .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-btn="pill"] li .fa-ellipsis,#completion_prompt_manager_list[data-jm-btn="pill"] li .fa-pencil{background:color-mix(in srgb,var(--jm120-fg,currentColor) 12%,transparent)!important;border:1px solid color-mix(in srgb,var(--jm120-fg,currentColor) 26%,transparent)!important;border-radius:999px!important;padding:2px 6px!important}
+    #completion_prompt_manager_list[data-jm-btn="pill"] li .prompt-manager-toggle-action{padding:1px 6px!important;border-radius:999px!important;border:1px solid color-mix(in srgb,var(--jm120-fg,currentColor) 30%,transparent)!important;background:color-mix(in srgb,var(--jm120-fg,currentColor) 10%,transparent)!important}
+    #completion_prompt_manager_list[data-jm-btn="crystal"] li .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-btn="crystal"] li .fa-ellipsis,#completion_prompt_manager_list[data-jm-btn="crystal"] li .fa-pencil{background:color-mix(in srgb,#fff 10%,transparent)!important;border:1px solid color-mix(in srgb,var(--jm120-fg,#a8c8ff) 40%,transparent)!important;border-radius:8px!important;box-shadow:0 0 6px color-mix(in srgb,var(--jm120-fg,#a8c8ff) 25%,transparent)!important;padding:2px 5px!important}
+    #completion_prompt_manager_list[data-jm-btn="crystal"] li .prompt-manager-toggle-action.fa-toggle-on{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--jm120-fg,#8cc4ff) 75%,transparent))!important}
+    #completion_prompt_manager_list[data-jm-btn="ink"] li .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-btn="ink"] li .fa-ellipsis,#completion_prompt_manager_list[data-jm-btn="ink"] li .fa-pencil{border-bottom:1px solid color-mix(in srgb,var(--jm120-fg,currentColor) 35%,transparent)!important;border-radius:2px!important;padding:1px 4px!important}
+    #completion_prompt_manager_list[data-jm-btn="ink"] li .prompt-manager-toggle-action.fa-toggle-on{filter:none!important;color:var(--jm120-fg,currentColor)!important}
+    #completion_prompt_manager_list[data-jm-btn="minimal"] li:not(:hover) .prompt_manager_prompt_tokens,#completion_prompt_manager_list[data-jm-btn="minimal"] li:not(:hover) .completion_prompt_manager_prompt_tokens,#completion_prompt_manager_list[data-jm-btn="minimal"] li:not(:hover) .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-btn="minimal"] li:not(:hover) .fa-ellipsis,#completion_prompt_manager_list[data-jm-btn="minimal"] li:not(:hover) .fa-pencil,#completion_prompt_manager_list[data-jm-btn="minimal"] li:not(:hover) .jm120-left-ico{opacity:0!important}
     #completion_prompt_manager_list[data-jm-fold-notes="1"] .jm120-note{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-height:1.6em;opacity:.54;cursor:pointer;transition:opacity .15s ease}
     #completion_prompt_manager_list[data-jm-fold-notes="1"] li:hover .jm120-note,#completion_prompt_manager_list[data-jm-fold-notes="1"] li:focus-within .jm120-note{white-space:pre-wrap!important;max-height:none;opacity:.82}
     .jm120-pop{position:fixed;z-index:2900;right:8px;bottom:16vh;display:flex;align-items:end;flex-direction:column;gap:6px;color:var(--SmartThemeBodyColor,#eee);font:14px/1.5 system-ui}
@@ -92,11 +116,12 @@ export function mountLook(config, previewRoot) {
     .jm120-menu .jm120-mhead button{font-size:12px;opacity:.85;padding:2px 6px}
     .jm120-menu .jm120-mg{font-size:11.5px;font-weight:600;opacity:.72;padding:4px 6px 1px;letter-spacing:.04em}
     .jm120-menu[data-jm-center="1"] .jm120-mg{text-align:center}
-    .jm120-menu .jm120-mitem{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;padding:.4em .6em;border-radius:7px;border:1px solid transparent;transition:background .16s ease,border-color .16s ease,opacity .16s ease}
+    .jm120-menu[data-jm-center="1"] .jm120-mhead{justify-content:center!important}
+    .jm120-menu .jm120-mitem{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;width:100%!important;box-sizing:border-box!important;padding:.42em .65em!important;border-radius:7px;border:1px solid transparent;transition:background .16s ease,border-color .16s ease,opacity .16s ease}
     .jm120-menu[data-jm-alpha] .jm120-mitem,.jm120-menu .jm120-mitem.jm120-alpha{opacity:var(--jm120-row-alpha,var(--jm120-alpha,1))}
     .jm120-menu[data-jm-alpha] .jm120-mitem:hover,.jm120-menu .jm120-mitem.jm120-alpha:hover{opacity:min(1,calc(var(--jm120-row-alpha,var(--jm120-alpha,1)) + .22))}
-    .jm120-menu .jm120-mitem .jm120-mlabel{flex:1;min-width:0;display:inline-flex;align-items:center;gap:2px;color:color-mix(in srgb,var(--jm120-fg,currentColor) 88%,currentColor);font-weight:var(--jm120-weight,inherit);font-family:var(--jm120-font,inherit);font-size:var(--jm120-size,inherit);font-style:var(--jm120-italic,normal);text-shadow:var(--jm120-glow,none)}
-    .jm120-menu[data-jm-center="1"] .jm120-mitem .jm120-mlabel{justify-content:center;text-align:center}
+    .jm120-menu .jm120-mitem .jm120-mlabel{flex:1 1 auto!important;min-width:0!important;display:inline-flex!important;align-items:center!important;gap:2px;color:color-mix(in srgb,var(--jm120-fg,currentColor) 88%,currentColor);font-weight:var(--jm120-weight,inherit);font-family:var(--jm120-font,inherit);font-size:var(--jm120-size,inherit);font-style:var(--jm120-italic,normal);text-shadow:var(--jm120-glow,none)}
+    .jm120-menu[data-jm-center="1"] .jm120-mitem .jm120-mlabel{justify-content:center!important;text-align:center!important;padding-left:18px!important}
     .jm120-menu .jm120-mitem .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
     .jm120-menu .jm120-mitem .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
     .jm120-menu .jm120-mitem .jm120-mdot{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;border-radius:999px;transition:color .16s ease,opacity .16s ease,filter .16s ease}
@@ -166,6 +191,7 @@ export function mountLook(config, previewRoot) {
       list.dataset.jmFoldNotes = config.collapseNotes === false ? '0' : '1';
       list.dataset.jmCenter = config.centerTitle ? '1' : '0';
       list.dataset.jmClean = config.cleanIcons === false ? '0' : '1';
+      list.dataset.jmBtn = config.btnStyle || 'soft';
       if (typeof config.rowAlpha === 'number' && config.rowAlpha < 1) {
         list.dataset.jmAlpha = '1';
         list.style.setProperty('--jm120-alpha', String(config.rowAlpha));
@@ -320,7 +346,12 @@ export function mountLook(config, previewRoot) {
       }
       if (config.tight) add(li, 'tight');
       if (r.divider) add(li, 'div');
-      if (/^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test(name.trim())) add(li, 'sep');
+      const isSep = !!r.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test(name.trim());
+      if (isSep) {
+        add(li, 'sep');
+        if (r.hStyle) add(li, 'hs-' + r.hStyle);
+        if (r.hAlign) add(li, 'ha-' + r.hAlign);
+      }
       if (r.bg) {
         add(li, 'bg');
         prop('bg', r.bg);
@@ -565,7 +596,7 @@ export function mountLook(config, previewRoot) {
 
 const marker = '// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ';
 const sections = {
-  style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider', 'alpha'],
+  style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider', 'alpha', 'heading', 'hStyle', 'hAlign'],
   group: ['group', 'fold', 'tint'],
   hide: ['hidden'],
   notes: ['note'],
@@ -580,7 +611,7 @@ function safeRow(raw) {
     const v = raw?.[k];
     if (['fg', 'bg', 'tint'].includes(k)) {
       if (/^#[a-f0-9]{6}$/i.test(String(v))) out[k] = String(v);
-    } else if (['bold', 'italic', 'glow', 'divider', 'fold', 'hidden', 'quick'].includes(k)) {
+    } else if (['bold', 'italic', 'glow', 'divider', 'fold', 'hidden', 'quick', 'heading'].includes(k)) {
       if (v === true) out[k] = true;
     } else if (k === 'alpha') {
       const num = Number(v);
@@ -694,7 +725,7 @@ function publicConfig(look) {
       return out;
     })
     .filter((r) => Object.keys(r).length > 1);
-  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false, centerTitle: !!look.centerTitle, bgImg: share.style && look.bgImg ? look.bgImg : '', bgDim: typeof look.bgDim === 'number' ? look.bgDim : 0.45, rowAlpha: share.style && typeof look.rowAlpha === 'number' ? look.rowAlpha : 1, cleanIcons: look.cleanIcons !== false };
+  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false, centerTitle: !!look.centerTitle, bgImg: share.style && look.bgImg ? look.bgImg : '', bgDim: typeof look.bgDim === 'number' ? look.bgDim : 0.45, rowAlpha: share.style && typeof look.rowAlpha === 'number' ? look.rowAlpha : 1, cleanIcons: look.cleanIcons !== false, btnStyle: look.btnStyle || 'soft' };
 }
 export function readLook(w) {
   const pub = packed(w.data);
@@ -715,6 +746,7 @@ export function readLook(w) {
     bgDim: typeof source?.bgDim === 'number' ? source.bgDim : 0.45,
     rowAlpha: typeof source?.rowAlpha === 'number' ? Math.max(0.15, Math.min(1, source.rowAlpha)) : 1,
     cleanIcons: source?.cleanIcons !== false,
+    btnStyle: source?.btnStyle || 'soft',
     rows: sorted(w.data, w.g).map((p) => ({ id: p.identifier, ...rows.get(p.identifier) })),
   };
 }
@@ -819,7 +851,11 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
    <div id="lk-edit"></div>
    <div class="lk-line"><b>整体风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
-   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('centerTitle', '标题居中', look.centerTitle)}${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起', look.collapseNotes !== false)}${flag('cleanIcons', '精简并美化两侧按钮', look.cleanIcons !== false)}${flag('float', '聊天框常用开关', look.float)}</div><label class="lk-range"><span>条目透明度</span><input type="range" id="look-rowAlpha" min="15" max="100" value="${Math.round((look.rowAlpha ?? 1) * 100)}"><small id="look-rowAlphaVal">${Math.round((look.rowAlpha ?? 1) * 100)}%</small></label></div>
+   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('centerTitle', '标题居中', look.centerTitle)}${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起', look.collapseNotes !== false)}${flag('cleanIcons', '精简两侧图标', look.cleanIcons !== false)}</div>
+     <div class="lk-sublabel">两侧按钮样式</div>
+     <div class="lk-styles">${[['soft','柔和微光'],['pill','圆润胶囊'],['crystal','琉璃晶点'],['ink','水墨素雅'],['minimal','极简隐形']].map(([k,t]) => `<button type="button" data-look-btn="${k}" class="${(look.btnStyle||'soft')===k?'on':''}">${t}</button>`).join('')}</div>
+     <label class="lk-range"><span>条目透明度</span><input type="range" id="look-rowAlpha" min="15" max="100" value="${Math.round((look.rowAlpha ?? 1) * 100)}"><small id="look-rowAlphaVal">${Math.round((look.rowAlpha ?? 1) * 100)}%</small></label>
+   </div>
    <details class="lk-fold lk-bg-fold" ${look.bgImg ? 'open' : ''}><summary><span>整张列表背景图</span><small>${look.bgImg ? '已设置' : '可铺整张画卷'}</small></summary>
      <div class="lk-fold-body">
        <div class="lk-upload-row">
@@ -833,7 +869,13 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter"><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
      <div class="lk-fold-body" id="lk-rc"></div>
    </details>
-   <div class="lk-help" id="quickHint"></div><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
+   <details class="lk-fold lk-bg-fold" data-gfold="quickList"><summary><span>聊天框常用开关</span><small id="lk-quick-count">0 条 ▾</small></summary>
+     <div class="lk-fold-body">
+       <div class="lk-checks">${flag('float', '在酒馆聊天框旁显示常用开关', look.float)}</div>
+       <div class="lk-off-chips" id="lk-quick-chips"></div>
+       <div class="lk-help" id="quickHint"></div>
+     </div>
+   </details><div class="lk-share">${flag('publish', '随预设保存到酒馆', look.publish)}
      <div id="lk-options" class="lk-checks">${Object.entries(rights)
        .map(([k, t]) => flag('share-' + k, t, look.share[k]))
        .join('')}</div>
@@ -892,7 +934,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     list.innerHTML = mock
       .map(
         (r) =>
-          `<li data-pm-identifier="${esc(r.id)}"><span data-pm-name="${esc(names.get(r.id))}"><span title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</span></span><span class="prompt-manager-toggle-action ${enabled.get(r.id) ? 'fa-toggle-on' : 'fa-toggle-off'}">${enabled.get(r.id) ? '●' : '○'}</span></li>`,
+          `<li data-pm-identifier="${esc(r.id)}"><span class="jm120-left-ico" aria-hidden="true">✦</span><span data-pm-name="${esc(names.get(r.id))}"><span title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</span></span><span class="prompt_manager_prompt_controls"><span class="fa-ellipsis" aria-hidden="true">···</span><span class="prompt-manager-edit-action fa-pencil" aria-hidden="true">✎</span><span class="prompt-manager-toggle-action ${enabled.get(r.id) ? 'fa-toggle-on' : 'fa-toggle-off'}">${enabled.get(r.id) ? '●' : '○'}</span><span class="prompt_manager_prompt_tokens" aria-hidden="true">${enabled.get(r.id) ? '120' : '-'}</span></span></li>`,
       )
       .join('');
     target.append(list);
@@ -918,7 +960,15 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       (conf ? '这里预览酒馆效果。聊天框旁的常用开关可切换条目，预览不改启用状态。' : '本次发布将使用原生列表。') +
       ' 仅展示当前顺序组，未加入顺序的条目不显示。';
     const quick=rows.filter(r=>r.quick&&!r.hidden);
-    $('#quickHint').textContent='酒馆聊天输入框旁可直接开关条目。'+(quick.length?'已加入 '+quick.map(r=>r.alias||names.get(r.id)).join('、'):'打开显示后，可在聊天框点「管理常用条目」添加。隐藏项不展示。');
+    const qc = $('#lk-quick-count');
+    if (qc) qc.textContent = (quick.length ? '已加 ' + quick.length + ' 条' : '未添加') + ' ▾';
+    const qchips = $('#lk-quick-chips');
+    if (qchips) {
+      qchips.innerHTML = quick.map(r => `<button type="button" class="lk-gchip" data-unpin="${esc(r.id)}" title="移出常用开关">${esc(r.alias||names.get(r.id))} ×</button>`).join('');
+    }
+    $('#quickHint').textContent = quick.length
+      ? '点上方芯片上的 × 可快速移出；在酒馆聊天框旁也能点「管理常用条目」增减。'
+      : '勾选左侧条目后点「加入常用开关」，即可在聊天输入框旁一键开关（样式与列表完全同步）。';
     $('#lk-options').hidden = !look.publish;
     $('#lk-publish-info').textContent = look.publish
       ? '仅勾选的美化随预设分享。使用说明单独携带。接收者需允许酒馆助手运行预设脚本。'
@@ -967,6 +1017,9 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const curSize = mixed('size') ? '' : (r.size || '');
     const curFrame = mixed('frame') ? '' : (r.frame || '');
     const curOrn = mixed('orn') ? '' : (r.orn || '');
+    const curHStyle = mixed('hStyle') ? '' : (r.hStyle || '');
+    const curHAlign = mixed('hAlign') ? '' : (r.hAlign || '');
+    const isHeadingSel = set.some((x) => x.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(x.id) || '').trim()));
     const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider || (typeof x.alpha === 'number' && x.alpha < 1));
     const curAlpha = mixed('alpha') ? 100 : Math.round((typeof r.alpha === 'number' ? r.alpha : 1) * 100);
     const hasGroup = set.some((x) => x.group);
@@ -976,7 +1029,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
    ${set.length === 1 ? `<div class="lk-rename-row"><input id="lk-realname" value="${esc(names.get(r.id) || '')}" placeholder="条目原名"><button type="button" data-look="applyRealName" title="直接修改预设中的条目正式名称">改原名</button></div>` : ''}
    <div class="lk-pair">${color('fg', '文字', '#4aa88c')}${color('bg', '底色', '#4aa88c')}</div>
-   <div class="lk-checks">${check('bold', '加粗')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入常用开关')}</div>
+   <div class="lk-checks">${check('bold', '加粗')}${check('heading', '设为标题条')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入常用开关')}</div>
    <details class="lk-fold" data-fold="palette" ${openFolds.has('palette') ? 'open' : ''}><summary><span>精选配色</span><small>12 色 ▾</small></summary>
      <div class="lk-fold-body"><div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}26;border-color:${fg}70"><span style="background:${fg}"></span>${name}</button>`).join('')}</div></div>
    </details>
@@ -1029,6 +1082,25 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
        </div>
        <div class="lk-checks">${check('italic', '斜体')}${check('glow', '微光字')}${check('divider', '上分隔线')}</div>
        <label class="lk-range"><span>此条透明度</span><input type="range" id="lk-row-alpha" min="15" max="100" value="${curAlpha}"><small id="lk-row-alpha-val">${mixed('alpha') ? '混合' : curAlpha + '%'}</small><button type="button" data-clear="alpha" title="跟随全局透明度">重置</button></label>
+     </div>
+   </details>
+   <details class="lk-fold" data-fold="heading" ${openFolds.has('heading') || isHeadingSel ? 'open' : ''}><summary><span>标题条样式与排列</span><small>${isHeadingSel ? '标题条' : '设为标题后生效'} ▾</small></summary>
+     <div class="lk-fold-body">
+       <div class="lk-pair">
+         <select data-prop="hStyle" aria-label="标题样式">
+           <option value="" ${curHStyle === '' ? 'selected' : ''}>样式：细线横幅</option>
+           <option value="orn" ${curHStyle === 'orn' ? 'selected' : ''}>古风星纹 ✦</option>
+           <option value="pill" ${curHStyle === 'pill' ? 'selected' : ''}>圆角徽章</option>
+           <option value="ribbon" ${curHStyle === 'ribbon' ? 'selected' : ''}>丝带眉标</option>
+           <option value="underline" ${curHStyle === 'underline' ? 'selected' : ''}>底线书签</option>
+         </select>
+         <select data-prop="hAlign" aria-label="标题排列">
+           <option value="" ${curHAlign === '' ? 'selected' : ''}>排列：居中</option>
+           <option value="left" ${curHAlign === 'left' ? 'selected' : ''}>靠左对齐</option>
+           <option value="right" ${curHAlign === 'right' ? 'selected' : ''}>靠右对齐</option>
+         </select>
+       </div>
+       <div class="lk-help">勾选上方「设为标题条」即可把任意条目变成纯视觉标题横幅（不挤压文字、隐藏开关，悬停可编辑），可再配合下方「分组折叠」把同区条目收拢在它下面。</div>
      </div>
    </details>
    <details class="lk-fold" data-fold="group" ${openFolds.has('group') ? 'open' : ''}><summary><span>分组折叠</span><small>${hasGroup ? esc(r.group || '多组') : '展开'} ▾</small></summary>
@@ -1578,6 +1650,19 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       look.style = styleBtn.dataset.lookStyle;
       for (const b of $('.look').querySelectorAll('[data-look-style]')) b.classList.toggle('on', b === styleBtn);
       preview();
+      return;
+    }
+    const btnStyleEl = e.target.closest('[data-look-btn]');
+    if (btnStyleEl) {
+      look.btnStyle = btnStyleEl.dataset.lookBtn;
+      for (const b of $('.look').querySelectorAll('[data-look-btn]')) b.classList.toggle('on', b === btnStyleEl);
+      preview();
+      return;
+    }
+    const unpinEl = e.target.closest('[data-unpin]');
+    if (unpinEl) {
+      const r = rows.find((x) => x.id === unpinEl.dataset.unpin);
+      if (r) { delete r.quick; refresh(); }
       return;
     }
     const chip = e.target.closest('[data-palette]');

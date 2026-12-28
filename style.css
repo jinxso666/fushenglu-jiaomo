@@ -3317,3 +3317,28 @@ input.inline-rename {
   font-size: 11px;
   color: var(--soft);
 }
+
+/* ===== v1.3.33 标题条、按钮样式与预览同步 ===== */
+.lk-sublabel {
+  font-size: 11.5px;
+  color: var(--soft);
+  margin-top: 2px;
+}
+#lk-preview .prompt_manager_prompt_controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+#lk-preview .fa-ellipsis,
+#lk-preview .prompt-manager-edit-action {
+  font-size: 11px;
+  line-height: 1;
+  user-select: none;
+}
+#lk-preview .prompt_manager_prompt_tokens {
+  font-size: 11px;
+  min-width: 22px;
+  text-align: right;
+  user-select: none;
+}
