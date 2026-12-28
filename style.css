@@ -4215,3 +4215,19 @@ input.inline-rename {
   background: color-mix(in srgb, var(--main) 14%, var(--paper));
   color: var(--main);
 }
+
+/* v1.4.3 批注一键确认、对比页顺手复核与保存页集中确认 */
+#jiaomo .jm-note-confirm { background: var(--accent-soft, #e6f2ec); color: var(--accent, #2e6b4f); border-color: color-mix(in srgb, var(--accent, #2e6b4f) 32%, transparent); font-weight: 600; }
+#jiaomo .jm-note-confirm:hover { background: var(--accent, #2e6b4f); color: #fff; }
+#jiaomo .jm-pending-box { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn, #b7791f) 9%, var(--panel, #fff)); border: 1px solid color-mix(in srgb, var(--warn, #b7791f) 28%, transparent); font-size: 12.5px; }
+#jiaomo .jm-pending-details { margin-top: 6px; }
+#jiaomo .jm-pending-details > summary { cursor: pointer; color: var(--muted); font-size: 12px; user-select: none; }
+#jiaomo .jm-pending-list { margin-top: 8px; max-height: 220px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+#jiaomo .jm-pending-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel, #fff); border: 1px solid var(--line); }
+#jiaomo .jm-pending-info { min-width: 0; flex: 1; }
+#jiaomo .jm-pending-info small { color: var(--warn, #9a6700); margin-left: 4px; }
+#jiaomo .jm-pending-txt { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#jiaomo .jm-pending-acts { display: flex; gap: 4px; flex-shrink: 0; }
+#jiaomo .jm-cmp-note-card { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel, #fff); margin-bottom: 8px; }
+#jiaomo .jm-cmp-note-card strong { display: block; font-size: 12px; margin-bottom: 4px; }
+#jiaomo .jm-cmp-note-card p { margin: 4px 0 0; font-size: 12.5px; white-space: pre-wrap; }

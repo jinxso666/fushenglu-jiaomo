@@ -973,13 +973,27 @@ function showNotes(){
  if(active){active.textContent=collapsed?'展开批注 ('+totalNotes+')':'收起批注';active.hidden=!totalNotes}
  const card=(a,orphan=false)=>{
    const loc=anchor(w,a);
+   let extraActs='';
+   if(orphan){
+     extraActs=button('detachNote','挂到当前条目','soft',a.key,'将这条批注转挂到当前打开的条目上');
+   }else if(!a.quote){
+     if(loc.status)extraActs=button('confirmNote','✓ 确认仍适用','soft jm-note-confirm',a.key,'正文已改但批注仍适用，点此一键复核通过');
+   }else{
+     if(loc.status){
+       extraActs=button('detachNote','改为整条并确认','soft jm-note-confirm',a.key,'不再绑定原选文，直接作为整条批注并确认通过')+
+         button('reanchor','重选对应正文','plain',a.key,'如果想继续绑定某段话，先在正文选中再点此');
+     }else{
+       extraActs=button('reanchor','改绑选文','plain',a.key,'先在正文中选中新文字再点此')+
+         button('detachNote','改为整条','plain',a.key,'取消选文绑定，改为整条批注');
+     }
+   }
    return '<article class="jmAnnotation" data-kind="'+a.kind+'"><div class="commentLabel">'+esc(commentKind[a.kind])+
    (a.kind==='ai'?' · '+esc(a.level):'')+
    (orphan?' · 原条目已移除':loc.status?' · '+esc(loc.status):'')+'</div>'+
    (a.quote?button('toQuote',a.quote,'quoteBtn',a.key,'定位正文'):'')+
    '<div class="commentText">'+esc(a.text)+'</div><div class="commentActs">'+
+   extraActs+
    button('editComment','修改','plain',a.key)+
-   (a.quote||loc.status||orphan?button('reanchor','关联选文','plain',a.key,'先选中正文中的新位置')+button('detachNote','改为整条','plain',a.key):'')+
    button('delComment','删除','plain',a.key)+'</div></article>';
  };
  const first=notes[0];
@@ -1047,8 +1061,14 @@ function noteOp(action,key){
    if(m)el.scrollTop=m.offsetTop-el.clientHeight/3;
    return;
  }
+ if(action==='confirmNote'){
+   const target=by(w.data,a.id)||pNow();
+   changeBook('复核确认标注',()=>{a.base=normText(target);});
+   showNotes();
+   return toast('已确认仍适用，保存/导出时将正常包含此条。');
+ }
  const span=currentQuote();
- if(action==='reanchor'&&!span.quote)return toast('请先选中对应的正文。');
+ if(action==='reanchor'&&!span.quote)return toast('请先在正文里拖选要绑定的文字；不需要绑定具体段落的话，点「改为整条并确认」即可。');
  changeBook('更新标注',b=>{
    if(action==='delComment')b.list.splice(b.list.indexOf(a),1);
    else Object.assign(a,{id:w.id,base:normText(pNow()),start:undefined,quote:undefined,...(action==='detachNote'&&a.level===levels.at(-1)?{level:levels[0]}:{})},action==='reanchor'?span:{});
@@ -4475,7 +4495,11 @@ function saveDialog(fileOnly=false) {
  const d=w,orig=d.source,pm=manager(),only=fileOnly||!pm?.savePreset;
  const ai=book(d).list.filter(a=>a.kind==='ai');
  const ready=ai.filter(a=>!anchor(d,a).status);
- const pending=book(d).list.filter(a=>a.kind!=='private'&&anchor(d,a).status).length;
+ const pendingList=book(d).list.filter(a=>a.kind!=='private'&&anchor(d,a).status);
+ const pending=pendingList.length;
+ const alivePending=pendingList.filter(a=>!!by(d.data,a.id));
+ const lostQuotePending=alivePending.filter(a=>!!a.quote);
+ const pendingBox=pending?(`<div class="jm-pending-box"><div class="bar wrap"><span>⚠️ <b>${pending}</b> 项使用说明或 AI 指引待复核（未确认前本次不会发布）</span><i></i>${alivePending.length?button('confirmAllPending',lostQuotePending.length?`✓ 一键全部确认（含 ${lostQuotePending.length} 项失效选文转为整条）`:`✓ 一键全部确认仍适用（${alivePending.length} 项）`,'soft jm-note-confirm',only?'1':'0'):''}</div><details class="jm-pending-details"><summary>展开逐条查看 / 单独确认（${pending} 项）</summary><div class="jm-pending-list">${pendingList.map(a=>{const p=by(d.data,a.id),loc=anchor(d,a),txt=(a.text||'').replace(/\s+/g,' ');return `<div class="jm-pending-row"><div class="jm-pending-info"><b>${esc(p?p.name:'[原条目已移除]')}</b> <span class="badge">${esc(commentKind[a.kind])}</span> <small>${esc(loc.status)}</small><div class="jm-pending-txt">${esc(txt.slice(0,68)+(txt.length>68?'…':''))}</div></div><div class="jm-pending-acts">${p?button('confirmOnePending','✓ 确认','soft',a.key+(only?'|1':'|0')):''}${p?button('jumpPendingNote','去查看','plain',a.id):''}</div></div>`;}).join('')}</div></details></div>`):'';
  const ordList = order(d.data, d.g);
  const ordSet = new Set(ordList.map(e => e.identifier));
  const totalP = (d.data.prompts || []).length;
@@ -4523,7 +4547,7 @@ function saveDialog(fileOnly=false) {
  (ready.length?box('carryAI','随预设携带外部 AI 指引（文件接收者也能读取）',true):'')+
  (only?'':note('切换时会应用生成参数及绑定配置。覆盖前会检查原预设是否有改动。'))+
  (carriesLook(d.data)||book(d).list.some(a=>a.kind==='public')?note('酒馆列表美化、常用开关和使用说明依赖酒馆助手运行预设脚本。只授权你信任的脚本。'):'')+
- (pending?note(pending+' 项使用说明或 AI 指引待复核，本次不会发布。'):'')+
+ pendingBox+
  '</div><div class="bar wrap">'+(only?'':button('fileOnly','仅导出 JSON'))+button('downloadBrief','导出外部 AI 编辑稿','plain')+'</div>';
  const dialog=namedDialog({
   title:only?'导出预设':'保存与导出',id:only?'exportName':'saveName',base:d.name,original:orig||d.name,mode:only?'export':'save',
@@ -6690,7 +6714,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.2',
+    '设置 · 浮生录·校墨 1.4.3',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7081,7 +7105,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.2</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.3</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8156,8 +8180,78 @@ async function act(a, k, e) {
       return;
     case 'readNotes':{
       if($('#readNotes'))return undock();
-      const rows=book(w).list.filter(a=>a.id===w.id);
-      return panel('原文批注 · 不计入对比','<div id="readNotes">'+rows.map(a=>'<article><strong>'+esc(commentKind[a.kind])+' '+esc(a.level)+' '+esc(anchor(w,a).status)+'</strong><small>'+esc(a.quote)+'</small><p>'+esc(a.text)+'</p></article>').join('')+'</div>');
+      const renderCmpNotes=(editKey='')=>{
+        const rows=book(w).list.filter(a=>a.id===w.id);
+        const pendingHere=rows.filter(a=>anchor(w,a).status);
+        const headBar=pendingHere.length?('<div class="bar wrap" style="margin-bottom:8px"><small style="color:var(--warn,#9a6700)">本条有 '+pendingHere.length+' 项待复核</small><i></i>'+button('cmpConfirmAll','✓ 本条全部确认','soft jm-note-confirm')+'</div>'):'';
+        const body=rows.length?rows.map(a=>{
+          const loc=anchor(w,a);
+          if(editKey===a.key){
+            return '<article class="jm-cmp-note-card" data-key="'+esc(a.key)+'"><strong>'+esc(commentKind[a.kind])+(a.level?' · '+esc(a.level):'')+'</strong>'+
+              '<textarea class="jm-cmp-note-edit" rows="4" style="width:100%;margin:6px 0;padding:6px;border-radius:6px;border:1px solid var(--line);font:inherit">'+esc(a.text)+'</textarea>'+
+              '<div class="bar">'+button('cmpSaveNote','保存并确认','primary',a.key)+button('cmpCancelEdit','取消','plain')+'</div></article>';
+          }
+          const confirmBtn=loc.status?button('cmpConfirmNote',a.quote?'改为整条并确认':'✓ 确认仍适用','soft jm-note-confirm',a.key):'';
+          return '<article class="jm-cmp-note-card"><strong>'+esc(commentKind[a.kind])+(a.level?' · '+esc(a.level):'')+(loc.status?' · <span style="color:var(--warn,#9a6700)">'+esc(loc.status)+'</span>':'')+'</strong>'+
+            (a.quote?'<small>选文：'+esc(a.quote)+'</small>':'')+
+            '<p>'+esc(a.text)+'</p>'+
+            '<div class="bar wrap" style="margin-top:6px">'+confirmBtn+button('cmpEditNote','修改','plain',a.key)+button('cmpDelNote','删除','plain',a.key)+'</div></article>';
+        }).join(''):'<div class="note">本条暂无批注。</div>';
+        panel('原文批注 · 改完顺手复核','<div id="readNotes">'+headBar+body+'</div>');
+        const box=$('#readNotes');
+        if(box){
+          box.onclick=(ev)=>{
+            const btn=ev.target.closest('button[data-act]');
+            if(!btn)return;
+            ev.stopPropagation();
+            const act=btn.dataset.act, keyId=btn.dataset.key;
+            const p=by(w.data,w.id);
+            if(act==='cmpConfirmAll'){
+              let c=0;
+              changeBook('对比页确认本条批注',b=>{
+                for(const x of b.list){
+                  if(x.id!==w.id||!anchor(w,x).status)continue;
+                  if(p)x.base=normText(p);
+                  if(x.quote){x.quote=undefined;x.start=undefined;if(x.level===levels.at(-1))x.level=levels[0];}
+                  c++;
+                }
+              });
+              if(c)toast('已确认本条 '+c+' 项批注仍适用');
+              return renderCmpNotes();
+            }
+            const item=book(w).list.find(x=>x.key===keyId);
+            if(act==='cmpCancelEdit')return renderCmpNotes();
+            if(!item)return;
+            if(act==='cmpConfirmNote'){
+              changeBook('对比页确认批注',()=>{
+                if(p)item.base=normText(p);
+                if(item.quote){item.quote=undefined;item.start=undefined;if(item.level===levels.at(-1))item.level=levels[0];}
+              });
+              toast('已确认此条批注仍适用');
+              return renderCmpNotes();
+            }
+            if(act==='cmpEditNote')return renderCmpNotes(keyId);
+            if(act==='cmpSaveNote'){
+              const ta=btn.closest('article')?.querySelector('.jm-cmp-note-edit');
+              const val=(ta?.value||'').trim();
+              if(!val)return toast('批注内容不能为空');
+              changeBook('对比页修改并确认批注',()=>{
+                item.text=val;
+                if(p)item.base=normText(p);
+                if(item.quote&&anchor(w,item).status){item.quote=undefined;item.start=undefined;if(item.level===levels.at(-1))item.level=levels[0];}
+              });
+              toast('已保存并确认批注');
+              return renderCmpNotes();
+            }
+            if(act==='cmpDelNote'){
+              changeBook('对比页删除批注',b=>{const idx=b.list.indexOf(item);if(idx>=0)b.list.splice(idx,1);});
+              toast('已删除批注');
+              return renderCmpNotes();
+            }
+          };
+        }
+      };
+      return renderCmpNotes();
     }
     case 'toggleHints':
       S.hideHints=!S.hideHints;detailsMode();schedule();return;
@@ -8167,6 +8261,56 @@ async function act(a, k, e) {
       tab = 2;
       render();
       return;
+    case 'confirmAllPending': {
+      const onlyFlag = k === '1';
+      let count = 0;
+      changeBook('一键复核确认全部待复核批注', (b) => {
+        for (const a of b.list) {
+          if (a.kind === 'private' || !anchor(w, a).status) continue;
+          const p = by(w.data, a.id);
+          if (!p) continue;
+          a.base = normText(p);
+          if (a.quote) {
+            a.quote = undefined;
+            a.start = undefined;
+            if (a.level === levels.at(-1)) a.level = levels[0];
+          }
+          count++;
+        }
+      });
+      if (count) toast(`已确认 ${count} 项批注仍适用，本次将随预设发布。`);
+      dismiss();
+      return saveDialog(onlyFlag);
+    }
+    case 'confirmOnePending': {
+      const [keyId, onlyStr] = String(k || '').split('|');
+      const onlyFlag = onlyStr === '1';
+      const target = book(w).list.find(x => x.key === keyId);
+      if (target) {
+        const p = by(w.data, target.id);
+        if (p) {
+          changeBook('复核确认批注', () => {
+            target.base = normText(p);
+            if (target.quote) {
+              target.quote = undefined;
+              target.start = undefined;
+              if (target.level === levels.at(-1)) target.level = levels[0];
+            }
+          });
+          toast('已确认该条批注仍适用。');
+        }
+      }
+      dismiss();
+      return saveDialog(onlyFlag);
+    }
+    case 'jumpPendingNote': {
+      dismiss();
+      tab = 0;
+      w.id = k;
+      notesOpen = true;
+      render();
+      return;
+    }
     case 'fileOnly': {
       const n=V('saveName').trim();
       if(!validName(n))throw Error('请输入有效名称');
@@ -8181,7 +8325,7 @@ async function act(a, k, e) {
     case 'hideMulti':if(selected.size)return entryLook([...selected],'hidden');return;
     case 'addComment':if(w.id){notesOpen=true;showNotes();editComment()}return;
     case 'editComment':case 'cancelComment':case 'noteToggle':case 'brief':case 'toQuote':
-    case 'reanchor':case 'detachNote':case 'delComment':return noteOp(a,k);
+    case 'confirmNote':case 'reanchor':case 'detachNote':case 'delComment':return noteOp(a,k);
     case 'design':
       book(w);
       return designer(w,chosen(),{pop,esc,$,apply:saveLook,applyAndSave:saveLookToST,explanations:book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status),schemes:schemeStore('look'),toast,download});
