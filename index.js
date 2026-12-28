@@ -1961,30 +1961,42 @@ function normMatchKey(s) {
     .replace(/^\d+[\s.、·\-]+/, '')
     .replace(/[\s\-_—·.,，。:：;；!！?？()（）【】\[\]{}<>《》"'“”‘’]/g, '');
 }
-const BRIEFING_BODY_LINE = /^(?:#{1,6}\s*)?(?:\*\*)?正文(?:\*\*)?\s*[：:]?\s*$/;
+const BRIEFING_BODY_LINE = /^(?:#{1,6}\s*)?(?:>\s*)?(?:\*\*|__)?正文(?:\*\*|__)?\s*[：:]?\s*$/;
+const BRIEFING_GUIDE_LINE = /^(?:#{1,6}\s*)?(?:>\s*)?(?:\*\*|__)?编辑指引(?:\*\*|__)?(?:\s*[（(：:]|$)/;
+function looksLikeBriefingEntry(chunk) {
+  const lines = String(chunk || '').replace(/\r\n?/g, '\n').trim().split('\n');
+  if (lines.length < 2) return false;
+  let i = /^#{1,6}\s+/.test(lines[0].trim()) ? 1 : 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  if (i >= lines.length) return false;
+  const first = lines[i].trim();
+  if (BRIEFING_BODY_LINE.test(first)) return true;
+  if (BRIEFING_GUIDE_LINE.test(first)) {
+    for (let j = i + 1; j < lines.length; j++) {
+      if (BRIEFING_BODY_LINE.test(lines[j].trim())) return true;
+    }
+  }
+  return false;
+}
 function stripBriefingMeta(rawBody) {
   const txt = String(rawBody || '').replace(/\r\n?/g, '\n').trim();
   if (!txt) return { cleaned: '', stripped: false };
   const lines = txt.split('\n');
   let startIdx = 0;
-  let headLine = '';
-  if (/^#{1,6}\s+/.test(lines[0].trim())) {
-    headLine = lines[0];
-    startIdx = 1;
-  }
+  if (/^#{1,6}\s+/.test(lines[0].trim())) startIdx = 1;
   while (startIdx < lines.length && !lines[startIdx].trim()) startIdx++;
   if (startIdx >= lines.length) return { cleaned: txt, stripped: false };
   const firstBodyLine = lines[startIdx].trim();
   // Case 1: starts directly with standalone 「正文」 line
   if (BRIEFING_BODY_LINE.test(firstBodyLine)) {
-    const after = lines.slice(startIdx + 1).join('\n').replace(/^\n+/, '');
+    const after = lines.slice(startIdx + 1).join('\n').replace(/^\n+/, '').replace(/\n[-=—_*]{3,}\s*$/, '').trimEnd();
     return { cleaned: after, stripped: true };
   }
   // Case 2: starts with 「编辑指引（...）」 followed later by standalone 「正文」 line
-  if (/^(?:\*\*)?编辑指引\s*[（(]/.test(firstBodyLine)) {
+  if (BRIEFING_GUIDE_LINE.test(firstBodyLine)) {
     for (let j = startIdx + 1; j < lines.length; j++) {
       if (BRIEFING_BODY_LINE.test(lines[j].trim())) {
-        const after = lines.slice(j + 1).join('\n').replace(/^\n+/, '');
+        const after = lines.slice(j + 1).join('\n').replace(/^\n+/, '').replace(/\n[-=—_*]{3,}\s*$/, '').trimEnd();
         return { cleaned: after, stripped: true };
       }
     }
@@ -1993,6 +2005,7 @@ function stripBriefingMeta(rawBody) {
 }
 function isBriefingCoverChunk(chunk) {
   const t = String(chunk || '').trim();
+  if (/^##\s+给修改\s*AI\s*的总纲/.test(t)) return true;
   if (!/^#\s+.*·\s*外部编辑稿/.test(t)) return false;
   return /请依据本次修改任务处理正文/.test(t) || t.split('\n').length <= 6;
 }
@@ -2002,8 +2015,32 @@ function parseNotebookSections(raw) {
   const hasMd = /^#{1,6}\s+\S/m.test(text);
   const hasTag = /^(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|^【[^】\n]{1,60}】\s*$|^\[[^\]\n]{1,60}\]\s*$/m.test(text);
   const hasRule = /^[-=—_*]{3,}\s*$/m.test(text);
+  const isBriefingDoc = /^#{1,3}\s+\S/m.test(text) && (
+    /^#\s+.*·\s*外部编辑稿/m.test(text) ||
+    /^(?:#{1,6}\s*)?(?:>\s*)?(?:\*\*|__)?正文(?:\*\*|__)?\s*[：:]?\s*$/m.test(text) ||
+    /^(?:#{1,6}\s*)?(?:>\s*)?(?:\*\*|__)?编辑指引(?:\*\*|__)?(?:\s*[（(：:]|$)/m.test(text)
+  );
   let chunks = [];
-  if (hasRule) {
+  if (isBriefingDoc) {
+    const rawChunks = text.split(/(?=^#{1,6}\s+\S)/m);
+    for (const rc of rawChunks) {
+      const t = rc.trim();
+      if (!t) continue;
+      if (isBriefingCoverChunk(t) || looksLikeBriefingEntry(t)) {
+        chunks.push(t);
+        continue;
+      }
+      const prev = chunks.length ? chunks[chunks.length - 1].trim() : '';
+      const prevHasBody = prev && /^(?:#{1,6}\s*)?(?:>\s*)?(?:\*\*|__)?正文(?:\*\*|__)?\s*[：:]?\s*$/m.test(prev);
+      if (prev && prevHasBody) {
+        // Inside an entry's 「正文」: keep internal Markdown headings attached to that entry
+        chunks[chunks.length - 1] = prev + '\n\n' + t;
+      } else {
+        chunks.push(t);
+      }
+    }
+    chunks = chunks.map((c) => c.replace(/\n[-=—_*]{3,}\s*$/, '').trim()).filter(Boolean);
+  } else if (hasRule && !hasMd) {
     chunks = text.split(/\n?^[-=—_*]{3,}\s*$\n?/m);
   } else if (hasTag) {
     chunks = text.split(/(?=^(?:(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|【[^】\n]{1,60}】\s*$|\[[^\]\n]{1,60}\]\s*$))/m);
@@ -2014,13 +2051,7 @@ function parseNotebookSections(raw) {
       if (!t) continue;
       const prev = chunks.length ? chunks[chunks.length - 1].trim() : '';
       const prevLines = prev ? prev.split('\n') : [];
-      const prevLastLine = prevLines.length ? prevLines[prevLines.length - 1].trim() : '';
-      if (prev && BRIEFING_BODY_LINE.test(prevLastLine)) {
-        // The previous chunk ended with a standalone 「正文」 line; merge this heading chunk as the actual body!
-        chunks[chunks.length - 1] = prev + '\n' + t;
-      } else if (prev && prevLines.length === 1 && !/^#{1,6}\s+/.test(prev)) {
-        chunks[chunks.length - 1] = prev + '\n' + t;
-      } else if (prev && prevLines.length === 1 && /^#{1,6}\s+/.test(prev) && /^#{1,6}\s+/.test(t)) {
+      if (prev && prevLines.length === 1 && !/^#{1,6}\s+/.test(prev)) {
         chunks[chunks.length - 1] = prev + '\n' + t;
       } else {
         chunks.push(t);
@@ -2029,7 +2060,7 @@ function parseNotebookSections(raw) {
   } else {
     chunks = text.split(/\n{2,}/);
   }
-  while (chunks.length > 1 && (isBriefingCoverChunk(chunks[0]) || /^##\s+给修改\s*AI\s*的总纲/.test(chunks[0].trim()))) {
+  while (chunks.length > 1 && isBriefingCoverChunk(chunks[0])) {
     chunks.shift();
   }
   const sections = [];
@@ -7135,7 +7166,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.18',
+    '设置 · 浮生录·校墨 1.4.19',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7526,7 +7557,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.18</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.19</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
