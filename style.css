@@ -4231,3 +4231,26 @@ input.inline-rename {
 #jiaomo .jm-cmp-note-card { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel, #fff); margin-bottom: 8px; }
 #jiaomo .jm-cmp-note-card strong { display: block; font-size: 12px; margin-bottom: 4px; }
 #jiaomo .jm-cmp-note-card p { margin: 4px 0 0; font-size: 12.5px; white-space: pre-wrap; }
+
+/* v1.4.6 Word/飞书式右侧批注边栏 + 划词浮出「＋ 批注这段」 */
+#app .title-alias { font-size: 12px; color: var(--muted); padding: 2px 7px; border-radius: 6px; margin-left: 2px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .editWorkspace { flex: 1; min-height: 0; display: flex; flex-direction: row; position: relative; }
+#app .editWorkspace > .editorFrame { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; }
+#app .sel-note-float { position: absolute; z-index: 25; pointer-events: auto; filter: drop-shadow(0 4px 12px rgba(0,0,0,.16)); }
+#app .sel-note-float button { padding: 5px 10px; font-size: 12.5px; border-radius: 999px; font-weight: 600; background: var(--main); color: #fff; border: none; cursor: pointer; }
+#app .sel-note-float button:hover { filter: brightness(1.08); }
+#app .editWorkspace > #jmNotes { flex: none; width: 310px; max-height: none; height: 100%; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 55%, var(--paper)); overflow-y: auto; display: flex; flex-direction: column; }
+#app .editWorkspace > #jmNotes:not(.is-open) { display: none; }
+#app .editWorkspace > #jmNotes .notes-bar { display: none; }
+#app .notes-rail-head { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--main); position: sticky; top: 0; background: var(--paper); z-index: 2; }
+#app .notes-rail-head i { flex: 1; }
+#app .notes-rail-head button { font-size: 12px; padding: 2px 7px; }
+#app .notes-empty-tip { margin: 14px 12px; padding: 12px; border-radius: 8px; background: var(--paper); border: 1px dashed var(--line); font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+#app .editWorkspace > #jmNotes article, #app .editWorkspace > #jmNotes .commentEditor { margin: 8px 10px; padding: 9px 11px; }
+@media (max-width: 900px) {
+  #app .editWorkspace { flex-direction: column-reverse; }
+  #app .editWorkspace > #jmNotes { width: 100%; height: auto; max-height: 38dvh; border-left: none; border-bottom: 1px solid var(--line); display: block; }
+  #app .editWorkspace > #jmNotes.is-empty:not(.is-open) { display: none; }
+  #app .editWorkspace > #jmNotes .notes-rail-head { display: none; }
+  #app .editWorkspace > #jmNotes .notes-bar { display: flex; }
+}

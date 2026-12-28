@@ -2,7 +2,15 @@ import {uid,clone,by,sorted,textOf} from './engine.js';
 import {packed,readLook,writeLook,carriesLook} from './design.js';
 const field='jiaomo_editor_notes';
 const norm=p=>textOf(p).replace(/\r\n?/g,'\n');
-export const levels=['仅供参考，按需修改','保留核心，表达可改','允许完善核心','允许替换或删除核心','逐字保留所选内容'];
+export const levels=['禁止改动','保留核心，可润色','可自由改写'];
+const legacyLevels={
+ '逐字保留所选内容':'禁止改动',
+ '保留核心，表达可改':'保留核心，可润色',
+ '允许完善核心':'保留核心，可润色',
+ '仅供参考，按需修改':'可自由改写',
+ '允许替换或删除核心':'可自由改写',
+};
+export function normLevel(lv){return levels.includes(lv)?lv:(legacyLevels[lv]||levels[1]);}
 export function book(d){
  if(d.margin)return d.margin;
  const list=[];
@@ -24,7 +32,7 @@ export function book(d){
  const ext=d.data.extensions?.[field];
  if(ext?.version===1&&Array.isArray(ext.items))for(const item of ext.items){
   if(!item||typeof item.id!=='string'||typeof item.text!=='string')continue;
-  list.push({id:item.id,key:uid(),text:item.text,kind:'ai',start:item.start,level:levels.includes(item.level)?item.level:levels[0],quote:String(item.quote||''),base:norm(by(d.data,item.id))});
+  list.push({id:item.id,key:uid(),text:item.text,kind:'ai',start:item.start,level:normLevel(item.level),quote:String(item.quote||''),base:norm(by(d.data,item.id))});
  }
  return d.margin={list,aliases:{}};
 }
@@ -68,7 +76,7 @@ export function output(d,includeAI=false){
 }
 export function briefing(d,ids){
  const {list}=book(d);
- return ['# '+d.name+' · 外部编辑稿','请依据本次修改任务处理正文。正式标题用于定位。仅逐字保留明确指定的选文，其他标注只适用于各自的范围。没有特别限制的部分可正常润色、删重与重组。请将说明和批注留在正文之外。',...sorted(d.data,d.g).filter(p=>!p.marker&&(!ids||ids.has(p.identifier))).map(p=>{
+ return ['# '+d.name+' · 外部编辑稿','请依据本次修改任务处理正文。正式标题用于定位。标注为「禁止改动」的范围必须逐字锁定；「保留核心，可润色」保留原意可优化表达；「可自由改写」可按本次任务重组或删改；未标注部分可正常处理。请将说明和批注留在正文之外。',...sorted(d.data,d.g).filter(p=>!p.marker&&(!ids||ids.has(p.identifier))).map(p=>{
  const a=list.filter(x=>x.kind==='ai'&&x.id===p.identifier&&!anchor(d,x).status);
  return ['## '+p.name,...a.map(x=>'编辑指引（'+x.level+'） '+(x.quote?'「'+x.quote+'」':'整条')+'\n'+x.text),'正文\n'+norm(p)].join('\n\n');
  })].join('\n\n');

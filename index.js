@@ -820,7 +820,7 @@ function pick(id, shift) {
 function guard(id = w.id, d = w) {
   if (d.locks.includes(id) || by(d.data, id)?.marker) throw Error('条目为占位符或已锁定，无法改写正文。');
 }
-const commentKind={private:'私人批注',public:'使用说明',ai:'外部 AI'};
+const commentKind={private:'给自己',public:'给使用者',ai:'给外部 AI'};
 const tipText=s=>'<span class="jmExplanation">'+esc(s)+'</span>';
 function detailsMode(){
   $('#app').dataset.hints=S.hideHints?'off':S.hintStyle||'inline';
@@ -998,44 +998,67 @@ function showNotes(){
  };
  const first=notes[0];
  const previewText=alias?('私人标题：'+alias):(first?('['+commentKind[first.kind]+'] '+first.text.replace(/\s+/g,' ').slice(0,48)+(first.text.length>48?'…':'')):'失去原条目的批注 '+strays.length+' 条');
+ const hasPanelContent=totalNotes>0;
+ const railHeader='<div class="notes-rail-head"><span>批注'+(totalNotes?' · '+totalNotes:'')+'</span><i></i>'+button('addComment','＋ 加整条','plain','','为整条添加批注')+button('noteToggle','收起','plain','','收起批注侧栏')+'</div>';
  const bar=totalNotes?'<div class="notes-bar" data-act="noteToggle" role="button" tabindex="0" title="点击展开或收起批注"><span class="notes-badge">批注 '+totalNotes+'</span><span class="notes-preview">'+esc(previewText)+'</span><span class="notes-caret">'+(collapsed?'展开 ▾':'收起 ▴')+'</span></div>':'';
- host.innerHTML=bar+'<div id="notesRead" '+(collapsed?'hidden':'')+'>'+
- (alias?'<b class="myHeading">'+esc(alias)+' · 私人标题</b>':'')+
- notes.map(a=>card(a)).join('')+
+ host.classList.toggle('is-open', !collapsed);
+ host.classList.toggle('is-empty', !hasPanelContent);
+ host.innerHTML=bar+railHeader+'<div id="notesRead" '+(collapsed?'hidden':'')+'>'+
+ (notes.length?notes.map(a=>card(a)).join(''):'<div class="notes-empty-tip">在左侧正文里<b>划选任意一句或一段</b>，即可点击浮出的「＋ 批注这段」精准标注；或点上方「＋ 加整条」写整条说明。</div>')+
  (strays.length?'<details><summary>失去原条目的批注 · '+strays.length+'</summary>'+strays.map(a=>card(a,true)).join('')+'</details>':'')+'</div><div id="notesWrite"></div>';
  noteObserver?.disconnect();
  noteObserver=new ResizeObserver(paintNotes);noteObserver.observe(el);paintNotes();
 }
-function editComment(a){
+function editComment(a, forcedRange=null){
  if(!notesOpen){notesOpen=true;showNotes();}
- const target=$('#notesWrite'),range=a||currentQuote();
- const kind=a?.kind||'private';
+ const host=$('#jmNotes');
+ if(host)host.classList.add('is-open');
+ const target=$('#notesWrite'),range=a||(forcedRange||currentQuote());
+ const kind=a?.kind||S.lastNoteKind||'ai';
+ const curLevel=a?.level&&levels.includes(a.level)?a.level:levels[1];
  target.innerHTML='<div class="commentEditor"><div class="bar wrap">'+
- sel('commentType',[['private','私人批注'],['public','给使用者的说明'],['ai','给外部 AI 的修改指引'],['alias','私人标题']],kind)+
- sel('commentLevel',levels,a?.level||levels[0])+
- '<i></i>'+button('cancelComment','取消','plain')+button('commitComment','保存标注','primary')+'</div>'+
+ sel('commentType',[['ai','给外部 AI（修改指令）'],['public','给使用者（酒馆说明）'],['private','给自己（私人备忘）']],kind)+
+ sel('commentLevel',levels,curLevel)+
+ '<i></i>'+button('cancelComment','取消','plain')+button('commitComment','保存','primary')+'</div>'+
  '<div id="commentHint"></div>'+
- '<div id="commentQuote">'+esc(range.quote?'选文 · '+range.quote:'范围 · 整条')+'</div>'+
- area('commentInput',a?.text||'',2)+'</div>';
+ '<div id="commentQuote">'+esc(range.quote?'标注选段 · 「'+range.quote.replace(/\s+/g,' ').slice(0,48)+(range.quote.length>48?'…':'')+'」':'标注范围 · 整条')+'</div>'+
+ area('commentInput',a?.text||'',3)+'</div>';
  const explain=()=>{
   const k=V('commentType');
-  $('#commentLevel').hidden=k!=='ai';$('#commentQuote').hidden=k==='alias';
-  $('#commentHint').textContent={private:'仅本机和完整备份可见，不写入预设。',public:'保存或导出时随预设分享。使用者在酒馆条目下阅读，不发给模型。',ai:'仅用于外部修改。默认保存在本机，复制编辑稿或主动勾选携带后才分享。',alias:'在校墨里显示，保留正式标题。清空可移除。'}[k];
-  if(k==='alias')$('#commentInput').value=book(w).aliases[w.id]||'';
-  else if(explain.previous==='alias')$('#commentInput').value='';
-  explain.previous=k;
+  const lvEl=$('#commentLevel');
+  lvEl.hidden=k!=='ai';
+  const lv=lvEl.value;
+  $('#commentHint').textContent={
+    private:'仅自己在本机可见，不写入预设。',
+    public:'显示给预设使用者看（不发给模型）。',
+    ai:'导出外部编辑稿或勾选携带时给外部 AI 看。'
+  }[k];
+  const inp=$('#commentInput');
+  if(inp){
+    inp.placeholder=(k==='ai'&&lv==='禁止改动')
+      ?'可留空（直接保存即锁定「禁止改动」），或补充说明原因…'
+      :k==='ai'?'写清楚希望 AI 怎么改、保留什么…'
+      :k==='public'?'写给预设使用者的说明（如怎么开关、注意事项）…'
+      :'写给自己的备忘…';
+  }
  };
- $('#commentType').onchange=explain;explain();
- $('#commentLevel').querySelector('option:last-child').disabled=!range.quote;
- if(a)$('#commentType').querySelector('[value=alias]').disabled=true;
+ $('#commentType').onchange=explain;
+ $('#commentLevel').onchange=explain;
+ explain();
  $('#commentInput').focus({ preventScroll: true });
  $('[data-act=commitComment]').onclick=e=>{
   e.stopPropagation();
-  const text=V('commentInput').trim(),k=V('commentType');
-  if(!text&&k!=='alias')return toast('请填写标注内容');
+  const k=V('commentType');
+  const lv=k==='ai'?V('commentLevel'):undefined;
+  let text=V('commentInput').trim();
+  if(!text){
+    if(k==='ai'&&lv==='禁止改动')text='禁止改动';
+    else return toast('请填写标注内容');
+  }
+  S.lastNoteKind=k;
+  schedule();
   changeBook('编辑标注',b=>{
-    if(k==='alias'){b.aliases[w.id]=text;return}
-    const item={...range,key:a?.key||uid(),kind:k,text,level:k==='ai'?V('commentLevel'):undefined,id:a?.id||w.id,base:a?.base??normText(pNow())};
+    const item={...range,key:a?.key||uid(),kind:k,text,level:lv,id:a?.id||w.id,base:a?.base??normText(pNow())};
     if(a){if(!item.quote)item.base=normText(by(w.data,item.id));b.list[b.list.indexOf(a)]=item}else b.list.push(item);
   });
   showNotes();sidebar();$('#editor').focus({ preventScroll: true });
@@ -1071,7 +1094,7 @@ function noteOp(action,key){
  if(action==='reanchor'&&!span.quote)return toast('请先在正文里拖选要绑定的文字；不需要绑定具体段落的话，点「改为整条并确认」即可。');
  changeBook('更新标注',b=>{
    if(action==='delComment')b.list.splice(b.list.indexOf(a),1);
-   else Object.assign(a,{id:w.id,base:normText(pNow()),start:undefined,quote:undefined,...(action==='detachNote'&&a.level===levels.at(-1)?{level:levels[0]}:{})},action==='reanchor'?span:{});
+   else Object.assign(a,{id:w.id,base:normText(pNow()),start:undefined,quote:undefined,},action==='reanchor'?span:{});
  });
  showNotes();
 }
@@ -1081,7 +1104,7 @@ function edit() {
     en = entry(w.data, w.id, w.g),
     locked = p?.marker || w.locks.includes(w.id);
   $('main').innerHTML =
-    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2>${p ? button('inlineRename', '✎', 'plain title-rename', p.identifier, '修改条目名称') : ''}<small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}</div>
+    `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2>${p ? button('inlineRename', '✎', 'plain title-rename', p.identifier, '修改正式条目名称') + button('editAlias', (book(w).aliases[w.id] ? '别名：' + book(w).aliases[w.id] : '私人标题'), 'plain title-alias', p.identifier, '仅在校墨里显示的私人别名，不改正式标题') : ''}<small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}</div>
  <div class="tools">${[
    [
      ['format', '排版'],
@@ -1112,7 +1135,7 @@ function edit() {
    .map((grp) => '<span class="tool-grp">' + grp.map(([a, t]) => button(a, t, 'plain')).join('') + '</span>')
    .join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
  <div class="body"><div class="paper edit">${p ? (locked && p.marker ? note('由酒馆在发送时填入。可调整位置和启用状态。') : '') : note('点击左侧「新建」创建第一个条目。')}
- <div id="jmNotes"></div><div class="editorFrame"><div id="noteMirror" aria-hidden="true"></div><textarea spellcheck="false" id="editor" ${!p || locked ? 'readonly' : ''}>${esc(textOf(p))}</textarea></div></div><div id="drawer" hidden></div></div>`;
+ <div class="editWorkspace"><div class="editorFrame"><div id="noteMirror" aria-hidden="true"></div><textarea spellcheck="false" id="editor" ${!p || locked ? 'readonly' : ''}>${esc(textOf(p))}</textarea><div id="selNoteFloat" class="sel-note-float" hidden><button type="button" class="soft" data-act="addQuoteComment">＋ 批注这段</button></div></div><aside id="jmNotes"></aside></div></div><div id="drawer" hidden></div></div>`;
   if (locked) {
     for (const a of ['macro', 'replace', 'format']) {
       const n = $('main [data-act=' + a + ']');
@@ -1132,9 +1155,45 @@ function edit() {
   showNotes();refreshTools();
   let refreshTimer;
   ed.scrollTop = w.position[w.id] || 0;
+  let selQuoteCache = null;
+  const selFloat = $('#selNoteFloat');
+  const updateSelFloat = (ev) => {
+    if (!selFloat || !p || p.marker) return;
+    const i = ed.selectionStart, j = ed.selectionEnd;
+    const picked = i < j ? ed.value.slice(i, j) : '';
+    if (!picked.trim()) {
+      selFloat.hidden = true;
+      selQuoteCache = null;
+      return;
+    }
+    selQuoteCache = { start: i, quote: picked };
+    const frameRect = ed.parentElement.getBoundingClientRect();
+    let left = frameRect.width - 126;
+    let top = 12;
+    if (ev && typeof ev.clientX === 'number' && typeof ev.clientY === 'number') {
+      left = Math.max(10, Math.min(frameRect.width - 118, ev.clientX - frameRect.left - 44));
+      top = Math.max(8, Math.min(frameRect.height - 42, ev.clientY - frameRect.top - 40));
+    }
+    selFloat.style.left = left + 'px';
+    selFloat.style.top = top + 'px';
+    selFloat.hidden = false;
+  };
+  ed.addEventListener('mouseup', (ev) => setTimeout(() => updateSelFloat(ev), 0));
+  ed.addEventListener('keyup', () => updateSelFloat(null));
+  ed.addEventListener('mousedown', () => { if (selFloat) selFloat.hidden = true; });
+  if (selFloat) {
+    selFloat.onmousedown = (ev) => ev.preventDefault();
+    selFloat.onclick = (ev) => {
+      ev.stopPropagation();
+      const q = selQuoteCache || currentQuote();
+      selFloat.hidden = true;
+      if (q && q.quote) editComment(null, q);
+    };
+  }
   ed.onscroll = () => {
     $('#noteMirror').scrollTop=ed.scrollTop;
     w.position[w.id] = ed.scrollTop;
+    if (selFloat) selFloat.hidden = true;
   };
   ed.oninput = () => {
     if (ed.readOnly) return;
@@ -1759,6 +1818,41 @@ function normMatchKey(s) {
     .replace(/^\d+[\s.、·\-]+/, '')
     .replace(/[\s\-_—·.,，。:：;；!！?？()（）【】\[\]{}<>《》"'“”‘’]/g, '');
 }
+const BRIEFING_BODY_LINE = /^(?:#{1,6}\s*)?(?:\*\*)?正文(?:\*\*)?\s*[：:]?\s*$/;
+function stripBriefingMeta(rawBody) {
+  const txt = String(rawBody || '').replace(/\r\n?/g, '\n').trim();
+  if (!txt) return { cleaned: '', stripped: false };
+  const lines = txt.split('\n');
+  let startIdx = 0;
+  let headLine = '';
+  if (/^#{1,6}\s+/.test(lines[0].trim())) {
+    headLine = lines[0];
+    startIdx = 1;
+  }
+  while (startIdx < lines.length && !lines[startIdx].trim()) startIdx++;
+  if (startIdx >= lines.length) return { cleaned: txt, stripped: false };
+  const firstBodyLine = lines[startIdx].trim();
+  // Case 1: starts directly with standalone 「正文」 line
+  if (BRIEFING_BODY_LINE.test(firstBodyLine)) {
+    const after = lines.slice(startIdx + 1).join('\n').replace(/^\n+/, '');
+    return { cleaned: after, stripped: true };
+  }
+  // Case 2: starts with 「编辑指引（...）」 followed later by standalone 「正文」 line
+  if (/^(?:\*\*)?编辑指引\s*[（(]/.test(firstBodyLine)) {
+    for (let j = startIdx + 1; j < lines.length; j++) {
+      if (BRIEFING_BODY_LINE.test(lines[j].trim())) {
+        const after = lines.slice(j + 1).join('\n').replace(/^\n+/, '');
+        return { cleaned: after, stripped: true };
+      }
+    }
+  }
+  return { cleaned: txt, stripped: false };
+}
+function isBriefingCoverChunk(chunk) {
+  const t = String(chunk || '').trim();
+  if (!/^#\s+.*·\s*外部编辑稿/.test(t)) return false;
+  return /请依据本次修改任务处理正文/.test(t) || t.split('\n').length <= 6;
+}
 function parseNotebookSections(raw) {
   const text = String(raw || '').replace(/\r\n?/g, '\n').trim();
   if (!text) return [];
@@ -1775,16 +1869,25 @@ function parseNotebookSections(raw) {
     for (const rc of rawChunks) {
       const t = rc.trim();
       if (!t) continue;
-      if (chunks.length && chunks[chunks.length - 1].trim().split('\n').length === 1 && !/^#{1,6}\s+/.test(chunks[chunks.length - 1].trim())) {
-        chunks[chunks.length - 1] = chunks[chunks.length - 1].trim() + '\n' + t;
-      } else if (chunks.length && chunks[chunks.length - 1].trim().split('\n').length === 1 && /^#{1,6}\s+/.test(chunks[chunks.length - 1].trim()) && /^#{1,6}\s+/.test(t)) {
-        chunks[chunks.length - 1] = chunks[chunks.length - 1].trim() + '\n' + t;
+      const prev = chunks.length ? chunks[chunks.length - 1].trim() : '';
+      const prevLines = prev ? prev.split('\n') : [];
+      const prevLastLine = prevLines.length ? prevLines[prevLines.length - 1].trim() : '';
+      if (prev && BRIEFING_BODY_LINE.test(prevLastLine)) {
+        // The previous chunk ended with a standalone 「正文」 line; merge this heading chunk as the actual body!
+        chunks[chunks.length - 1] = prev + '\n' + t;
+      } else if (prev && prevLines.length === 1 && !/^#{1,6}\s+/.test(prev)) {
+        chunks[chunks.length - 1] = prev + '\n' + t;
+      } else if (prev && prevLines.length === 1 && /^#{1,6}\s+/.test(prev) && /^#{1,6}\s+/.test(t)) {
+        chunks[chunks.length - 1] = prev + '\n' + t;
       } else {
         chunks.push(t);
       }
     }
   } else {
     chunks = text.split(/\n{2,}/);
+  }
+  if (chunks.length > 1 && isBriefingCoverChunk(chunks[0])) {
+    chunks.shift();
   }
   const sections = [];
   for (let i = 0; i < chunks.length; i++) {
@@ -1864,36 +1967,50 @@ function importNotebookCompare(raw, fileName = '记事本修改稿') {
     const m = matchNotebookSection(sec, w, used);
     if (m.id) used.add(m.id);
     const matched = m.id ? by(w.data, m.id) : null;
-    const content = matched && /^#{1,6}\s+/.test(sec.body) && !/^#{1,6}\s+/.test(textOf(matched))
+    const rawContent = matched && /^#{1,6}\s+/.test(sec.body) && !/^#{1,6}\s+/.test(textOf(matched))
       ? sec.body.replace(/^#{1,6}\s+[^\n]*\n?/, '').trim() || sec.body
       : sec.body;
+    const stripped = stripBriefingMeta(sec.body);
+    let cleanContent = stripped.stripped ? stripped.cleaned : rawContent;
+    if (stripped.stripped && matched && /^#{1,6}\s+/.test(cleanContent) && !/^#{1,6}\s+/.test(textOf(matched))) {
+      cleanContent = cleanContent.replace(/^#{1,6}\s+[^\n]*\n?/, '').trim() || cleanContent;
+    }
     return {
       idx,
       name: sec.title,
-      body: content,
+      body: cleanContent,
+      rawBody: rawContent,
+      hadBriefing: stripped.stripped,
       targetId: m.id,
       how: m.how,
     };
   });
   const matchedCount = items.filter((x) => x.targetId).length;
+  const briefingCount = items.filter((x) => x.hadBriefing).length;
   const entryOpts = [['', '不配对（作为新条目）'], ...ids(w)];
   const rowsHtml = items.map((it) => {
     const snippet = it.body.replace(/\s+/g, ' ').slice(0, 56) + (it.body.length > 56 ? '…' : '');
     const badge = it.targetId
       ? '<span class="nb-badge ok">✓ ' + esc(it.how) + '</span>'
       : '<span class="nb-badge pending">待匹配</span>';
+    const metaTag = it.hadBriefing ? '<span class="nb-badge ok" title="已自动剥离编辑指引与正文标记">已去标注</span>' : '';
     return '<div class="nb-row' + (it.targetId ? ' matched' : '') + '">' +
-      '<div class="nb-head"><input type="text" class="nb-name" data-i="' + it.idx + '" value="' + esc(it.name) + '" placeholder="段落名称">' + badge + '</div>' +
-      '<div class="nb-snippet">' + esc(snippet) + '</div>' +
+      '<div class="nb-head"><input type="text" class="nb-name" data-i="' + it.idx + '" value="' + esc(it.name) + '" placeholder="段落名称">' + metaTag + badge + '</div>' +
+      '<div class="nb-snippet" data-i="' + it.idx + '">' + esc(snippet) + '</div>' +
       '<select class="nb-target" data-i="' + it.idx + '">' +
         entryOpts.map(([id, label]) => '<option value="' + esc(id) + '"' + (id === it.targetId ? ' selected' : '') + '>' + esc(label) + '</option>').join('') +
       '</select></div>';
   }).join('');
+  const stripOptHtml = briefingCount
+    ? '<div style="margin:6px 0 8px">' + box('nbStripBriefing', '自动剥离外部编辑稿的「编辑指引」与「正文」标注（已识别 ' + briefingCount + ' 段，避免把标注当成正文差异）', true) + '</div>'
+    : '';
   pop(
     '导入记事本对比 · ' + esc(fileName),
     '<div class="nb-summary">共 <b>' + items.length + '</b> 段 · 已自动匹配 <b>' + matchedCount + '</b> 段 · 待确认 <b>' + (items.length - matchedCount) + '</b> 段</div>' +
+    stripOptHtml +
     '<div class="nb-list">' + rowsHtml + '</div>',
     () => {
+      const stripOn = !$('#nbStripBriefing') || C('nbStripBriefing');
       const usedFinal = new Set();
       const prompts = [];
       for (const it of items) {
@@ -1902,15 +2019,16 @@ function importNotebookCompare(raw, fileName = '记事本修改稿') {
         const finalName = (nameEl?.value || it.name).trim() || ('分段 ' + (it.idx + 1));
         const pickId = selEl?.value || '';
         const target = pickId && !usedFinal.has(pickId) ? by(w.data, pickId) : null;
+        const chosenBody = stripOn ? it.body : it.rawBody;
         if (target) {
           usedFinal.add(target.identifier);
           prompts.push({
             ...clone(target),
             name: target.name,
-            content: it.body,
+            content: chosenBody,
           });
         } else {
-          prompts.push(E.make(finalName, it.body));
+          prompts.push(E.make(finalName, chosenBody));
         }
       }
       addRight(
@@ -1926,6 +2044,18 @@ function importNotebookCompare(raw, fileName = '记事本修改稿') {
     '开始对比',
     true,
   );
+  const stripCb = $('#nbStripBriefing');
+  if (stripCb) {
+    stripCb.onchange = () => {
+      const on = stripCb.checked;
+      for (const it of items) {
+        const el = $('#layer .nb-snippet[data-i="' + it.idx + '"]');
+        if (!el) continue;
+        const txt = on ? it.body : it.rawBody;
+        el.textContent = txt.replace(/\s+/g, ' ').slice(0, 56) + (txt.length > 56 ? '…' : '');
+      }
+    };
+  }
 }
 function addRight(data, name) {
   const d = create(data, name, false, false);
@@ -6735,7 +6865,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.4',
+    '设置 · 浮生录·校墨 1.4.6',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7126,7 +7256,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.4</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.6</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7778,6 +7908,8 @@ async function act(a, k, e) {
         /^#{1,6}\s+\S/m.test(s) ||
         /^(?:条目|标题|名称|ID|id)\s*[：:]\s*\S|^【[^】\n]{1,60}】\s*$|^[-=—_*]{3,}\s*$/m.test(s);
       if (looksMulti) return importNotebookCompare(s, '粘贴的记事本');
+      const st = stripBriefingMeta(s);
+      if (st.stripped) { s = st.cleaned; toast('已自动剥离外部编辑稿的「编辑指引」与「正文」标注'); }
       return setRight({ text: s, forId: w.id, name: '粘贴的文字', part: null });
     }
     case 'paste':
@@ -8002,6 +8134,27 @@ async function act(a, k, e) {
     case 'inlineRename': {
       const h2 = $('.title h2.editable-title');
       if (h2 && k) startInlineRename(h2, k);
+      return;
+    }
+    case 'editAlias': {
+      const cur = book(w).aliases[w.id] || '';
+      pop(
+        '设置私人标题（仅校墨内显示）',
+        '<p class="note">仅在浮生录·校墨的目录和标题栏显示，不会修改预设里的正式条目名称。留空保存即可清除。</p>' +
+          '<input id="aliasInput" type="text" value="' + esc(cur) + '" placeholder="输入方便自己记忆的别名…" style="width:100%;margin-top:8px">',
+        () => {
+          const val = V('aliasInput').trim();
+          changeBook('设置私人标题', (b) => {
+            if (val) b.aliases[w.id] = val;
+            else delete b.aliases[w.id];
+          });
+          sidebar();
+          edit();
+          toast(val ? '已设置私人标题' : '已清除私人标题');
+        },
+        '保存',
+      );
+      setTimeout(() => $('#aliasInput')?.focus(), 20);
       return;
     }
     case 'quickEdit':
@@ -8233,7 +8386,7 @@ async function act(a, k, e) {
                 for(const x of b.list){
                   if(x.id!==w.id||!anchor(w,x).status)continue;
                   if(p)x.base=normText(p);
-                  if(x.quote){x.quote=undefined;x.start=undefined;if(x.level===levels.at(-1))x.level=levels[0];}
+                  if(x.quote){x.quote=undefined;x.start=undefined;}
                   c++;
                 }
               });
@@ -8246,7 +8399,7 @@ async function act(a, k, e) {
             if(act==='cmpConfirmNote'){
               changeBook('对比页确认批注',()=>{
                 if(p)item.base=normText(p);
-                if(item.quote){item.quote=undefined;item.start=undefined;if(item.level===levels.at(-1))item.level=levels[0];}
+                if(item.quote){item.quote=undefined;item.start=undefined;}
               });
               toast('已确认此条批注仍适用');
               return renderCmpNotes();
@@ -8259,7 +8412,7 @@ async function act(a, k, e) {
               changeBook('对比页修改并确认批注',()=>{
                 item.text=val;
                 if(p)item.base=normText(p);
-                if(item.quote&&anchor(w,item).status){item.quote=undefined;item.start=undefined;if(item.level===levels.at(-1))item.level=levels[0];}
+                if(item.quote&&anchor(w,item).status){item.quote=undefined;item.start=undefined;}
               });
               toast('已保存并确认批注');
               return renderCmpNotes();
@@ -8294,7 +8447,7 @@ async function act(a, k, e) {
           if (a.quote) {
             a.quote = undefined;
             a.start = undefined;
-            if (a.level === levels.at(-1)) a.level = levels[0];
+            
           }
           count++;
         }
@@ -8315,7 +8468,7 @@ async function act(a, k, e) {
             if (target.quote) {
               target.quote = undefined;
               target.start = undefined;
-              if (target.level === levels.at(-1)) target.level = levels[0];
+              
             }
           });
           toast('已确认该条批注仍适用。');
