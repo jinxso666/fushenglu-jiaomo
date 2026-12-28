@@ -1936,6 +1936,7 @@ function rangeFrom(el) {
 }
 function rememberRange() {
   if (!w || !$('#layer').hidden || (tab === 1 && (compareOverview || rightOnlyId))) return;
+  const actEl = shadow.activeElement;
   for (const [side, id] of [
     ['a', tab === 0 ? 'editor' : 'a'],
     ['b', 'b'],
@@ -1944,13 +1945,13 @@ function rememberRange() {
     const el = $('#' + id);
     if (!el) continue;
     const rg = rangeFrom(el);
-    if (rg && (rg[0] !== rg[1] || el.tagName === 'TEXTAREA' || shadow.activeElement === el))
+    if (rg && (rg[0] !== rg[1] || el.tagName === 'TEXTAREA' || actEl === el || (actEl && el.contains(actEl))))
       lastRange[side] = rg;
   }
 }
-function currentRange(side) {
+function currentRange(side, allowCaret = false) {
   let r = lastRange[side];
-  if (!r || r[0] === r[1]) return null;
+  if (!r || (!allowCaret && r[0] === r[1])) return null;
   return [...r];
 }
 function fingerprint(h, a, b) {
@@ -2641,17 +2642,20 @@ function ranges(scope = state().scope || 'diff') {
       [0, b.length],
     ];
   if (scope === 'selection') {
-    let l = currentRange('a'),
-      r = currentRange('b');
-    if (!l || !r)
-      throw Error(
-        l
-          ? '已选原文，请再拖选修改稿。点高亮返回差异。'
-          : r
-            ? '已选修改稿，请再拖选原文。点高亮返回差异。'
-            : '请在两栏各拖选一段，按箭头写入，或点互换选区。',
-      );
-    return [l, r];
+    const lSel = currentRange('a', false),
+      rSel = currentRange('b', false),
+      lPos = currentRange('a', true),
+      rPos = currentRange('b', true);
+    if (lSel && rSel) return [lSel, rSel];
+    if (rSel && lPos) return [lPos, rSel];
+    if (lSel && rPos) return [lSel, rPos];
+    throw Error(
+      rSel
+        ? '已选修改稿 → 请在左侧原文【拖选要换掉的文字】或【点一下要插入的位置】'
+        : lSel
+          ? '已选原文 → 请在右侧修改稿【拖选要拿来替换的文字】或【点一下位置】'
+          : '自由选区模式：在修改稿拖选想要的内容，再到原文拖选要换掉的字（或点一下要插入的位置），即可直接替换/插入。',
+    );
   }
   if (!h) throw Error('没有可替换的差异，请选中范围。');
   if (scope === 'diff' || h.type === '新增' || h.type === '删除' || h.type === '移动')
@@ -2747,7 +2751,8 @@ function reviewBar(h, hs, st, done, later) {
     ['sentence', '本句'],
     ['paragraph', '本段'],
     ['whole', view.part ? '选区' : '整条'],
-  ].map(([k, lbl]) => button('setScope', lbl, scope === k ? 'on' : 'plain', k, '切换操作范围：' + lbl)).join('');
+    ['selection', '自由选区'],
+  ].map(([k, lbl]) => button('setScope', lbl, scope === k ? 'on' : 'plain', k, k === 'selection' ? '不按自动差异走：自由拖选任意文字并替换或插入到指定位置' : '切换操作范围：' + lbl)).join('');
   return (
     readback() +
     '<div id="scopeInfo" aria-live="polite"></div>' +
@@ -2761,6 +2766,9 @@ function reviewBar(h, hs, st, done, later) {
     '<div class="progress-chips">' +
       (hs.length ?
         button('nextTodo', '未审 ' + todo, todo ? 'soft' : 'plain', '', '跳到下一处未审差异') +
+        (todo > 0
+          ? button('markAllDone', '✓ 一键审完本条', 'soft', '', '把本条剩余未审差异全部标为已审（不改正文），自由改完后一键收尾')
+          : button('resetAllMarks', '重标未审', 'plain', '', '清空本条已审标记，重新逐处核对差异')) +
         (later ? button('revisit', '待复看 ' + later, 'soft', '', '循环查看标记待复看的差异') : '') +
         (kept ? button('jumpKeep', '已保留 ' + kept, 'plain', '', '逐处查看有意保留的原文') : '')
       : '<small class="review-end">无差异</small>') +
@@ -2825,6 +2833,14 @@ function showRange(side, [l, r]) {
     part = s.slice(l, r),
     num = s.slice(0, l).split('\n').length;
   const preview = part.replaceAll('\r', '').replaceAll('\n', '↵').replaceAll(' ', '·');
+  let body = '';
+  if (part) {
+    body = '「' + esc(preview.slice(0, 36)) + (preview.length > 36 ? '…' : '') + '」 ' + [...part].length + ' 字';
+  } else {
+    const pre = s.slice(Math.max(0, l - 6), l).replaceAll('\r', '').replaceAll('\n', '↵');
+    const post = s.slice(l, Math.min(s.length, l + 6)).replaceAll('\r', '').replaceAll('\n', '↵');
+    body = '光标处「' + esc(pre) + '│' + esc(post) + '」';
+  }
   return (
     '<span title="' +
     esc(part.slice(0, 900)) +
@@ -2833,9 +2849,7 @@ function showRange(side, [l, r]) {
     ' · 第' +
     num +
     '行</b> ' +
-    (part
-      ? '「' + esc(preview.slice(0, 36)) + (preview.length > 36 ? '…' : '') + '」 ' + [...part].length + ' 字'
-      : '空位') +
+    body +
     '</span>'
   );
 }
@@ -2902,24 +2916,24 @@ function updateScope() {
     if (writing?.unmatched && scope === 'diff') throw Error('此处已相同或被忽略，点完成修改重新核对。');
     const pair = ranges(scope),
       [l, r] = pair;
-    hint.innerHTML = scope === 'selection' ? showRange('a', l) + showRange('b', r) : '';
+    hint.innerHTML = scope === 'selection' ? showRange('a', l) + ' ⇄ ' + showRange('b', r) + ' ' + button('clearRange', '退出自由选区', 'plain') : '';
     paintRanges(pair);
     const leftLocked = !!lockedSide('a');
     if (useBtn) useBtn.disabled = leftLocked;
     if (rev) rev.disabled = !!lockedSide('b') || move;
     if (ex) ex.disabled = !!(rev?.disabled || leftLocked || !currentRange('a') || !currentRange('b'));
     if (l[0] === l[1] && r[0] !== r[1]) {
-      useText = '✓ 补入';
-      if (useBtn) { useBtn.textContent = useText; useBtn.title = '把右侧新增文字补入原文（快捷键 A）'; }
+      useText = scope === 'selection' ? '✓ 插入到原文光标' : '✓ 补入';
+      if (useBtn) { useBtn.textContent = useText; useBtn.title = '把右侧所选文字直接插入到左侧原文光标处（快捷键 A）'; }
       if (rev) { rev.textContent = '删除修改稿选文'; rev.title = '只删除右侧框内文字'; }
     } else if (r[0] === r[1] && l[0] !== l[1]) {
-      useText = '✓ 删去';
-      if (useBtn) { useBtn.textContent = useText; useBtn.title = '删去原文多余文字（快捷键 A）'; }
-      if (rev) { rev.textContent = '补到修改稿'; rev.title = '把左侧文字补到右侧空位'; }
+      useText = scope === 'selection' ? '✓ 删去所选原文' : '✓ 删去';
+      if (useBtn) { useBtn.textContent = useText; useBtn.title = '删去左侧选中的原文文字（快捷键 A）'; }
+      if (rev) { rev.textContent = '补到修改稿光标'; rev.title = '把左侧选中文字插入到右侧修改稿光标处'; }
     } else if (!move) {
-      useText = scope === 'diff' ? '✓ 采纳' : '✓ 采纳' + label;
+      useText = scope === 'selection' ? '✓ 替换所选原文' : scope === 'diff' ? '✓ 采纳' : '✓ 采纳' + label;
       if (useBtn) useBtn.textContent = useText;
-      if (rev) rev.textContent = '原文 → 修改稿';
+      if (rev) rev.textContent = scope === 'selection' ? '替换所选修改稿' : '原文 → 修改稿';
     }
     if (scope === 'whole') {
       useText = view.part ? '✓ 覆盖选区' : '✓ 覆盖整条';
@@ -2927,8 +2941,8 @@ function updateScope() {
       if (rev) rev.textContent = view.part ? '覆盖修改稿选区' : '覆盖整条修改稿';
     }
   } catch (e) {
-    paintRanges();
-    hint.textContent = e.message;
+    paintRanges([currentRange('a'), currentRange('b')]);
+    hint.innerHTML = '<span>' + esc(e.message) + '</span>' + (scope === 'selection' ? ' ' + button('clearRange', '退出自由选区', 'plain') : '');
     if (useBtn) useBtn.disabled = true;
     if (rev) rev.disabled = true;
     if (ex) ex.disabled = true;
@@ -6407,7 +6421,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.56',
+    '设置 · 浮生录·校墨 1.3.58',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -6754,7 +6768,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.56</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.58</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7488,6 +7502,43 @@ async function act(a, k, e) {
     case 'keep':
     case 'later':
       return markReview(a);
+    case 'markAllDone': {
+      const stNow = state();
+      let count = 0;
+      for (const z of view.hs) {
+        if (!stNow.marks[z.key]) {
+          stNow.marks[z.key] = 'keep';
+          count++;
+        }
+      }
+      const d = doc(w.right.key);
+      if (d) {
+        const pair = auditedRows(d).find(matchRow);
+        if (pair?.progress?.sig && !pair.progress.decision) {
+          pair.progress.st.accepted = pair.progress.sig;
+        }
+      }
+      recent = null;
+      lastRange = {};
+      if (stNow.scope === 'selection') stNow.scope = 'diff';
+      schedule();
+      review();
+      return toast(count ? '已将本条剩余 ' + count + ' 处差异全部标为已审' : '本条已全部审完');
+    }
+    case 'resetAllMarks': {
+      const stNow = state();
+      stNow.marks = {};
+      const d = doc(w.right.key);
+      if (d) {
+        const pair = auditedRows(d).find(matchRow);
+        if (pair?.progress?.st) pair.progress.st.accepted = '';
+      }
+      recent = null;
+      lastRange = {};
+      schedule();
+      review();
+      return toast('已清空本条已审标记，可重新核对');
+    }
     case 'revisit': {
       for (let i = 1; i <= view.hs.length; i++) {
         const j = (st.idx + i - (pendingResult() ? 1 : 0)) % view.hs.length;
@@ -8015,9 +8066,15 @@ shadow.addEventListener('click', (e) => {
     m = e.target.closest('[data-idx]');
   if (writing?.el.contains(e.target)) {
     if (m && e.detail < 2) {
-      const rg = rangeFrom(m.closest('.difftext'));
+      const paneEl = m.closest('.difftext');
+      const otherSide = paneEl?.id === 'a' ? 'b' : 'a';
+      const inFreeSel = state().scope === 'selection' && !!currentRange(otherSide, false);
+      const rg = rangeFrom(paneEl);
       if (!rg || rg[0] === rg[1]) {
-        if (writing.dirty) endWriting(true);
+        if (inFreeSel) {
+          rememberRange();
+          updateScope();
+        } else if (writing.dirty) endWriting(true);
         else selectMark(+m.dataset.idx);
       }
     }
@@ -8032,8 +8089,18 @@ shadow.addEventListener('click', (e) => {
     return;
   }
   if (m && e.detail < 2) {
-    const rg = rangeFrom(m.closest('.difftext'));
-    if (!rg || rg[0] === rg[1]) selectMark(+m.dataset.idx);
+    const paneEl = m.closest('.difftext');
+    const otherSide = paneEl?.id === 'a' ? 'b' : 'a';
+    const inFreeSel = state().scope === 'selection' && !!currentRange(otherSide, false);
+    const rg = rangeFrom(paneEl);
+    if (!rg || rg[0] === rg[1]) {
+      if (inFreeSel) {
+        rememberRange();
+        updateScope();
+      } else {
+        selectMark(+m.dataset.idx);
+      }
+    }
   }
 });
 
