@@ -957,7 +957,7 @@ function paintNotes(){
   const end=i+len;
   if(end<=pos)continue;
   if(pos<i)mirror.append(document.createTextNode(el.value.slice(pos,i)));
-  const m=document.createElement('mark');m.dataset.kind=k;m.textContent=el.value.slice(Math.max(i,pos),end);mirror.append(m);pos=end;
+  const m=document.createElement('span');m.className='nm-hl';m.dataset.kind=k;m.textContent=el.value.slice(Math.max(i,pos),end);mirror.append(m);pos=end;
  }
  mirror.append(document.createTextNode(el.value.slice(pos)+'\n'));mirror.scrollTop=el.scrollTop;
 }
@@ -1190,7 +1190,7 @@ function noteOp(action,key){
    const {start}=anchor(w,a);
    if(start==null)return toast('请在正文中选定对应文字，再点「关联选文」。');
    const el=$('#editor');el.focus({ preventScroll: true });el.setSelectionRange(start,start+a.quote.length);
-   const m=[...all('#noteMirror mark')].find(n=>n.textContent===a.quote);
+   const m=[...all('#noteMirror .nm-hl, #noteMirror mark')].find(n=>n.textContent===a.quote);
    if(m)el.scrollTop=m.offsetTop-el.clientHeight/3;
    return;
  }
@@ -7120,7 +7120,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.11',
+    '设置 · 浮生录·校墨 1.4.12',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7511,7 +7511,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.11</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.12</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
