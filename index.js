@@ -4936,7 +4936,7 @@ function aiBriefDialog() {
   };
 }
 
-function saveDialog(fileOnly=false) {
+function saveDialog(fileOnly=false, opts={}) {
  if(!w)return openDialog();
  finish();
  const d=w,orig=d.source,pm=manager(),only=fileOnly||!pm?.savePreset;
@@ -4946,7 +4946,7 @@ function saveDialog(fileOnly=false) {
  const pending=pendingList.length;
  const alivePending=pendingList.filter(a=>!!by(d.data,a.id));
  const lostQuotePending=alivePending.filter(a=>!!a.quote);
- const pendingBox=pending?(`<div class="jm-pending-box"><div class="bar wrap"><span>⚠️ <b>${pending}</b> 项使用说明或 AI 指引待复核（未确认前本次不会发布）</span><i></i>${alivePending.length?button('confirmAllPending',lostQuotePending.length?`✓ 一键全部确认（含 ${lostQuotePending.length} 项失效选文转为整条）`:`✓ 一键全部确认仍适用（${alivePending.length} 项）`,'soft jm-note-confirm',only?'1':'0'):''}</div><details class="jm-pending-details"><summary>展开逐条查看 / 单独确认（${pending} 项）</summary><div class="jm-pending-list">${pendingList.map(a=>{const p=by(d.data,a.id),loc=anchor(d,a),txt=(a.text||'').replace(/\s+/g,' ');return `<div class="jm-pending-row"><div class="jm-pending-info"><b>${esc(p?p.name:'[原条目已移除]')}</b> <span class="badge">${esc(commentKind[a.kind])}</span> <small>${esc(loc.status)}</small><div class="jm-pending-txt">${esc(txt.slice(0,68)+(txt.length>68?'…':''))}</div></div><div class="jm-pending-acts">${p?button('confirmOnePending','✓ 确认','soft',a.key+(only?'|1':'|0')):''}${p?button('jumpPendingNote','去查看','plain',a.id):''}</div></div>`;}).join('')}</div></details></div>`):'';
+ const pendingBox=pending?(`<div class="jm-pending-box"><div class="bar wrap"><span>⚠️ <b>${pending}</b> 项使用说明或 AI 指引待复核（未确认前本次不会发布）</span><i></i>${alivePending.length?button('confirmAllPending',lostQuotePending.length?`✓ 一键全部确认（含 ${lostQuotePending.length} 项失效选文转为整条）`:`✓ 一键全部确认仍适用（${alivePending.length} 项）`,'soft jm-note-confirm',only?'1':'0'):''}</div><details class="jm-pending-details"${opts.openPending?" open":""}><summary>展开逐条查看 / 单独确认（${pending} 项）</summary><div class="jm-pending-list">${pendingList.map(a=>{const p=by(d.data,a.id),loc=anchor(d,a),txt=(a.text||'').replace(/\s+/g,' ');return `<div class="jm-pending-row"><div class="jm-pending-info"><b>${esc(p?p.name:'[原条目已移除]')}</b> <span class="badge">${esc(commentKind[a.kind])}</span> <small>${esc(loc.status)}</small><div class="jm-pending-txt">${esc(txt.slice(0,68)+(txt.length>68?'…':''))}</div></div><div class="jm-pending-acts">${p?button('confirmOnePending','✓ 确认','soft',a.key+(only?'|1':'|0')):''}${p?button('jumpPendingNote','去查看','plain',a.id):''}</div></div>`;}).join('')}</div></details></div>`):'';
  const ordList = order(d.data, d.g);
  const ordSet = new Set(ordList.map(e => e.identifier));
  const totalP = (d.data.prompts || []).length;
@@ -5073,6 +5073,11 @@ function saveDialog(fileOnly=false) {
    toast('已写入酒馆 · '+name+(file?'，已导出':''));
   }
  });
+ if (typeof opts.scrollTop === 'number' && opts.scrollTop > 0) {
+  const restore = () => { const mb = $('#layer .mb'); if (mb) mb.scrollTop = opts.scrollTop; };
+  restore();
+  requestAnimationFrame(restore);
+ }
  if(!only)serverList().then(list=>dialog.refresh([...list.keys()])).catch(()=>{});
 }
 function exportDialog(){return saveDialog(true)}
@@ -7182,7 +7187,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.23',
+    '设置 · 浮生录·校墨 1.4.24',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7573,7 +7578,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.23</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.24</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8771,8 +8776,9 @@ async function act(a, k, e) {
         }
       });
       if (count) toast(`已确认 ${count} 项批注仍适用，本次将随预设发布。`);
+      const prevScroll = $('#layer .mb')?.scrollTop || 0;
       dismiss();
-      return saveDialog(onlyFlag);
+      return saveDialog(onlyFlag, { scrollTop: prevScroll, openPending: false });
     }
     case 'confirmOnePending': {
       const [keyId, onlyStr] = String(k || '').split('|');
@@ -8792,8 +8798,10 @@ async function act(a, k, e) {
           toast('已确认该条批注仍适用。');
         }
       }
+      const prevScroll = $('#layer .mb')?.scrollTop || 0;
+      const wasOpen = !!$('#layer .jm-pending-details')?.open;
       dismiss();
-      return saveDialog(onlyFlag);
+      return saveDialog(onlyFlag, { scrollTop: prevScroll, openPending: wasOpen });
     }
     case 'jumpPendingNote': {
       dismiss();

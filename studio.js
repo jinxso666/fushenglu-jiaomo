@@ -146,6 +146,7 @@ export function regexStudio(w, deps) {
     minDepth: '',
     maxDepth: '',
     trimStrings: '',
+    group: '',
   };
 
   const quickPresets = [
@@ -230,7 +231,9 @@ export function regexStudio(w, deps) {
   }
 
   function syncRxFromDom() {
-    if ($('#rx-name')) state.name = $('#rx-name').value;
+    if ($('#rx-name-save')) state.name = $('#rx-name-save').value;
+    else if ($('#rx-name')) state.name = $('#rx-name').value;
+    if ($('#rx-group')) state.group = $('#rx-group').value;
     if ($('#rx-disabled')) state.disabled = $('#rx-disabled').checked;
     if ($('#rx-tag-name')) state.tagName = $('#rx-tag-name').value;
     if ($('#rx-dstart')) state.delimStart = $('#rx-dstart').value;
@@ -321,6 +324,7 @@ export function regexStudio(w, deps) {
       substituteRegex: 0,
       minDepth: Number.isFinite(minD) ? minD : null,
       maxDepth: Number.isFinite(maxD) ? maxD : null,
+      ...((state.group || '').trim() ? { group: (state.group || '').trim() } : {}),
     };
   }
 
@@ -345,6 +349,7 @@ export function regexStudio(w, deps) {
     state.minDepth = r.minDepth == null ? '' : String(r.minDepth);
     state.maxDepth = r.maxDepth == null ? '' : String(r.maxDepth);
     state.trimStrings = Array.isArray(r.trimStrings) ? r.trimStrings.join('\n') : '';
+    state.group = typeof r.group === 'string' ? r.group : '';
   }
 
   function makeDemoText() {
@@ -427,23 +432,23 @@ export function regexStudio(w, deps) {
           <div class="lk-styles" id="rx-actions"></div>
           <small id="rx-action-help" class="lk-help"></small>
           <div id="rx-action-fields"></div>
-          <div class="lk-sublabel">作用位置（这条正则去扫描哪里的文字）</div>
+          <div class="lk-sublabel">作用位置（去哪里找这段字）</div>
           <div class="lk-checks" id="rx-placements"></div>
-          <div class="lk-help">• <b>AI 回复</b>：处理模型说的话（隐藏思维链、折叠标签、美化状态栏最常用）。<br>• <b>用户消息</b>：处理你自己发出的消息。<br>• <b>世界书</b>：处理注入给 AI 的世界书词条。<br>• <b>斜杠命令</b>：处理酒馆斜杠命令（如 /echo）输出的文本。</div>
-          <div class="lk-sublabel">生效方式（只改屏幕显示，还是改发给 AI 的内容）</div>
+          <div class="lk-help">• <b>AI 回复</b>（99% 勾这个）：只管模型发出来的话（隐藏思考链、折叠摘要、美化状态栏都勾它）。<br>• <b>用户消息</b>：只管你自己发出的话。<br>• <b>世界书 / 斜杠命令</b>：平时不用勾，只在专门处理世界书或 <code>/命令</code> 输出时勾。</div>
+          <div class="lk-sublabel">生效方式（最关键：决定「你看得到吗」和「AI 下一轮还能看到吗」）</div>
           <div class="lk-checks" id="rx-flags"></div>
           <div id="rx-mvu-warn" class="jm-mvu-warn" hidden></div>
-          <div class="lk-help">• <b>仅影响聊天显示</b>（推荐）：只在你看屏幕时生效，不改发给 AI 的原文（隐藏思维链、美化状态栏必勾）。<br>• <b>仅影响发给 AI</b>：屏幕照常显示，只在发送给 AI 前悄悄删改（适合省 Token）。<br>• <b>编辑消息时生效</b>：手动编辑历史消息并保存时，也重新执行这条正则。</div>
+          <div class="lk-help">• <b>仅影响聊天显示</b>：只改屏幕画面，<b>AI 下一轮照常记得原文</b>（美化状态栏、折叠思考链、隐藏 MVU 变量块必勾）。<br>• <b>仅影响发给 AI</b>：你屏幕照常看得见，但<b>下一轮发给 AI 时自动删掉省 Token</b>（比如「创作摘要·不发送给AI」就勾它）。<br>• <b>两个都勾</b>：你看不见，AI 下一轮也看不见。<br>• <b>编辑消息时生效</b>：手动改完历史消息点保存后，自动重新跑一遍这条正则。</div>
           <details class="lk-fold lk-subfold">
-            <summary><span>高级限制（深度与剔除文字）</span><small>可选 ▾</small></summary>
+            <summary><span>高级限制（只管哪几楼 / 提前删掉某些字）</span><small>平时不用填 ▾</small></summary>
             <div class="lk-fold-body">
               <div class="lk-pair">
-                <input id="rx-minD" type="number" placeholder="最小深度 minDepth（留空不限）">
-                <input id="rx-maxD" type="number" placeholder="最大深度 maxDepth（留空不限）">
+                <input id="rx-minD" type="number" placeholder="从倒数第几楼开始（0=最新楼，留空全管）">
+                <input id="rx-maxD" type="number" placeholder="只管到倒数第几楼（留空不限）">
               </div>
-              <div class="lk-help"><b>深度说明</b>：按倒数楼层计算，<code>0</code> = 最新一条消息，<code>1</code> = 倒数第 2 条，留空 = 全部楼层生效。例如最小深度填 <code>1</code>，可让最新回复保持展开，旧楼层自动折叠。</div>
-              <textarea id="rx-trims" rows="2" placeholder="剔除字符串（每行一条，匹配后会先去掉这些字）"></textarea>
-              <div class="lk-help"><b>剔除字符串</b>：在执行替换前，先把匹配片段里包含的指定字词删掉（每行填一个词，不需要留空）。</div>
+              <div class="lk-help"><b>楼层怎么算</b>：<code>0</code> = 最新那一楼，<code>1</code> = 倒数第 2 楼。比如左边填 <code>1</code>、右边留空，意思是「跳过最新一楼，只对更早的旧楼生效」（常用于让最新回复保持展开、旧楼层自动折叠或不发给 AI）。</div>
+              <textarea id="rx-trims" rows="2" placeholder="替换前先删掉的字（每行一个词，不需要留空）"></textarea>
+              <div class="lk-help"><b>提前删字</b>：把匹配内容里不想留下的固定词先清掉再替换，平时留空即可。</div>
             </div>
           </details>
         </div>
@@ -475,12 +480,18 @@ export function regexStudio(w, deps) {
               </div>
             </div>
           </details>
-          <div class="jm-st-savebar">
-            <button type="button" data-rx="save" id="rx-save-btn" class="primary">保存正则到预设</button>
-            <button type="button" data-rx="saveAsNew" id="rx-save-new-btn" hidden>另存为新正则</button>
-            <button type="button" data-rx="exportOne" title="仅导出当前正在编辑的这一条正则">导出当前正则 .json</button>
+          <div class="lk-sublabel">4. 起名并保存到本预设（不会存到别的预设）</div>
+          <div class="lk-pair">
+            <input id="rx-name-save" placeholder="给这条正则起个名（如：中文摘要·不发给AI，留空自动起名）" maxlength="60">
+            <input id="rx-group" placeholder="分组名（可选，如：浮世录）" maxlength="40" style="max-width:170px">
           </div>
-          <div class="lk-help">保存到当前预设草稿的正则列表后，点主界面右上角「保存与导出」即可写入酒馆生效。</div>
+          <div class="lk-help">分组名供酒馆「正则分组」插件识别（留空则不写分组；酒馆原生「预设正则」会自动按你的预设名归在一起）。</div>
+          <div class="jm-st-savebar">
+            <button type="button" data-rx="save" id="rx-save-btn" class="primary">新增到本预设正则列表</button>
+            <button type="button" data-rx="saveAsNew" id="rx-save-new-btn" hidden>保留原条，在本预设另存一条</button>
+            <button type="button" data-rx="exportOne" title="仅把这一条正则下载成单独的 .json 文件">单条导出 .json 文件</button>
+          </div>
+          <div class="lk-help">以上按钮都是存到<b>当前这份预设</b>的正则列表里；改完后点主界面右上角「保存与导出」写入酒馆即可生效。</div>
         </div>
       </div>
     </div>`,
@@ -506,6 +517,8 @@ export function regexStudio(w, deps) {
     $('#rx-del-btn').hidden = !state.editId;
     if ($('#rx-rule-list')) $('#rx-rule-list').innerHTML = renderSharedRuleListHtml(saved, state.editId, 'rx', esc);
     $('#rx-name').value = state.name;
+    if ($('#rx-name-save')) $('#rx-name-save').value = state.name;
+    if ($('#rx-group')) $('#rx-group').value = state.group || '';
     $('#rx-disabled').checked = state.disabled;
 
     $('#rx-quick-bar').innerHTML = quickPresets
@@ -579,7 +592,7 @@ export function regexStudio(w, deps) {
     $('#rx-maxD').value = state.maxDepth;
     $('#rx-trims').value = state.trimStrings;
 
-    $('#rx-save-btn').textContent = state.editId ? '覆盖更新此正则' : '保存正则到预设';
+    $('#rx-save-btn').textContent = state.editId ? '保存修改（覆盖本条）' : '新增到本预设正则列表';
     $('#rx-save-new-btn').hidden = !state.editId;
   }
 
@@ -786,13 +799,23 @@ export function regexStudio(w, deps) {
         syncRxFromDom();
         const forceNew = cmd === 'saveAsNew';
         const rule = buildRule(forceNew);
+        let replaced = false;
         transact(
-          forceNew || !state.editId ? '新建正则规则' : '更新正则规则',
+          forceNew ? '在本预设另存一条正则' : '保存正则规则',
           (data) => {
             const arr = ensureRegexArray(data);
-            const idx = arr.findIndex((x) => x.id === rule.id);
-            if (idx < 0) arr.push(rule);
-            else arr[idx] = rule;
+            let idx = forceNew ? -1 : arr.findIndex((x) => x.id === rule.id);
+            if (idx < 0 && !forceNew) {
+              const nm = (rule.scriptName || '').trim();
+              if (nm) idx = arr.findIndex((x) => (x.scriptName || '').trim() === nm);
+            }
+            if (idx < 0) {
+              arr.push(rule);
+            } else {
+              rule.id = arr[idx].id || rule.id;
+              arr[idx] = rule;
+              replaced = true;
+            }
           },
           w,
           true,
@@ -800,7 +823,7 @@ export function regexStudio(w, deps) {
         state.editId = rule.id;
         state.name = rule.scriptName;
         renderControls();
-        toast(forceNew ? '已另存为新正则规则' : '已保存到预设草稿（点主界面右上角「保存与导出」写入酒馆）');
+        toast(forceNew ? '已在本预设另存为新正则' : replaced ? '已覆盖更新本预设里的这条正则（未产生重复）' : '已新增到本预设正则列表');
       }
     } catch (err) {
       warn(err);
@@ -846,7 +869,9 @@ export function regexStudio(w, deps) {
 
   root.oninput = (e) => {
     const el = e.target;
-    if (el.id === 'rx-name') state.name = el.value;
+    if (el.id === 'rx-name') { state.name = el.value; if ($('#rx-name-save')) $('#rx-name-save').value = el.value; }
+    else if (el.id === 'rx-name-save') { state.name = el.value; if ($('#rx-name')) $('#rx-name').value = el.value; }
+    else if (el.id === 'rx-group') state.group = el.value;
     else if (el.id === 'rx-tag-name') state.tagName = el.value;
     else if (el.id === 'rx-dstart') state.delimStart = el.value;
     else if (el.id === 'rx-dend') state.delimEnd = el.value;
@@ -1596,11 +1621,14 @@ export function statusStudio(w, deps) {
             </div>
           </details>
           <div class="lk-sublabel">方式 A：正则版美化（推荐 · 省 Token · 对所有同名 &lt;标签&gt; 生效）</div>
-          <input id="st-rule-name" placeholder="给这条正则版美化起个名字（留空则自动命名）" maxlength="60">
+          <div class="lk-pair">
+            <input id="st-rule-name" placeholder="给这条状态栏正则起个名（留空自动起名）" maxlength="60">
+            <input id="st-rule-group" placeholder="分组名（可选）" maxlength="40" style="max-width:150px">
+          </div>
           <div class="jm-st-savebar">
-            <button type="button" data-st="save" id="st-save-btn" class="primary">保存正则版美化到预设</button>
-            <button type="button" data-st="saveAsNew" id="st-save-new-btn" hidden>另存为新正则</button>
-            <button type="button" data-st="exportOne" title="导出标准酒馆正则 .json（可单独分享或导入酒馆正则扩展）">导出正则 .json</button>
+            <button type="button" data-st="save" id="st-save-btn" class="primary">新增到本预设正则列表</button>
+            <button type="button" data-st="saveAsNew" id="st-save-new-btn" hidden>保留原条，在本预设另存一条</button>
+            <button type="button" data-st="exportOne" title="把这一条状态栏正则下载成单独的 .json 文件">单条导出 .json 文件</button>
           </div>
           <div class="lk-help">正则版只保存皮肤规则，<b>不改条目正文</b>；本预设下所有 AI 回复里的同名 <code>&lt;标签&gt;</code> 都会一起套用这套美化。</div>
 
@@ -2122,14 +2150,30 @@ export function statusStudio(w, deps) {
         syncStFromDom();
         const forceNew = cmd === 'saveAsNew';
         const rule = buildRule(forceNew);
-        const wasEdit = !!st.editId && !forceNew;
+        const gVal = ($('#st-rule-group')?.value || '').trim();
+        if (gVal) rule.group = gVal;
+        let replaced = false;
+        const tn = (st.tagName || '').trim().replace(/^<|>$/g, '');
         transact(
-          wasEdit ? '替换状态栏美化正则' : '新建状态栏美化正则',
+          forceNew ? '在本预设另存状态栏正则' : '保存状态栏美化正则',
           (data) => {
             const arr = ensureRegexArray(data);
-            const idx = arr.findIndex((x) => x.id === rule.id);
-            if (idx < 0) arr.push(rule);
-            else arr[idx] = rule;
+            let idx = forceNew ? -1 : arr.findIndex((x) => x.id === rule.id);
+            if (idx < 0 && !forceNew) {
+              const nm = (rule.scriptName || '').trim();
+              if (nm) idx = arr.findIndex((x) => (x.scriptName || '').trim() === nm);
+            }
+            if (idx < 0 && !forceNew && tn) {
+              const tagRe = new RegExp('<' + escRegex(tn) + '(?:\\b|\\s|\\(|>)', 'i');
+              idx = arr.findIndex((x) => isBeautyRule(x) && tagRe.test(String(x.findRegex || '')));
+            }
+            if (idx < 0) {
+              arr.push(rule);
+            } else {
+              rule.id = arr[idx].id || rule.id;
+              arr[idx] = rule;
+              replaced = true;
+            }
           },
           w,
           true,
@@ -2137,7 +2181,7 @@ export function statusStudio(w, deps) {
         st.editId = rule.id;
         st.name = rule.scriptName;
         renderUI();
-        toast(wasEdit ? '已替换预设草稿中的美化正则（未改动条目正文）' : '已将美化正则保存到预设草稿（点右上角「保存与导出」写入酒馆）');
+        toast(forceNew ? '已在本预设另存为一条新的状态栏正则' : replaced ? '已覆盖替换本预设中同标签的状态栏正则（不会多出重复条）' : '已新增状态栏美化正则到本预设');
       }
     } catch (err) {
       warn(err);
