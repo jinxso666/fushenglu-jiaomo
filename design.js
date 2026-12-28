@@ -33,8 +33,12 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list .jm120-hide{display:none!important}
     #completion_prompt_manager_list .jm120-tight{padding-block:.18em!important;margin-bottom:1px!important}
     #completion_prompt_manager_list .jm120-div{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
-    #completion_prompt_manager_list .jm120-sep{justify-content:center!important;text-align:center!important;background:transparent!important;border:0!important;padding:.42em .2em .28em!important;margin:.4em 0 .2em!important;font-size:.8em!important;letter-spacing:.12em!important;opacity:.62!important;display:flex!important;align-items:center!important;gap:8px!important}
-    #completion_prompt_manager_list .jm120-sep::before,#completion_prompt_manager_list .jm120-sep::after{content:"";flex:1;height:1px;background:color-mix(in srgb,currentColor 22%,transparent)}
+    #completion_prompt_manager_list .jm120-sep{position:relative!important;justify-content:center!important;text-align:center!important;background:transparent!important;border:0!important;padding:.5em .2em .32em!important;margin:.45em 0 .2em!important;font-size:.82em!important;letter-spacing:.08em!important;opacity:.72!important;display:flex!important;align-items:center!important;gap:8px!important}
+    #completion_prompt_manager_list .jm120-sep::before,#completion_prompt_manager_list .jm120-sep::after{content:"";flex:1 1 12px!important;min-width:12px!important;height:1px;background:color-mix(in srgb,currentColor 24%,transparent)}
+    #completion_prompt_manager_list .jm120-sep [data-pm-name]{flex:0 1 auto!important;min-width:0!important;max-width:calc(100% - 40px)!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;white-space:normal!important;line-height:1.4!important}
+    #completion_prompt_manager_list .jm120-sep .jm120-orn::before,#completion_prompt_manager_list .jm120-sep .jm120-orn::after{display:none!important}
+    #completion_prompt_manager_list .jm120-sep>:not([data-pm-name]):not(.jm120-note){position:absolute!important;right:4px!important;opacity:0!important;pointer-events:none!important;transition:opacity .15s ease}
+    #completion_prompt_manager_list .jm120-sep:hover>:not([data-pm-name]):not(.jm120-note){opacity:.85!important;pointer-events:auto!important;background:var(--SmartThemeBlurTintColor,#1d1d22)!important;border-radius:6px!important;padding:1px 4px!important}
     #completion_prompt_manager_list .jm120-sep .prompt-manager-toggle-action{display:none!important}
     #completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg{background:transparent!important;border-radius:4px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 72%,transparent)!important}
@@ -50,11 +54,28 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g{border:0!important;background:transparent!important;text-align:center!important;opacity:.85}
     #completion_prompt_manager_list[data-jm-center="1"] li{position:relative}
-    #completion_prompt_manager_list[data-jm-center="1"] li [data-pm-name]{flex:1!important;text-align:center!important;justify-content:center!important;display:flex!important;align-items:center!important}
+    #completion_prompt_manager_list[data-jm-center="1"] li:not(.jm120-sep) [data-pm-name]{flex:1 1 auto!important;min-width:0!important;text-align:center!important;justify-content:center!important;display:flex!important;align-items:center!important}
     #completion_prompt_manager_list[data-jm-center="1"] .jm120-note{text-align:center!important;border-left:0!important;padding-inline:1em!important;margin-left:0!important}
     #completion_prompt_manager_list.jm120-has-bg{position:relative;background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important;border-radius:12px!important;padding:10px 8px!important;overflow:hidden}
     #completion_prompt_manager_list.jm120-has-bg li{text-shadow:0 1px 4px rgba(0,0,0,.55)}
-    .jm120-note{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.77em;line-height:1.45;opacity:.66;padding:.14em .45em .14em .65em;margin:.12em 0 .04em .18em;border-left:1.5px solid color-mix(in srgb,currentColor 20%,transparent)}
+    #completion_prompt_manager_list[data-jm-alpha] li,#completion_prompt_manager_list li.jm120-alpha{opacity:var(--jm120-row-alpha,var(--jm120-alpha,1))!important}
+    #completion_prompt_manager_list[data-jm-alpha] li:hover,#completion_prompt_manager_list li.jm120-alpha:hover{opacity:min(1,calc(var(--jm120-row-alpha,var(--jm120-alpha,1)) + .22))!important}
+    #completion_prompt_manager_list li:has(.jm120-note){flex-wrap:wrap!important}
+    #completion_prompt_manager_list .jm120-note{flex:0 0 100%!important;width:100%!important;box-sizing:border-box!important;grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:.77em;line-height:1.45;opacity:.68;padding:.14em .45em .14em .65em;margin:.16em 0 .04em .18em;border-left:1.5px solid color-mix(in srgb,var(--jm120-fg,currentColor) 32%,transparent)}
+    #completion_prompt_manager_list .prompt_manager_prompt_controls,#completion_prompt_manager_list .completion_prompt_manager_prompt_controls{display:inline-flex!important;align-items:center!important;gap:6px!important}
+    #completion_prompt_manager_list li .fa-solid,#completion_prompt_manager_list li .fa-regular{transition:opacity .16s ease,color .16s ease,transform .14s ease,filter .16s ease}
+    #completion_prompt_manager_list li .prompt-manager-toggle-action{font-size:1.05em!important;cursor:pointer}
+    #completion_prompt_manager_list li .prompt-manager-toggle-action.fa-toggle-on{color:color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,#78b8a0)) 92%,#fff)!important;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,#78b8a0)) 45%,transparent))!important;opacity:.95!important}
+    #completion_prompt_manager_list li .prompt-manager-toggle-action.fa-toggle-off{color:color-mix(in srgb,var(--jm120-fg,currentColor) 45%,transparent)!important;opacity:.38!important}
+    #completion_prompt_manager_list li:hover .prompt-manager-toggle-action.fa-toggle-off{opacity:.72!important}
+    #completion_prompt_manager_list li .prompt_manager_prompt_tokens,#completion_prompt_manager_list li .completion_prompt_manager_prompt_tokens{font-size:.74em!important;opacity:.42!important;font-variant-numeric:tabular-nums;min-width:2.4em;text-align:right;transition:opacity .16s ease}
+    #completion_prompt_manager_list li:hover .prompt_manager_prompt_tokens,#completion_prompt_manager_list li:hover .completion_prompt_manager_prompt_tokens{opacity:.76!important}
+    #completion_prompt_manager_list li .prompt-manager-inspect-action:not(a),#completion_prompt_manager_list li .prompt-manager-edit-action,#completion_prompt_manager_list li .prompt-manager-detach-action,#completion_prompt_manager_list li .fa-ellipsis,#completion_prompt_manager_list li .fa-ellipsis-vertical,#completion_prompt_manager_list li .fa-pencil,#completion_prompt_manager_list li .fa-pen,#completion_prompt_manager_list li .fa-unlink{color:color-mix(in srgb,var(--jm120-fg,currentColor) 72%,currentColor)!important;opacity:.48;padding:2px 4px;border-radius:6px}
+    #completion_prompt_manager_list li:hover .prompt-manager-inspect-action:not(a),#completion_prompt_manager_list li:hover .prompt-manager-edit-action,#completion_prompt_manager_list li:hover .prompt-manager-detach-action,#completion_prompt_manager_list li:hover .fa-ellipsis,#completion_prompt_manager_list li:hover .fa-ellipsis-vertical,#completion_prompt_manager_list li:hover .fa-pencil,#completion_prompt_manager_list li:hover .fa-pen,#completion_prompt_manager_list li:hover .fa-unlink{opacity:.85}
+    #completion_prompt_manager_list[data-jm-clean="1"] li [data-pm-name]>.fa-solid,#completion_prompt_manager_list[data-jm-clean="1"] li [data-pm-name]>.fa-regular,#completion_prompt_manager_list[data-jm-clean="1"] li>.fa-solid,#completion_prompt_manager_list[data-jm-clean="1"] li>.fa-regular,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-thumbtack,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-asterisk,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-file-lines,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-file-alt{opacity:.14!important;font-size:.78em!important;color:color-mix(in srgb,var(--jm120-fg,currentColor) 65%,transparent)!important}
+    #completion_prompt_manager_list[data-jm-clean="1"] li:hover [data-pm-name]>.fa-solid,#completion_prompt_manager_list[data-jm-clean="1"] li:hover [data-pm-name]>.fa-regular,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-thumbtack,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-asterisk,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-file-lines,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-file-alt{opacity:.58!important}
+    #completion_prompt_manager_list[data-jm-clean="1"] li .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-clean="1"] li .prompt-manager-detach-action,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-ellipsis,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-ellipsis-vertical,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-pencil,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-pen,#completion_prompt_manager_list[data-jm-clean="1"] li .fa-unlink{opacity:.12!important}
+    #completion_prompt_manager_list[data-jm-clean="1"] li:hover .prompt-manager-edit-action,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .prompt-manager-detach-action,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-ellipsis,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-ellipsis-vertical,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-pencil,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-pen,#completion_prompt_manager_list[data-jm-clean="1"] li:hover .fa-unlink{opacity:.88!important}
     #completion_prompt_manager_list[data-jm-fold-notes="1"] .jm120-note{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-height:1.6em;opacity:.54;cursor:pointer;transition:opacity .15s ease}
     #completion_prompt_manager_list[data-jm-fold-notes="1"] li:hover .jm120-note,#completion_prompt_manager_list[data-jm-fold-notes="1"] li:focus-within .jm120-note{white-space:pre-wrap!important;max-height:none;opacity:.82}
     .jm120-pop{position:fixed;z-index:2900;right:8px;bottom:16vh;display:flex;align-items:end;flex-direction:column;gap:6px;color:var(--SmartThemeBodyColor,#eee);font:14px/1.5 system-ui}
@@ -63,10 +84,42 @@ export function mountLook(config, previewRoot) {
     .jm120-pop>button .jm120-txt{max-width:0;overflow:hidden;opacity:0;transition:max-width .18s ease,opacity .15s ease}
     .jm120-pop:hover>button,.jm120-pop.open>button,.jm120-pop>button:focus-visible{opacity:1}
     .jm120-pop:hover>button .jm120-txt,.jm120-pop.open>button .jm120-txt{max-width:96px;opacity:1}
-    .jm120-menu{display:grid;padding:8px;min-width:180px;max-width:min(78vw,300px);max-height:55vh;overflow:auto}
+    .jm120-menu{display:flex;flex-direction:column;gap:3px;padding:9px 8px;min-width:210px;max-width:min(82vw,320px);max-height:58vh;overflow:auto}
     .jm120-menu[hidden]{display:none}
-    .jm120-menu small,.jm120-menu label{white-space:normal;overflow-wrap:anywhere;font-size:13px;padding:6px;text-align:left;max-width:260px}
-    .jm120-menu [aria-pressed=true]{color:var(--SmartThemeQuoteColor,inherit);font-weight:bold}
+    .jm120-menu.jm120-has-bg{background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important}
+    .jm120-menu small,.jm120-menu label{white-space:normal;overflow-wrap:anywhere;font-size:12px;padding:4px 6px;text-align:left;max-width:100%;opacity:.76}
+    .jm120-menu .jm120-mhead{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 4px 5px;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent);margin-bottom:2px}
+    .jm120-menu .jm120-mhead button{font-size:12px;opacity:.85;padding:2px 6px}
+    .jm120-menu .jm120-mg{font-size:11.5px;font-weight:600;opacity:.72;padding:4px 6px 1px;letter-spacing:.04em}
+    .jm120-menu[data-jm-center="1"] .jm120-mg{text-align:center}
+    .jm120-menu .jm120-mitem{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;padding:.4em .6em;border-radius:7px;border:1px solid transparent;transition:background .16s ease,border-color .16s ease,opacity .16s ease}
+    .jm120-menu[data-jm-alpha] .jm120-mitem,.jm120-menu .jm120-mitem.jm120-alpha{opacity:var(--jm120-row-alpha,var(--jm120-alpha,1))}
+    .jm120-menu[data-jm-alpha] .jm120-mitem:hover,.jm120-menu .jm120-mitem.jm120-alpha:hover{opacity:min(1,calc(var(--jm120-row-alpha,var(--jm120-alpha,1)) + .22))}
+    .jm120-menu .jm120-mitem .jm120-mlabel{flex:1;min-width:0;display:inline-flex;align-items:center;gap:2px;color:color-mix(in srgb,var(--jm120-fg,currentColor) 88%,currentColor);font-weight:var(--jm120-weight,inherit);font-family:var(--jm120-font,inherit);font-size:var(--jm120-size,inherit);font-style:var(--jm120-italic,normal);text-shadow:var(--jm120-glow,none)}
+    .jm120-menu[data-jm-center="1"] .jm120-mitem .jm120-mlabel{justify-content:center;text-align:center}
+    .jm120-menu .jm120-mitem .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
+    .jm120-menu .jm120-mitem .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
+    .jm120-menu .jm120-mitem .jm120-mdot{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;border-radius:999px;transition:color .16s ease,opacity .16s ease,filter .16s ease}
+    .jm120-menu .jm120-mitem[aria-pressed=true] .jm120-mdot{color:color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,#78b8a0)) 92%,#fff);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,#78b8a0)) 50%,transparent));opacity:.96}
+    .jm120-menu .jm120-mitem[aria-pressed=false] .jm120-mdot{opacity:.38}
+    .jm120-menu .jm120-mitem .jm120-note{flex:0 0 100%;width:100%;font-size:.76em;opacity:.62;margin:.12em 0 0;padding:.1em .4em;border-left:1.5px solid color-mix(in srgb,var(--jm120-fg,currentColor) 30%,transparent)}
+    .jm120-menu[data-jm-center="1"] .jm120-mitem .jm120-note{text-align:center;border-left:0}
+    .jm120-menu[data-jm-fold-notes="1"] .jm120-mitem .jm120-note{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-height:1.5em}
+    .jm120-menu[data-jm-fold-notes="1"] .jm120-mitem:hover .jm120-note{white-space:pre-wrap!important;max-height:none;opacity:.85}
+    .jm120-menu[data-jm-style="minimal"] .jm120-mitem.jm120-bg{border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 72%,transparent)}
+    .jm120-menu[data-jm-style="ink"] .jm120-mitem.jm120-bg{border:1px solid color-mix(in srgb,var(--jm120-bg) 28%,transparent);border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 62%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 10%,transparent) 0%,transparent 90%)}
+    .jm120-menu[data-jm-style="gilt"] .jm120-mitem.jm120-bg{border:1px solid color-mix(in srgb,var(--jm120-bg,#c9a25e) 38%,transparent);background:linear-gradient(100deg,color-mix(in srgb,var(--jm120-bg,#c9a25e) 12%,transparent) 0%,transparent 95%)}
+    .jm120-menu[data-jm-style="glass"] .jm120-mitem{background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+    .jm120-menu[data-jm-style="glass"] .jm120-mitem.jm120-bg{background:color-mix(in srgb,var(--jm120-bg) 12%,color-mix(in srgb,currentColor 3%,transparent));border-color:color-mix(in srgb,var(--jm120-bg) 28%,transparent)}
+    .jm120-menu[data-jm-style="wash"] .jm120-mitem.jm120-bg{border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) 68%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) 15%,transparent) 0%,transparent 92%)}
+    .jm120-menu[data-jm-style="neon"] .jm120-mitem.jm120-bg{border-left:3px solid var(--jm120-bg);box-shadow:inset 6px 0 12px -6px color-mix(in srgb,var(--jm120-bg) 60%,transparent)}
+    .jm120-menu[data-jm-style="float"] .jm120-mitem{border:0;background:transparent}
+    .jm120-menu[data-jm-style="float"] .jm120-mitem:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+    .jm120-menu .jm120-f-double{border:3px double color-mix(in srgb,var(--jm120-bg,currentColor) 48%,transparent)!important}
+    .jm120-menu .jm120-f-dashed{border:1px dashed color-mix(in srgb,var(--jm120-bg,currentColor) 52%,transparent)!important}
+    .jm120-menu .jm120-f-pill{border-radius:999px!important;padding-inline:1em!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 36%,transparent)!important}
+    .jm120-menu .jm120-f-corner{border-radius:2px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 22%,transparent)!important}
+    .jm120-menu .jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,currentColor) 82%,transparent)!important}
     #send_form{position:relative}
     #send_form>.jm120-pop.jm120-chat{position:absolute;right:6px;bottom:calc(100% + 4px);inset-inline-start:auto;align-items:end;padding:0;margin:0;z-index:50;pointer-events:auto}
     #send_form .jm120-chat>button{border-radius:999px;font-size:11px;padding:2px 6px;line-height:1.25;box-shadow:0 1px 6px #0002}
@@ -112,6 +165,12 @@ export function mountLook(config, previewRoot) {
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmFoldNotes = config.collapseNotes === false ? '0' : '1';
       list.dataset.jmCenter = config.centerTitle ? '1' : '0';
+      list.dataset.jmClean = config.cleanIcons === false ? '0' : '1';
+      if (typeof config.rowAlpha === 'number' && config.rowAlpha < 1) {
+        list.dataset.jmAlpha = '1';
+        list.style.setProperty('--jm120-alpha', String(config.rowAlpha));
+        clean.push(() => { delete list.dataset.jmAlpha; list.style.removeProperty('--jm120-alpha'); });
+      }
       if (config.bgImg) {
         list.classList.add('jm120-has-bg');
         list.style.setProperty('--jm120-canvas', 'url("' + config.bgImg.replace(/"/g, '%22') + '")');
@@ -125,14 +184,49 @@ export function mountLook(config, previewRoot) {
     }
     const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
     const get = (li) => items.get(li.dataset.pmIdentifier) || {};
+    const fontMap = {
+      serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
+      kai: '"Kaiti SC","STKaiti","KaiTi","FangSong",serif',
+      sans: '"PingFang SC","Noto Sans SC",system-ui,sans-serif',
+      mono: 'ui-monospace,"JetBrains Mono",Consolas,monospace',
+    };
+    const sizeMap = { sm: '.88em', lg: '1.08em', xl: '1.16em' };
+    const ornMap = {
+      star: ['✦', '✦'],
+      quote: ['「', '」'],
+      dquote: ['『', '』'],
+      flower: ['❀', '❀'],
+      dot: ['·', '·'],
+      bracket: ['〔', '〕'],
+      moon: ['☾', '☽'],
+    };
     if(menu){
-      const manage=btn('','管理常用条目',()=>{choosing=!choosing;draw()});
-      manage.textContent=choosing?'完成选择':'管理常用条目';
-      menu.replaceChildren(manage);
-      if(choosing)menu.append(node('small','', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
-      else menu.append(node('small','', '点条目切换启用状态，影响之后的生成。'));
+      menu.dataset.jmStyle = config.style || 'minimal';
+      menu.dataset.jmCenter = config.centerTitle ? '1' : '0';
+      menu.dataset.jmFoldNotes = config.collapseNotes === false ? '0' : '1';
+      if (typeof config.rowAlpha === 'number' && config.rowAlpha < 1) {
+        menu.dataset.jmAlpha = '1';
+        menu.style.setProperty('--jm120-alpha', String(config.rowAlpha));
+      } else {
+        delete menu.dataset.jmAlpha;
+        menu.style.removeProperty('--jm120-alpha');
+      }
+      if (config.bgImg) {
+        menu.classList.add('jm120-has-bg');
+        menu.style.setProperty('--jm120-canvas', 'url("' + config.bgImg.replace(/"/g, '%22') + '")');
+        menu.style.setProperty('--jm120-dim', String(typeof config.bgDim === 'number' ? config.bgDim : 0.45));
+      } else {
+        menu.classList.remove('jm120-has-bg');
+        menu.style.removeProperty('--jm120-canvas');
+        menu.style.removeProperty('--jm120-dim');
+      }
+      const head = node('div', 'jm120-mhead');
+      const manage = btn('', choosing ? '完成选择' : '管理常用条目', () => { choosing = !choosing; draw(); });
+      head.append(manage);
+      menu.replaceChildren(head);
+      if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
-    let previous = null;
+    let previous = null, prevMenuGroup = null;
     for (const li of rows) {
       const r = get(li);
       const title = li.querySelector('[data-pm-name]');
@@ -147,9 +241,51 @@ export function mountLook(config, previewRoot) {
           check.onchange=()=>{if(check.checked)pins.add(id);else pins.delete(id);persist()};
           line.append(check,doc.createTextNode(' '+(r.alias||name)));menu.append(line);
         }else if(toggle && pins.has(id)){
-          const on=toggle.classList.contains('fa-toggle-on');
-          const b=btn('',(on?'●  ':'○  ')+(r.alias||name),()=>{if(!previewRoot&&li.isConnected)toggle.click()});
-          b.setAttribute('aria-pressed',String(on));b.title=on?'已启用，点击禁用':'已禁用，点击启用';menu.append(b);
+          if (r.group && r.group !== prevMenuGroup) {
+            const mg = node('div', 'jm120-mg', r.group);
+            if (r.tint) mg.style.color = r.tint;
+            menu.append(mg);
+            prevMenuGroup = r.group;
+          } else if (!r.group) {
+            prevMenuGroup = null;
+          }
+          const on = toggle.classList.contains('fa-toggle-on');
+          const b = btn('jm120-mitem', '', () => {
+            if (!previewRoot && li.isConnected) {
+              toggle.click();
+              setTimeout(() => draw(), 110);
+            }
+          });
+          if (r.bg) { b.classList.add('jm120-bg'); b.style.setProperty('--jm120-bg', r.bg); }
+          if (r.frame) b.classList.add('jm120-f-' + r.frame);
+          if (typeof r.alpha === 'number' && r.alpha < 1) { b.classList.add('jm120-alpha'); b.style.setProperty('--jm120-row-alpha', String(r.alpha)); }
+          if (r.fg) b.style.setProperty('--jm120-fg', r.fg);
+          if (r.bold) b.style.setProperty('--jm120-weight', '700');
+          if (r.italic) b.style.setProperty('--jm120-italic', 'italic');
+          if (r.glow) b.style.setProperty('--jm120-glow', '0 0 8px color-mix(in srgb,' + (r.fg || r.bg || 'currentColor') + ' 55%,transparent)');
+          if (r.font && fontMap[r.font]) b.style.setProperty('--jm120-font', fontMap[r.font]);
+          if (r.size && sizeMap[r.size]) b.style.setProperty('--jm120-size', sizeMap[r.size]);
+          const lbl = node('span', 'jm120-mlabel');
+          if (r.orn && ornMap[r.orn]) {
+            lbl.classList.add('jm120-orn');
+            lbl.dataset.jmOrnL = ornMap[r.orn][0];
+            lbl.dataset.jmOrnR = ornMap[r.orn][1];
+          }
+          if (r.iconImg) {
+            const img = doc.createElement('img');
+            img.className = 'jm120-ico';
+            img.src = r.iconImg;
+            img.alt = '';
+            lbl.append(img);
+          }
+          lbl.append(doc.createTextNode((!r.iconImg && r.icon ? r.icon + '  ' : '') + (r.alias || name)));
+          const dot = node('span', 'jm120-mdot', on ? '●' : '○');
+          b.append(lbl, dot);
+          if (r.note) b.append(node('small', 'jm120-note', r.note));
+          for (const a of r.explain || []) b.append(node('small', 'jm120-note', (a.quote ? '「' + a.quote + '」 · ' : '') + a.text));
+          b.setAttribute('aria-pressed', String(on));
+          b.title = on ? '已启用，点击禁用' : '已禁用，点击启用';
+          menu.append(b);
         }
       }
       const add = (el, cls) => {
@@ -190,14 +326,9 @@ export function mountLook(config, previewRoot) {
         prop('bg', r.bg);
       }
       if (r.frame) add(li, 'f-' + r.frame);
+      if (typeof r.alpha === 'number' && r.alpha < 1) { add(li, 'alpha'); prop('row-alpha', String(r.alpha)); }
       if (label) {
-        const fontMap = {
-          serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
-          kai: '"Kaiti SC","STKaiti","KaiTi","FangSong",serif',
-          sans: '"PingFang SC","Noto Sans SC",system-ui,sans-serif',
-          mono: 'ui-monospace,"JetBrains Mono",Consolas,monospace',
-        };
-        const sizeMap = { sm: '.88em', lg: '1.08em', xl: '1.16em' };
+
         if (r.fg || r.bold || r.italic || r.glow || r.font || r.size) {
           add(label, 'label');
           if (r.fg) prop('fg', r.fg);
@@ -207,15 +338,7 @@ export function mountLook(config, previewRoot) {
           if (r.font && fontMap[r.font]) prop('font', fontMap[r.font]);
           if (r.size && sizeMap[r.size]) prop('size', sizeMap[r.size]);
         }
-        const ornMap = {
-          star: ['✦', '✦'],
-          quote: ['「', '」'],
-          dquote: ['『', '』'],
-          flower: ['❀', '❀'],
-          dot: ['·', '·'],
-          bracket: ['〔', '〕'],
-          moon: ['☾', '☽'],
-        };
+
         if (r.orn && ornMap[r.orn]) {
           add(label, 'orn');
           label.dataset.jmOrnL = ornMap[r.orn][0];
@@ -442,14 +565,14 @@ export function mountLook(config, previewRoot) {
 
 const marker = '// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ';
 const sections = {
-  style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider'],
+  style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider', 'alpha'],
   group: ['group', 'fold', 'tint'],
   hide: ['hidden'],
-  notes: [],
+  notes: ['note'],
   quick: ['quick'],
   rules: ['mutex', 'sync', 'off'],
 };
-const defaults = { style: true, group: true, hide: true, notes: false, quick: true, rules: true };
+const defaults = { style: true, group: true, hide: true, notes: true, quick: true, rules: true };
 const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v.trim()] : []);
 function safeRow(raw) {
   const out = {};
@@ -459,6 +582,9 @@ function safeRow(raw) {
       if (/^#[a-f0-9]{6}$/i.test(String(v))) out[k] = String(v);
     } else if (['bold', 'italic', 'glow', 'divider', 'fold', 'hidden', 'quick'].includes(k)) {
       if (v === true) out[k] = true;
+    } else if (k === 'alpha') {
+      const num = Number(v);
+      if (Number.isFinite(num) && num >= 0.15 && num < 1) out.alpha = Math.round(num * 100) / 100;
     } else if (k === 'iconImg') {
       if (typeof v === 'string' && /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,/i.test(v) && v.length <= 24000) out.iconImg = v;
     } else if (k === 'mutex' || k === 'sync') {
@@ -568,7 +694,7 @@ function publicConfig(look) {
       return out;
     })
     .filter((r) => Object.keys(r).length > 1);
-  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false, centerTitle: !!look.centerTitle, bgImg: share.style && look.bgImg ? look.bgImg : '', bgDim: typeof look.bgDim === 'number' ? look.bgDim : 0.45 };
+  return { share, rows, tight: share.style && look.tight, float: share.quick && look.float, style: look.style || 'minimal', collapseNotes: look.collapseNotes !== false, centerTitle: !!look.centerTitle, bgImg: share.style && look.bgImg ? look.bgImg : '', bgDim: typeof look.bgDim === 'number' ? look.bgDim : 0.45, rowAlpha: share.style && typeof look.rowAlpha === 'number' ? look.rowAlpha : 1, cleanIcons: look.cleanIcons !== false };
 }
 export function readLook(w) {
   const pub = packed(w.data);
@@ -587,6 +713,8 @@ export function readLook(w) {
     centerTitle: source?.centerTitle === true,
     bgImg: typeof source?.bgImg === 'string' ? source.bgImg : '',
     bgDim: typeof source?.bgDim === 'number' ? source.bgDim : 0.45,
+    rowAlpha: typeof source?.rowAlpha === 'number' ? Math.max(0.15, Math.min(1, source.rowAlpha)) : 1,
+    cleanIcons: source?.cleanIcons !== false,
     rows: sorted(w.data, w.g).map((p) => ({ id: p.identifier, ...rows.get(p.identifier) })),
   };
 }
@@ -607,7 +735,7 @@ export function writeLook(data, look) {
   if (!conf) {
     if (old) old.list.splice(old.list.indexOf(old.s), 1);
   } else {
-    if (!conf.rows.length && !conf.tight && !conf.float && !conf.bgImg && !conf.centerTitle && (!conf.style || conf.style === 'minimal')) return writeLook(data,{...look,publish:false});
+    if (!conf.rows.length && !conf.tight && !conf.float && !conf.bgImg && !conf.centerTitle && (!conf.rowAlpha || conf.rowAlpha >= 1) && (!conf.style || conf.style === 'minimal')) return writeLook(data,{...look,publish:false});
     for (const v of [data.extensions, data.extensions?.tavern_helper]) {
       if (v !== undefined && (!v || typeof v !== 'object' || Array.isArray(v)))
         throw Error('已有扩展数据格式不兼容，已停止写入。');
@@ -691,7 +819,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
    <div id="lk-edit"></div>
    <div class="lk-line"><b>整体风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
-   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('centerTitle', '标题居中', look.centerTitle)}${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起', look.collapseNotes !== false)}${flag('float', '聊天框常用开关', look.float)}</div></div>
+   <div class="lk-line"><b>整个预设</b><div class="lk-checks">${flag('centerTitle', '标题居中', look.centerTitle)}${flag('tight', '紧凑行距', look.tight)}${flag('collapseNotes', '备注默认收起', look.collapseNotes !== false)}${flag('cleanIcons', '精简并美化两侧按钮', look.cleanIcons !== false)}${flag('float', '聊天框常用开关', look.float)}</div><label class="lk-range"><span>条目透明度</span><input type="range" id="look-rowAlpha" min="15" max="100" value="${Math.round((look.rowAlpha ?? 1) * 100)}"><small id="look-rowAlphaVal">${Math.round((look.rowAlpha ?? 1) * 100)}%</small></label></div>
    <details class="lk-fold lk-bg-fold" ${look.bgImg ? 'open' : ''}><summary><span>整张列表背景图</span><small>${look.bgImg ? '已设置' : '可铺整张画卷'}</small></summary>
      <div class="lk-fold-body">
        <div class="lk-upload-row">
@@ -839,7 +967,8 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const curSize = mixed('size') ? '' : (r.size || '');
     const curFrame = mixed('frame') ? '' : (r.frame || '');
     const curOrn = mixed('orn') ? '' : (r.orn || '');
-    const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider);
+    const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider || (typeof x.alpha === 'number' && x.alpha < 1));
+    const curAlpha = mixed('alpha') ? 100 : Math.round((typeof r.alpha === 'number' ? r.alpha : 1) * 100);
     const hasGroup = set.some((x) => x.group);
     const allGroups = [...new Set(rows.map((u) => u.group).filter(Boolean))];
     const pickSelect = (prop, label, opts, cur) =>
@@ -899,6 +1028,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
          </select>
        </div>
        <div class="lk-checks">${check('italic', '斜体')}${check('glow', '微光字')}${check('divider', '上分隔线')}</div>
+       <label class="lk-range"><span>此条透明度</span><input type="range" id="lk-row-alpha" min="15" max="100" value="${curAlpha}"><small id="lk-row-alpha-val">${mixed('alpha') ? '混合' : curAlpha + '%'}</small><button type="button" data-clear="alpha" title="跟随全局透明度">重置</button></label>
      </div>
    </details>
    <details class="lk-fold" data-fold="group" ${openFolds.has('group') ? 'open' : ''}><summary><span>分组折叠</span><small>${hasGroup ? esc(r.group || '多组') : '展开'} ▾</small></summary>
@@ -1065,7 +1195,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const mutualCards = [...mutualBySrc.entries()]
       .map(
         ([u, vs]) =>
-          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-m">双向互相</span><b>${esc(rowLabel(u))} ⇄</b><i></i><button type="button" data-rc-selids="${esc([u, ...vs].join(','))}">选中</button><button type="button" data-rc-delmut="${esc(u)}::${esc(vs.join(','))}">删整条</button></div>` +
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-m">双向互相</span><b>${esc(rowLabel(u))} ⇄</b><i></i><button type="button" data-rc-addpair="1::${esc(u)}" title="继续为该条目添加更多双向互相对象">＋继续加</button><button type="button" data-rc-selids="${esc([u, ...vs].join(','))}">选中</button><button type="button" data-rc-delmut="${esc(u)}::${esc(vs.join(','))}">删整条</button></div>` +
           `<div class="lk-off-chips">${vs.map((v) => `<button type="button" class="lk-off-chip" data-rc-unmut="${esc(u)}::${esc(v)}" title="解除双向互相">${esc(rowLabel(v))} ×</button>`).join('')}</div></div>`,
       )
       .join('');
@@ -1073,7 +1203,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const oneWayCards = [...oneWayBySrc.entries()]
       .map(
         ([u, vs]) =>
-          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-o">定向关闭</span><b>开「${esc(rowLabel(u))}」时关闭</b><i></i><button type="button" data-rc-selids="${esc([u, ...vs].join(','))}">选中</button><button type="button" data-rc-deloff="${esc(u)}::${esc(vs.join(','))}">删整条</button></div>` +
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-o">定向关闭</span><b>开「${esc(rowLabel(u))}」时关闭</b><i></i><button type="button" data-rc-addpair="0::${esc(u)}" title="继续为该条目添加更多自动关闭对象">＋继续加</button><button type="button" data-rc-selids="${esc([u, ...vs].join(','))}">选中</button><button type="button" data-rc-deloff="${esc(u)}::${esc(vs.join(','))}">删整条</button></div>` +
           `<div class="lk-off-chips">${vs.map((v) => `<button type="button" class="lk-off-chip" data-rc-unoff="${esc(u)}::${esc(v)}" title="移除此条关闭规则">${esc(rowLabel(v))} ×</button>`).join('')}</div></div>`,
       )
       .join('');
@@ -1353,7 +1483,24 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       rbMode = kind;
       rbGroupName = rest.join(':');
       renderRulesCenter();
-      $('#rb-search-a')?.focus();
+      const inp = $('#rb-search-a');
+      inp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      inp?.focus();
+      return;
+    }
+    const rcAddPair = e.target.closest('[data-rc-addpair]');
+    if (rcAddPair) {
+      const [mutFlag, ...rest] = rcAddPair.dataset.rcAddpair.split('::');
+      const u = rest.join('::');
+      rbMode = 'pair';
+      rbMutual = mutFlag === '1';
+      rbSelA.clear();
+      rbSelA.add(u);
+      rbSelB.clear();
+      renderRulesCenter();
+      const inp = $('#rb-search-b');
+      inp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      inp?.focus();
       return;
     }
     const rcSel = e.target.closest('[data-rc-sel]');
@@ -1631,6 +1778,16 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       look.bgDim = Math.max(0, Math.min(0.85, Number(el.value) / 100));
       const v = $('#look-bgDimVal');
       if (v) v.textContent = Math.round(look.bgDim * 100) + '%';
+    } else if (el.id === 'look-rowAlpha') {
+      look.rowAlpha = Math.max(0.15, Math.min(1, Number(el.value) / 100));
+      const v = $('#look-rowAlphaVal');
+      if (v) v.textContent = Math.round(look.rowAlpha * 100) + '%';
+    } else if (el.id === 'lk-row-alpha') {
+      const val = Math.max(0.15, Math.min(1, Number(el.value) / 100));
+      update('alpha', val >= 1 ? undefined : Math.round(val * 100) / 100);
+      const v = $('#lk-row-alpha-val');
+      if (v) v.textContent = Math.round(val * 100) + '%';
+      return;
     } else if (el.id.startsWith('look-share-')) look.share[el.id.slice(11)] = el.checked;
     else if (el.id.startsWith('look-')) look[el.id.slice(5)] = el.checked;
     preview();

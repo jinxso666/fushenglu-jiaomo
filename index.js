@@ -801,7 +801,8 @@ function syncLiveLook(docData) {
 function saveLook(look, silent = false){
  finish();book(w);
  const before=clone(w.data),next=clone(w.data);
- const appearance=writeLook(next,look);
+ const pubExplanations=book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status);
+ const appearance=writeLook(next,{...look,explanations:pubExplanations});
  if(!appearance.scope)appearance.scope=w.key;
  validate(next);verifyLocks(w,before,next);
  if(!eq(next,before)||!eq(w.appearance,appearance)){
@@ -5834,7 +5835,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.27',
+    '设置 · 浮生录·校墨 1.3.32',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -6014,7 +6015,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.27</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.32</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
