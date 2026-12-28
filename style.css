@@ -4056,3 +4056,24 @@ input.inline-rename {
   color: #b45309;
   background: var(--paper);
 }
+
+#macroBrowser .mac-loc-inline {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--main) 7%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--main) 20%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg);
+  word-break: break-all;
+}
+#macros .mac-g-list > .mac-create {
+  margin: 0 0 4px;
+}
+#macros .mac-empty {
+  display: block;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--mute);
+}

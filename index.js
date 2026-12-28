@@ -5281,10 +5281,10 @@ function catalogue() {
 function macro() {
   guard();
   const p = pNow();
-  let insertMode = 'cursor'; // 'cursor' | 'start' | 'end'
   let curStart = 0;
   let curEnd = 0;
   let deleteConfirmId = '';
+  let createOpen = false;
 
   const readCursor = () => {
     const ed = $('#editor');
@@ -5302,32 +5302,33 @@ function macro() {
     const lineNo = txt.slice(0, s).split('\n').length;
     if (e > s) {
       const picked = txt.slice(s, e).replace(/\s+/g, ' ');
-      const short = picked.length > 20 ? picked.slice(0, 20) + '…' : picked;
+      const short = picked.length > 18 ? picked.slice(0, 18) + '…' : picked;
       return {
         isSelection: true,
         lineNo,
-        btnLabel: '替换所选文字',
-        summary: '已选中第 ' + lineNo + ' 行文字（插入后会替换它）：「' + short + '」',
+        btnLabel: '用宏替换所选文字',
+        summary: '将替换第 ' + lineNo + ' 行选区：「' + short + '」',
       };
     }
-    const before = txt.slice(Math.max(0, s - 10), s).replace(/\n/g, '↵');
-    const after = txt.slice(s, Math.min(txt.length, s + 10)).replace(/\n/g, '↵');
+    const before = txt.slice(Math.max(0, s - 8), s).replace(/\n/g, '↵');
+    const after = txt.slice(s, Math.min(txt.length, s + 8)).replace(/\n/g, '↵');
     let where = '';
-    if (!txt.length) where = '当前条目为空，将写在第 1 行';
-    else if (s === 0) where = '第 1 行最开头 · 「│' + after + (txt.length > 10 ? '…' : '') + '」';
-    else if (s === txt.length) where = '第 ' + lineNo + ' 行最末尾 · 「' + (s > 10 ? '…' : '') + before + '│」';
-    else where = '第 ' + lineNo + ' 行 · 「' + (s > 10 ? '…' : '') + before + '│' + after + (s + 10 < txt.length ? '…' : '') + '」';
+    if (!txt.length) where = '第 1 行（当前为空）';
+    else if (s === 0) where = '第 1 行开头 · 「│' + after + (txt.length > 8 ? '…' : '') + '」';
+    else if (s === txt.length) where = '第 ' + lineNo + ' 行末尾 · 「' + (s > 8 ? '…' : '') + before + '│」';
+    else where = '第 ' + lineNo + ' 行 · 「' + (s > 8 ? '…' : '') + before + '│' + after + (s + 8 < txt.length ? '…' : '') + '」';
     return {
       isSelection: false,
       lineNo,
-      btnLabel: '插到第 ' + lineNo + ' 行光标处',
-      summary: '当前光标在：' + where,
+      btnLabel: '插入到光标位置',
+      summary: '光标位置：' + where,
     };
   };
 
   let list = catalogue();
   const buildCatOptions = () => {
     const counts = new Map();
+    counts.set('我的自定义宏', 0);
     for (const item of list) counts.set(item.category, (counts.get(item.category) || 0) + 1);
     const ordered = MACRO_GROUPS.map(([g]) => g).filter((g) => counts.has(g));
     for (const g of counts.keys()) if (!ordered.includes(g)) ordered.push(g);
@@ -5341,36 +5342,18 @@ function macro() {
     '插入宏',
     '<div id="macroBrowser">' +
       '<div class="lk-help mac-guide">' +
-      '<b>新手速懂：什么是宏？怎么用？</b><br>' +
-      '宏就是像 <code>{{user}}</code>、<code>{{char}}</code> 这样的「自动占位符」——平时写在预设里是固定代码，真正发给 AI 时，酒馆会自动替换成你当前的名字、角色名、时间或变量。<br>' +
-      '<b>3 步用法：</b>① 在左侧正文里<b>点一下你想放的位置</b>；② 在下方分组里点选一个宏（可改里面的中文参数）；③ 点最底部绿色按钮插入。' +
+      '<b>宏是什么？</b>像 <code>{{user}}</code>、<code>{{char}}</code> 这样的占位符，发给 AI 时由酒馆自动替换成真实名字、时间或变量。<br>' +
+      '<b>怎么用？</b>① 在左侧正文点一下想放的位置（拖选文字则直接替换）；② 下方点选宏（可改参数）→ 点底部按钮插入。' +
       '</div>' +
-      '<div class="bar">' +
-      '<input id="mq" placeholder="搜中文用途、关键词或宏名">' +
-      '<select id="mCat"></select>' +
-      '</div>' +
-      '<details class="mac-create">' +
-      '<summary>＋ 新建我的常用宏（存成自己的快捷宏）</summary>' +
-      '<div class="mac-create-body">' +
-      '<input id="macNewName" placeholder="中文名字，如：读取好感度">' +
-      '<input id="macNewCode" placeholder="宏代码，如：{{getvar::好感度}}（不写花括号会自动补）">' +
-      '<input id="macNewDesc" placeholder="用途说明（可选），如：显示当前角色对我的好感度">' +
-      '<div class="bar"><button type="button" class="primary" data-act="macSaveCustom">保存到「我的自定义宏」</button></div>' +
-      '</div>' +
-      '</details>' +
       '<div class="mac-box">' +
       '<div class="mac-box-head"><b>即将插入的宏（可改参数）</b><button type="button" data-act="macCopy">复制代码</button></div>' +
       area('mac', '{{user}}', 2) +
       '<small id="macHint">发给 AI 时自动替换为你当前的人设名字</small>' +
+      '<div class="mac-loc-inline" id="macLocText"></div>' +
       '</div>' +
-      '<div class="mac-loc" id="macLocBox">' +
-      '<div class="mac-loc-modes" id="macPosRow">' +
-      '<button type="button" class="on" data-pos="cursor" id="macPosCursor">光标处</button>' +
-      '<button type="button" data-pos="start">正文开头</button>' +
-      '<button type="button" data-pos="end">正文末尾</button>' +
-      '</div>' +
-      '<div class="mac-loc-preview" id="macLocText"></div>' +
-      '<small class="lk-help">不知道光标在哪？直接点一下左侧正文里你想插入的地方，上面的「│」竖线会实时跟着移动；嫌麻烦也可以直接选「正文开头」或「正文末尾」。</small>' +
+      '<div class="bar">' +
+      '<input id="mq" placeholder="搜中文用途、关键词或宏名">' +
+      '<select id="mCat"></select>' +
       '</div>' +
       '<div id="macros"></div>' +
       '</div>',
@@ -5383,18 +5366,10 @@ function macro() {
       const saved = textOf(p);
       const rawVal = ed ? ed.value : saved;
       const toSavedPos = (i) => lineEnd(rawVal.slice(0, i), saved).length;
-      let insL, insR, insertText = lineEnd(v, saved);
-      if (insertMode === 'start') {
-        insL = 0;
-        insR = 0;
-      } else if (insertMode === 'end') {
-        insL = saved.length;
-        insR = saved.length;
-      } else {
-        readCursor();
-        insL = toSavedPos(curStart);
-        insR = toSavedPos(curEnd);
-      }
+      readCursor();
+      const insL = toSavedPos(curStart);
+      const insR = toSavedPos(curEnd);
+      const insertText = lineEnd(v, saved);
       transact('插入宏', () => (p.content = splice(saved, insL, insR, insertText)));
       edit();
       const editor = $('#editor');
@@ -5411,31 +5386,14 @@ function macro() {
   const refreshLocUI = () => {
     const info = describeLoc();
     const locEl = $('#macLocText');
-    const posCurBtn = $('#macPosCursor');
     const applyBtn = $('#dock [data-act="dockApply"]');
-    if (posCurBtn) {
-      posCurBtn.textContent = info.isSelection ? '替换所选文字' : '光标处（第 ' + info.lineNo + ' 行）';
-    }
-    if (locEl) {
-      if (insertMode === 'start') locEl.textContent = '将插入到：正文最开头（第 1 行之前）';
-      else if (insertMode === 'end') locEl.textContent = '将插入到：正文最末尾（最后一行之后）';
-      else locEl.textContent = info.summary;
-    }
-    if (applyBtn) {
-      if (insertMode === 'start') applyBtn.textContent = '插入到正文开头';
-      else if (insertMode === 'end') applyBtn.textContent = '插入到正文末尾';
-      else applyBtn.textContent = info.btnLabel;
-    }
+    if (locEl) locEl.textContent = info.summary;
+    if (applyBtn) applyBtn.textContent = info.btnLabel;
   };
 
   const onEditorCursor = () => {
     readCursor();
-    if (insertMode === 'cursor') refreshLocUI();
-    else {
-      const info = describeLoc();
-      const posCurBtn = $('#macPosCursor');
-      if (posCurBtn) posCurBtn.textContent = info.isSelection ? '替换所选文字' : '光标处（第 ' + info.lineNo + ' 行）';
-    }
+    refreshLocUI();
   };
   const edEl = $('#editor');
   if (edEl) {
@@ -5463,14 +5421,18 @@ function macro() {
         (!cat || t.category === cat) &&
         (!q || [t.category, t.title, t.code, t.detail].join(' ').toLowerCase().includes(q)),
     );
-    if (!filtered.length) {
-      $('#macros').innerHTML = note('没有找到匹配的宏，试试换个中文关键词，或在上方「新建我的常用宏」自己加一个。');
-      return;
-    }
     const grouped = new Map();
+    // Always include "我的自定义宏" when not filtered out by another category or non-matching search
+    if ((!cat || cat === '我的自定义宏') && !q) {
+      grouped.set('我的自定义宏', []);
+    }
     for (const t of filtered) {
       if (!grouped.has(t.category)) grouped.set(t.category, []);
       grouped.get(t.category).push(t);
+    }
+    if (!grouped.size) {
+      $('#macros').innerHTML = note('没有找到匹配的宏，试试换个中文关键词，或在「我的自定义宏」里新建一个。');
+      return;
     }
     const orderedKeys = MACRO_GROUPS.map(([g]) => g).filter((g) => grouped.has(g));
     for (const g of grouped.keys()) if (!orderedKeys.includes(g)) orderedKeys.push(g);
@@ -5479,41 +5441,61 @@ function macro() {
     $('#macros').innerHTML = orderedKeys
       .map((g) => {
         const items = grouped.get(g);
-        const openByDefault = Boolean(q || cat || g === '我的自定义宏' || g === '最常用 · 角色与对话');
-        const sub = groupDescMap.get(g) || '';
-        const rows = items
-          .map((t) => {
-            const active = t.code === curCode ? ' on' : '';
-            const delBtn = t.custom
-              ? '<button type="button" class="mac-del" data-del="' +
-                esc(t.id) +
-                '" title="删除这条自定义宏">' +
-                (deleteConfirmId === t.id ? '确认删？' : '删除') +
-                '</button>'
-              : '';
-            return (
-              '<div class="mac-row">' +
-              '<button type="button" class="mac-item' +
-              active +
-              '" data-act="macroPick" data-k="' +
-              esc(t.code) +
-              '" data-desc="' +
-              esc(t.detail) +
-              '">' +
-              '<span class="mac-top"><b>' +
-              esc(t.title) +
-              '</b><code>' +
-              esc(t.code) +
-              '</code></span>' +
-              '<small class="lk-help mac-desc">' +
-              esc(t.detail) +
-              '</small>' +
-              '</button>' +
-              delBtn +
-              '</div>'
-            );
-          })
-          .join('');
+        const isCustomGroup = g === '我的自定义宏';
+        const openByDefault = Boolean(
+          q || cat || (isCustomGroup && (items.length > 0 || createOpen)) || g === '最常用 · 角色与对话',
+        );
+        const sub = isCustomGroup ? '自己新建保存的常用宏，增删都在这一组里' : groupDescMap.get(g) || '';
+        const createBox = isCustomGroup
+          ? '<details class="mac-create"' +
+            (createOpen ? ' open' : '') +
+            '>' +
+            '<summary>＋ 新建自定义宏</summary>' +
+            '<div class="mac-create-body">' +
+            '<input id="macNewName" placeholder="中文名字，如：读取好感度">' +
+            '<input id="macNewCode" placeholder="宏代码，如：{{getvar::好感度}}（不写花括号会自动补）">' +
+            '<input id="macNewDesc" placeholder="用途说明（可选），如：显示当前角色对我的好感度">' +
+            '<div class="bar"><button type="button" class="primary" data-act="macSaveCustom">保存到本组</button></div>' +
+            '</div>' +
+            '</details>'
+          : '';
+        const rows = items.length
+          ? items
+              .map((t) => {
+                const active = t.code === curCode ? ' on' : '';
+                const delBtn = t.custom
+                  ? '<button type="button" class="mac-del" data-del="' +
+                    esc(t.id) +
+                    '" title="删除这条自定义宏">' +
+                    (deleteConfirmId === t.id ? '确认删？' : '删除') +
+                    '</button>'
+                  : '';
+                return (
+                  '<div class="mac-row">' +
+                  '<button type="button" class="mac-item' +
+                  active +
+                  '" data-act="macroPick" data-k="' +
+                  esc(t.code) +
+                  '" data-desc="' +
+                  esc(t.detail) +
+                  '">' +
+                  '<span class="mac-top"><b>' +
+                  esc(t.title) +
+                  '</b><code>' +
+                  esc(t.code) +
+                  '</code></span>' +
+                  '<small class="lk-help mac-desc">' +
+                  esc(t.detail) +
+                  '</small>' +
+                  '</button>' +
+                  delBtn +
+                  '</div>'
+                );
+              })
+              .join('')
+          : isCustomGroup
+            ? '<small class="mac-empty">还没有自定义宏，点上方「＋ 新建自定义宏」即可添加。</small>'
+            : '';
         return (
           '<details class="mac-group"' +
           (openByDefault ? ' open' : '') +
@@ -5526,6 +5508,7 @@ function macro() {
           (sub ? '<small class="lk-help mac-g-sub">' + esc(sub) + '</small>' : '') +
           '</summary>' +
           '<div class="mac-g-list">' +
+          createBox +
           rows +
           '</div></details>'
         );
@@ -5539,15 +5522,6 @@ function macro() {
 
   $('#mq').oninput = fill;
   $('#mCat').onchange = fill;
-
-  $('#macPosRow').onclick = (e) => {
-    const b = e.target.closest('button[data-pos]');
-    if (!b) return;
-    e.stopPropagation();
-    insertMode = b.dataset.pos;
-    $$('#macPosRow button').forEach((x) => x.classList.toggle('on', x === b));
-    refreshLocUI();
-  };
 
   $('#macroBrowser').onclick = (e) => {
     const copyBtn = e.target.closest('[data-act="macCopy"]');
@@ -5575,13 +5549,9 @@ function macro() {
         detail: detail || '你保存的自定义常用宏',
       });
       schedule();
-      $('#macNewName').value = '';
-      $('#macNewCode').value = '';
-      $('#macNewDesc').value = '';
+      createOpen = false;
       $('#mac').value = code;
       $('#macHint').textContent = detail || '你保存的自定义常用宏';
-      const det = $('#macroBrowser .mac-create');
-      if (det) det.open = false;
       list = catalogue();
       syncCatSelect(V('mCat'));
       fill();
@@ -6437,7 +6407,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.55',
+    '设置 · 浮生录·校墨 1.3.56',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -6784,7 +6754,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.55</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.56</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
