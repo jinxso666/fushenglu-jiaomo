@@ -64,12 +64,12 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-style="glass"] .jm120-bg{background:color-mix(in srgb,var(--jm120-bg) calc(16% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;border-color:color-mix(in srgb,var(--jm120-bg) calc(30% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important}
     #completion_prompt_manager_list[data-jm-style="wash"] .jm120-bg{border-radius:7px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) calc(68% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) calc(18% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent) 0%,color-mix(in srgb,var(--jm120-bg) calc(5% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent) 78%,transparent 100%)!important}
     #completion_prompt_manager_list[data-jm-style="neon"] .jm120-bg{border-radius:6px!important;border-left:3px solid color-mix(in srgb,var(--jm120-bg) calc(100% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;box-shadow:inset 6px 0 12px -6px color-mix(in srgb,var(--jm120-bg) calc(60% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) calc(15% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent) 0%,transparent 75%)!important}
-    #completion_prompt_manager_list[data-jm-bga] li:not(.jm120-bg):not(.jm120-sep),#completion_prompt_manager_list li.jm120-bga:not(.jm120-bg):not(.jm120-sep){background:color-mix(in srgb,var(--SmartThemeBlurTintColor,currentColor) calc(10% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;border-color:color-mix(in srgb,currentColor calc(12% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important}
+    #completion_prompt_manager_list:not([data-jm-style="float"])[data-jm-bga] li:not(.jm120-bg):not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list:not([data-jm-style="float"]) li.jm120-bga:not(.jm120-bg):not(.jm120-sep):not(.jm120-hide){background:color-mix(in srgb,var(--SmartThemeBlurTintColor,currentColor) calc(10% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;border-color:color-mix(in srgb,currentColor calc(12% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important}
     #completion_prompt_manager_list[data-jm-style="float"] li{border:0!important;background:transparent!important;box-shadow:none!important;padding-block:.34em!important;margin-bottom:2px!important}
     #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g{border:0!important;background:transparent!important;text-align:center!important;opacity:.85}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)!important;align-items:center!important;column-gap:6px!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep):not(.jm120-hide){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)!important;align-items:center!important;column-gap:6px!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) [data-pm-name],#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) [data-pm-name]{grid-column:2!important;grid-row:1!important;justify-self:center!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;min-width:0!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-left-ico{grid-column:1!important;grid-row:1!important;justify-self:start!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .prompt_manager_prompt_controls,#completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .completion_prompt_manager_prompt_controls{grid-column:3!important;grid-row:1!important;justify-self:end!important}
@@ -180,6 +180,7 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list .jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,currentColor) 82%,transparent)!important}
     #completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
     #completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
+    #completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager_list[data-jm-layout] li.jm120-hide{display:none!important}
     
   `,
   );
@@ -1036,6 +1037,22 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       ? '仅勾选的美化随预设分享。使用说明单独携带。接收者需允许酒馆助手运行预设脚本。'
       : '仅本机预览，不会改变酒馆显示。' + (carriesLook(w.data) ? '应用后移除发布的美化，公开使用说明仍随预设分享。' : '');
   }
+  function scrollBox(box, el, center = false, smooth = false) {
+    if (!box || !el) return;
+    const br = box.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    let top = box.scrollTop;
+    if (center) {
+      top += (er.top - br.top) - (box.clientHeight - er.height) / 2;
+    } else if (er.top < br.top) {
+      top += er.top - br.top - 6;
+    } else if (er.bottom > br.bottom) {
+      top += er.bottom - br.bottom + 6;
+    } else {
+      return;
+    }
+    box.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+  }
   function scrollPreviewTo(targetId) {
     if (!targetId) return;
     const prev = $('#lk-preview');
@@ -1045,7 +1062,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
     const li = [...prev.querySelectorAll('li[data-pm-identifier]')].find((el) => el.dataset.pmIdentifier === targetId);
     if (!li) return;
-    li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scrollBox(prev, li, true, true);
     li.classList.remove('jm120-flash');
     void li.offsetWidth;
     li.classList.add('jm120-flash');
@@ -1564,7 +1581,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     for (const el of $('#lk-preview').querySelectorAll('li[data-pm-identifier]')) {
       el.classList.toggle('jm120-sel', ids.has(el.dataset.pmIdentifier));
     }
-    rowsEl.querySelector(`[data-lid="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+    scrollBox(rowsEl, rowsEl.querySelector(`[data-lid="${CSS.escape(id)}"]`));
   });
 
   rowsEl.addEventListener('keydown', (e) => {
@@ -1591,7 +1608,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       focusId = nextId;
       syncRowVisuals();
       form();
-      rowsEl.querySelector(`[data-lid="${CSS.escape(nextId)}"]`)?.scrollIntoView({ block: 'nearest' });
+      scrollBox(rowsEl, rowsEl.querySelector(`[data-lid="${CSS.escape(nextId)}"]`));
       return;
     }
     if (e.key === ' ' || e.code === 'Space') {
@@ -1663,8 +1680,8 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       rbGroupName = rest.join(':');
       renderRulesCenter();
       const inp = $('#rb-search-a');
-      inp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      inp?.focus();
+      scrollBox(inp?.closest('.look section'), inp, false, true);
+      inp?.focus({ preventScroll: true });
       return;
     }
     const rcAddPair = e.target.closest('[data-rc-addpair]');
@@ -1678,8 +1695,8 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       rbSelB.clear();
       renderRulesCenter();
       const inp = $('#rb-search-b');
-      inp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      inp?.focus();
+      scrollBox(inp?.closest('.look section'), inp, false, true);
+      inp?.focus({ preventScroll: true });
       return;
     }
     const rcSel = e.target.closest('[data-rc-sel]');
@@ -2095,5 +2112,5 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       }
   };
   refresh();
-  $('#lk-rows .active')?.scrollIntoView({ block: 'nearest' });
+  scrollBox(rowsEl, $('#lk-rows .active'));
 }
