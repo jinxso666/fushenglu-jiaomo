@@ -79,7 +79,7 @@ export function mountLook(config, previewRoot) {
     .jm120-g:hover,.jm120-tool:hover,.jm120-pop button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #completion_prompt_manager_list .jm120-hide{display:none!important}
     #completion_prompt_manager_list .jm120-tight{padding-block:.18em!important;margin-bottom:1px!important}
-    #completion_prompt_manager_list .jm120-div{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-div,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-div,#completion_prompt_manager_list li.jm120-div{border-top:1px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 28%,transparent)!important;margin-top:.55em!important;padding-top:.34em!important}
     #completion_prompt_manager #completion_prompt_manager_list li.jm120-sep,#completion_prompt_manager_list li.jm120-sep{position:relative!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:center!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow:hidden!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:.52em .25em .34em!important;margin:.48em 0 .22em!important;font-size:.86em!important;letter-spacing:.08em!important;opacity:.88!important;gap:8px!important;grid-template-columns:none!important}
     #completion_prompt_manager_list li.jm120-sep::before,#completion_prompt_manager_list li.jm120-sep::after{content:"";flex:1 1 10px!important;min-width:10px!important;height:1px;background:color-mix(in srgb,var(--jm120-fg,currentColor) 28%,transparent)}
     #completion_prompt_manager_list li.jm120-sep [data-pm-name]{flex:0 1 auto!important;width:auto!important;min-width:0!important;max-width:calc(100% - 28px)!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:anywhere!important;line-height:1.4!important;padding:0!important;margin:0!important}
@@ -231,11 +231,11 @@ export function mountLook(config, previewRoot) {
     .jm120-menu[data-jm-style="neon"] .jm120-mitem.jm120-bg{border-left:3px solid var(--jm120-bg);box-shadow:inset 6px 0 12px -6px color-mix(in srgb,var(--jm120-bg) 60%,transparent)}
     .jm120-menu[data-jm-style="float"] .jm120-mitem{border:0;background:transparent}
     .jm120-menu[data-jm-style="float"] .jm120-mitem:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
-    .jm120-menu .jm120-f-double{border:3px double color-mix(in srgb,var(--jm120-bg,currentColor) 48%,transparent)!important}
-    .jm120-menu .jm120-f-dashed{border:1px dashed color-mix(in srgb,var(--jm120-bg,currentColor) 52%,transparent)!important}
-    .jm120-menu .jm120-f-pill{border-radius:999px!important;padding-inline:1em!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 36%,transparent)!important}
-    .jm120-menu .jm120-f-corner{border-radius:2px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 22%,transparent)!important}
-    .jm120-menu .jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,currentColor) 82%,transparent)!important}
+    .jm120-menu[data-jm-style] .jm120-mitem.jm120-f-double,.jm120-menu .jm120-mitem.jm120-f-double{border:3px double color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 52%,transparent)!important}
+    .jm120-menu[data-jm-style] .jm120-mitem.jm120-f-dashed,.jm120-menu .jm120-mitem.jm120-f-dashed{border:1px dashed color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 56%,transparent)!important}
+    .jm120-menu[data-jm-style] .jm120-mitem.jm120-f-pill,.jm120-menu .jm120-mitem.jm120-f-pill{border-radius:999px!important;padding-inline:1em!important;border:1px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 42%,transparent)!important}
+    .jm120-menu[data-jm-style] .jm120-mitem.jm120-f-corner,.jm120-menu .jm120-mitem.jm120-f-corner{border-radius:2px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 28%,transparent)!important}
+    .jm120-menu[data-jm-style] .jm120-mitem.jm120-f-ribbon,.jm120-menu .jm120-mitem.jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 82%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 14%,transparent) 0%,transparent 92%)!important}
     #send_form{position:relative}
     #send_form>.jm120-pop.jm120-chat{position:absolute;right:6px;bottom:calc(100% + 4px);inset-inline-start:auto;align-items:end;padding:0;margin:0;z-index:50;pointer-events:auto}
     #send_form .jm120-chat>button{border-radius:999px;font-size:11px;padding:2px 6px;line-height:1.25;box-shadow:0 1px 6px #0002}
@@ -245,11 +245,13 @@ export function mountLook(config, previewRoot) {
     .jm120-menu button:focus-visible{outline:2px solid currentColor}
     .jm120-note{display:block;white-space:pre-wrap!important}
     .jm120-ico{display:inline-block;width:1.28em;height:1.28em;object-fit:cover;border-radius:4px;vertical-align:-.22em;margin-right:.38em;flex:none}
-    #completion_prompt_manager_list .jm120-f-double{border:3px double color-mix(in srgb,var(--jm120-bg,currentColor) 48%,transparent)!important;border-radius:6px!important}
-    #completion_prompt_manager_list .jm120-f-dashed{border:1px dashed color-mix(in srgb,var(--jm120-bg,currentColor) 52%,transparent)!important;border-radius:8px!important}
-    #completion_prompt_manager_list .jm120-f-pill{border-radius:999px!important;padding-inline:1em!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 36%,transparent)!important}
-    #completion_prompt_manager_list .jm120-f-corner{position:relative;border-radius:2px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,currentColor) 18%,transparent)!important;background-image:linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor)),linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor)),linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor)),linear-gradient(var(--jm120-bg,currentColor),var(--jm120-bg,currentColor))!important;background-repeat:no-repeat!important;background-size:9px 1.5px,1.5px 9px,9px 1.5px,1.5px 9px!important;background-position:0 0,0 0,100% 100%,100% 100%!important}
-    #completion_prompt_manager_list .jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,currentColor) 82%,transparent)!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-double,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-double,#completion_prompt_manager_list li.jm120-f-double{border:3px double color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 56%,transparent)!important;border-radius:6px!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-dashed,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-dashed,#completion_prompt_manager_list li.jm120-f-dashed{border:1px dashed color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 60%,transparent)!important;border-radius:8px!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-pill,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-pill,#completion_prompt_manager_list li.jm120-f-pill{border-radius:999px!important;padding-inline:1em!important;border:1px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 44%,transparent)!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-corner,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-corner,#completion_prompt_manager_list li.jm120-f-corner{position:relative;border-radius:2px!important;border:1px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 26%,transparent)!important;background-image:linear-gradient(var(--jm120-bg,var(--jm120-fg,currentColor)),var(--jm120-bg,var(--jm120-fg,currentColor))),linear-gradient(var(--jm120-bg,var(--jm120-fg,currentColor)),var(--jm120-bg,var(--jm120-fg,currentColor))),linear-gradient(var(--jm120-bg,var(--jm120-fg,currentColor)),var(--jm120-bg,var(--jm120-fg,currentColor))),linear-gradient(var(--jm120-bg,var(--jm120-fg,currentColor)),var(--jm120-bg,var(--jm120-fg,currentColor)))!important;background-repeat:no-repeat!important;background-size:9px 1.5px,1.5px 9px,9px 1.5px,1.5px 9px!important;background-position:0 0,0 0,100% 100%,100% 100%!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-ribbon,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-ribbon,#completion_prompt_manager_list li.jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 82%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 14%,transparent) 0%,transparent 92%)!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-sep[class*="jm120-f-"],#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]{padding:.34em .75em!important}
+    #completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after{display:none!important}
     #completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
     #completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
     #completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager_list[data-jm-layout] li.jm120-hide{display:none!important}
@@ -1518,6 +1520,19 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         })
         .join('') || '<small>没有匹配条目</small>';
   }
+  const BRUSH_KEYS = ['fg', 'bg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'divider', 'bgAlpha', 'textAlpha', 'heading', 'hStyle', 'hAlign'];
+  const hasVisualStyle = (row) => !!row && BRUSH_KEYS.some((k) => row[k] !== undefined && row[k] !== '' && row[k] !== false);
+  const applyVisualStyle = (srcRow, targets) => {
+    for (const t of targets) {
+      for (const k of BRUSH_KEYS) {
+        const v = srcRow[k];
+        if (v !== undefined && v !== '' && v !== false) t[k] = v;
+        else delete t[k];
+      }
+    }
+  };
+  let styleBrush = null;
+  let brushMsg = '';
   function form() {
     const set = picked(),
       r = set[0];
@@ -1542,7 +1557,33 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const curOrn = mixed('orn') ? '' : (r.orn || '');
     const isHeadingSel = set.some((x) => x.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(x.id) || '').trim()));
     const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider);
-    area.innerHTML = `<div class="lk-box">
+    const styledRows = rows.filter((x) => hasVisualStyle(x) && !(set.length === 1 && x.id === r.id));
+    const preferHeading = isHeadingSel;
+    const sortedStyled = [...styledRows].sort((a, b) => {
+      const aMatch = (!!a.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(a.id) || '').trim())) === preferHeading ? 0 : 1;
+      const bMatch = (!!b.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(b.id) || '').trim())) === preferHeading ? 0 : 1;
+      return aMatch - bMatch;
+    });
+    const defaultSrcId = (styleBrush && rows.some((x) => x.id === styleBrush.id) && !(set.length === 1 && styleBrush.id === r.id))
+      ? styleBrush.id
+      : (sortedStyled[0]?.id || '');
+    const unstyledNormalCount = rows.filter((x) => !x.hidden && !x.heading && !/^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(x.id) || '').trim()) && !hasVisualStyle(x)).length;
+    const brushHtml = `<div class="lk-box lk-brush-box">
+      <div class="lk-box-head"><b>格式刷 · 一键同化样式</b><small>${esc(brushMsg || (styleBrush ? '已吸取「' + styleBrush.name + '」' : '直接照搬已有条目的配色/字形/边框'))}</small></div>
+      ${sortedStyled.length ? `<div class="lk-brush-row">
+        <select id="lk-clone-src" aria-label="选择要照搬样式的条目">${sortedStyled.map((x) => {
+          const isH = !!x.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(x.id) || '').trim());
+          return `<option value="${esc(x.id)}" ${x.id === defaultSrcId ? 'selected' : ''}>${isH ? '[标] ' : ''}${esc(rowLabel(x.id))}</option>`;
+        }).join('')}</select>
+        <button type="button" data-look="cloneToSel" class="soft" title="把所选参考条目的配色、字形、边框一键套给当前选中条目（不改原名与图标）">一键同化</button>
+      </div>` : '<small class="lk-brush-empty">先美化任意一条后，即可在这里一键同化其他条目</small>'}
+      <div class="lk-brush-acts">
+        ${set.length === 1 ? '<button type="button" data-look="pickBrush" title="吸取当前条目的外观样式">吸取当前样式</button>' : ''}
+        ${styleBrush ? `<button type="button" data-look="applyBrush" class="soft" title="把「${esc(styleBrush.name)}」的样式刷给当前选中的 ${set.length} 条">刷给所选 (${set.length})</button>` : ''}
+        ${sortedStyled.length && unstyledNormalCount > 0 ? `<button type="button" data-look="cloneToUnstyled" title="把上方参考条目的样式套给全部还没美化的普通条目，不动已美化条目">同化全部未美化 (${unstyledNormalCount})</button>` : ''}
+      </div>
+    </div>`;
+    area.innerHTML = brushHtml + `<div class="lk-box">
      <div class="lk-box-head"><b>名称与图标</b><small>${set.length === 1 ? '回车可确认改原名' : '批量设置图标'}</small></div>
      <div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
      ${set.length === 1 ? `<div class="lk-rename-row"><input id="lk-realname" value="${esc(names.get(r.id) || '')}" placeholder="条目原名"><button type="button" data-look="applyRealName" title="直接修改预设中的条目正式名称">改原名</button></div>` : ''}
@@ -2573,6 +2614,50 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       scrollPreviewTo([...ids][0]);
       return;
     }
+    if (a === 'pickBrush') {
+      const cur = picked()[0];
+      if (!cur) return;
+      const props = {};
+      for (const k of BRUSH_KEYS) {
+        if (cur[k] !== undefined && cur[k] !== '' && cur[k] !== false) props[k] = cur[k];
+      }
+      styleBrush = { id: cur.id, name: rowLabel(cur.id), props };
+      brushMsg = '已吸取「' + styleBrush.name + '」';
+      form();
+      return;
+    }
+    if (a === 'applyBrush') {
+      if (!styleBrush) return;
+      const targets = picked();
+      if (!targets.length) return;
+      applyVisualStyle(styleBrush.props, targets);
+      brushMsg = '已刷给 ' + targets.length + ' 条 ✓';
+      refresh();
+      return;
+    }
+    if (a === 'cloneToSel') {
+      const srcId = $('#lk-clone-src')?.value || '';
+      const srcRow = rows.find((x) => x.id === srcId);
+      const targets = picked();
+      if (!srcRow || !targets.length) return;
+      applyVisualStyle(srcRow, targets);
+      brushMsg = '已同化 ' + targets.length + ' 条 ✓';
+      refresh();
+      return;
+    }
+    if (a === 'cloneToUnstyled') {
+      const srcId = $('#lk-clone-src')?.value || '';
+      const srcRow = rows.find((x) => x.id === srcId);
+      if (!srcRow) return;
+      const targets = rows.filter((x) => !x.hidden && !isHeadingRow(x) && !hasVisualStyle(x));
+      if (!targets.length) return;
+      const cleanSrc = { ...srcRow };
+      delete cleanSrc.heading; delete cleanSrc.hStyle; delete cleanSrc.hAlign;
+      applyVisualStyle(cleanSrc, targets);
+      brushMsg = '已同化 ' + targets.length + ' 条未美化条目 ✓';
+      refresh();
+      return;
+    }
     if (a === 'createHeading') {
       const inp = $('#hc-new-name');
       const title = (inp?.value || '').trim().slice(0, 60);
@@ -2602,7 +2687,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       const sampleH = rows.find((r) => !r.hidden && isHeadingEntry(r));
       const newRow = { id: newId, heading: true };
       if (sampleH) {
-        for (const ck of ['hStyle', 'hAlign', 'fg', 'bg', 'font', 'size', 'bold', 'orn']) {
+        for (const ck of ['hStyle', 'hAlign', 'fg', 'bg', 'font', 'size', 'bold', 'italic', 'glow', 'frame', 'orn', 'divider', 'bgAlpha', 'textAlpha']) {
           if (sampleH[ck] !== undefined && sampleH[ck] !== '') newRow[ck] = sampleH[ck];
         }
       }

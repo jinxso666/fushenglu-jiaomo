@@ -4335,3 +4335,12 @@ input.inline-rename {
 #app .lk-item .lk-drag:active { cursor: grabbing; }
 #app .lk-item.lk-drop-above { box-shadow: inset 0 2px 0 0 var(--main); }
 #app .lk-item.lk-drop-below { box-shadow: inset 0 -2px 0 0 var(--main); }
+
+#app .lk-brush-box { background: color-mix(in srgb, var(--main) 4%, var(--paper)); border-color: color-mix(in srgb, var(--main) 22%, var(--line)); }
+#app .lk-brush-row { display: flex; gap: 6px; align-items: center; }
+#app .lk-brush-row select { flex: 1; min-width: 0; }
+#app .lk-brush-row button { flex: none; white-space: nowrap; }
+#app .lk-brush-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#app .lk-brush-acts:empty { display: none; }
+#app .lk-brush-acts button { font-size: 12px; padding: 3px 9px; }
+#app .lk-brush-empty { display: block; color: var(--muted); font-size: 12px; }
