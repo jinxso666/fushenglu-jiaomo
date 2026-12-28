@@ -1063,22 +1063,34 @@ function edit() {
   $('main').innerHTML =
     `<div class="title"><h2 class="editable-title" data-entry-id="${esc(p?.identifier || '')}" title="双击直接修改条目名称">${esc(p?.name || '空预设')}</h2>${p ? button('inlineRename', '✎', 'plain title-rename', p.identifier, '修改条目名称') : ''}<small>${!p ? '' : p.marker ? '占位符' : p.system_prompt ? '内置' : esc(roleLabel(p.role))}</small><i></i>${button('toggle', !en ? '加入顺序' : en.enabled ? '已启用' : '已禁用', en?.enabled ? 'soft' : '')}${button('props', entryProps ? '收起条目设置' : '条目设置', entryProps ? 'soft' : '')}${button('params', '预设设置')}</div>
  <div class="tools">${[
-   ['hideST','在酒馆隐藏'],['pinST','加入常用开关'],['addComment','加批注'],['noteToggle','收起批注'],['brief','复制给 AI'],
-   ['ref', '查阅'],
-   ['format', '排版'],
-   ['macro', '插入宏'],
-   ['design', '条目美化'],
-   ['beauty', '状态栏美化'],
-   ['regex', '正则工坊' + ((w.data?.extensions?.regex_scripts?.length) ? ' (' + w.data.extensions.regex_scripts.length + ')' : '')],
-   ['replace', '查找替换'],
-   ['check', '检查标签与重复'],
-   ['copy', '复制'],
-   ['collect', '收藏'],
-   ['lock', w.locks.includes(w.id) ? '解锁正文' : '锁定正文'],
-   ['duplicate', '复制条目'],
+   [
+     ['format', '排版'],
+     ['macro', '插入宏'],
+     ['replace', '查找替换'],
+     ['check', '检查标签与重复'],
+   ],
+   [
+     ['design', '条目美化'],
+     ['beauty', '状态栏美化'],
+     ['regex', '正则工坊' + ((w.data?.extensions?.regex_scripts?.length) ? ' (' + w.data.extensions.regex_scripts.length + ')' : '')],
+   ],
+   [
+     ['hideST', '在酒馆隐藏'],
+     ['pinST', '加入常用开关'],
+     ['addComment', '加批注'],
+     ['noteToggle', '收起批注'],
+     ['lock', w.locks.includes(w.id) ? '解锁正文' : '锁定正文'],
+   ],
+   [
+     ['ref', '查阅'],
+     ['brief', '复制给 AI'],
+     ['copy', '复制正文'],
+     ['collect', '收藏'],
+     ['duplicate', '克隆为新条目'],
+   ],
  ]
-   .map(([a, t]) => button(a, t, 'plain'))
-   .join('')}</div>
+   .map((grp) => '<span class="tool-grp">' + grp.map(([a, t]) => button(a, t, 'plain')).join('') + '</span>')
+   .join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
  <div class="body"><div class="paper edit">${p ? (locked && p.marker ? note('由酒馆在发送时填入。可调整位置和启用状态。') : '') : note('点击左侧「新建」创建第一个条目。')}
  <div id="jmNotes"></div><div class="editorFrame"><div id="noteMirror" aria-hidden="true"></div><textarea spellcheck="false" id="editor" ${!p || locked ? 'readonly' : ''}>${esc(textOf(p))}</textarea></div></div><div id="drawer" hidden></div></div>`;
   if (locked) {
@@ -1934,7 +1946,7 @@ function rangeFrom(el) {
   const offset = view.offsets?.[el.id] || 0;
   return [offset + pos(r.startContainer, r.startOffset), offset + pos(r.endContainer, r.endOffset)];
 }
-function rememberRange() {
+function rememberRange(forceSide = '') {
   if (!w || !$('#layer').hidden || (tab === 1 && (compareOverview || rightOnlyId))) return;
   const actEl = shadow.activeElement;
   for (const [side, id] of [
@@ -1945,7 +1957,14 @@ function rememberRange() {
     const el = $('#' + id);
     if (!el) continue;
     const rg = rangeFrom(el);
-    if (rg && (rg[0] !== rg[1] || el.tagName === 'TEXTAREA' || actEl === el || (actEl && el.contains(actEl))))
+    if (
+      rg &&
+      (rg[0] !== rg[1] ||
+        side === forceSide ||
+        el.tagName === 'TEXTAREA' ||
+        actEl === el ||
+        (actEl && el.contains(actEl)))
+    )
       lastRange[side] = rg;
   }
 }
@@ -2449,6 +2468,165 @@ function reviewPanel(panel, initial = false) {
   }
   if (!initial && !inFocus && !S.only && S.align) requestAnimationFrame(align);
 }
+let paraPickMode = false;
+let paraPick = { a: null, b: null };
+
+function hideCmpFloat() {
+  const fl = $('#cmpFloat');
+  if (fl) {
+    fl.hidden = true;
+    fl.innerHTML = '';
+  }
+}
+
+function getParagraphBounds(text, pos) {
+  const s = String(text || '');
+  const p = Math.max(0, Math.min(pos, s.length));
+  let l = p, r = p;
+  while (l > 0 && s[l - 1] !== '\n') l--;
+  while (r < s.length && s[r] !== '\n') r++;
+  const lineNo = s.slice(0, l).split('\n').length;
+  return [l, r, lineNo];
+}
+
+function updateParaPickUI() {
+  const hint = $('#scopeInfo');
+  const revRoot = $('.review');
+  if (revRoot) revRoot.classList.toggle('para-pick-on', paraPickMode);
+  const pickBtn = $('.scope-pills [data-act="toggleParaPick"]');
+  if (pickBtn) {
+    pickBtn.classList.toggle('on', paraPickMode);
+    pickBtn.classList.toggle('plain', !paraPickMode);
+  }
+  if (!paraPickMode) {
+    if (globalThis.CSS?.highlights) CSS.highlights.delete('jiaomo-pick');
+    return;
+  }
+  paintRanges([paraPick.a, paraPick.b], 'jiaomo-pick');
+  if (!hint) return;
+  const a = paraPick.a, b = paraPick.b;
+  if (b && !a) {
+    const txt = view.b.slice(b[0], b[1]).trim();
+    const short = txt.length > 26 ? txt.slice(0, 26) + '…' : txt;
+    hint.innerHTML =
+      '<span><b>点段直换</b> · 已拿取修改稿第 ' + b[2] + ' 段「' + esc(short) + '」→ 现在<b>点左侧原文任意一段</b>即可直接替换！</span>' +
+      button('appendPickToEnd', '＋ 追加到原文末尾', 'soft') +
+      button('toggleParaPick', '退出点段直换', 'plain');
+  } else if (a && !b) {
+    const txt = view.a.slice(a[0], a[1]).trim();
+    const short = txt.length > 26 ? txt.slice(0, 26) + '…' : txt;
+    hint.innerHTML =
+      '<span><b>点段直换</b> · 已选中原文第 ' + a[2] + ' 段「' + esc(short) + '」→ 现在<b>点右侧修改稿任意一段</b>即可换入！</span>' +
+      button('toggleParaPick', '退出点段直换', 'plain');
+  } else {
+    hint.innerHTML =
+      '<span><b>点段直换已开启</b>：不用拖选！先点右侧修改稿想要的一段，再点左侧原文想换掉的一段，点两下直接替换（支持 Ctrl+Z 撤销）。</span>' +
+      button('toggleParaPick', '退出点段直换', 'plain');
+  }
+}
+
+function handleParaPickClick(side, paneEl) {
+  if (!paraPickMode || !paneEl) return false;
+  const rg = rangeFrom(paneEl);
+  if (!rg) return false;
+  const text = side === 'a' ? view.a : view.b;
+  const [l, r, lineNo] = getParagraphBounds(text, rg[0]);
+  if (l === r && side === 'b') {
+    toast('点到了空行，请点一段有文字的段落');
+    return true;
+  }
+  paraPick[side] = [l, r, lineNo];
+  if (paraPick.a && paraPick.b) {
+    const [al, ar, aLine] = paraPick.a;
+    const [bl, br, bLine] = paraPick.b;
+    const val = view.b.slice(bl, br);
+    const next = splice(view.a, al, ar, lineEnd(val, view.a));
+    paraPick = { a: null, b: null };
+    hideCmpFloat();
+    writeLeft(next, '点段直换 · 第' + bLine + '段 → 第' + aLine + '段', { ranges: [[al, ar], [bl, br]], value: val });
+    toast('已将修改稿第 ' + bLine + ' 段替换到原文第 ' + aLine + ' 段（可 Ctrl+Z 撤销）');
+    return true;
+  }
+  updateParaPickUI();
+  return true;
+}
+
+function showCmpFloat(rect, html) {
+  const fl = $('#cmpFloat');
+  const host = $('.review');
+  if (!fl || !host || !rect || !html) return hideCmpFloat();
+  fl.innerHTML = html;
+  fl.hidden = false;
+  const hRect = host.getBoundingClientRect();
+  const fw = fl.offsetWidth || 220;
+  const fh = fl.offsetHeight || 36;
+  let left = rect.left - hRect.left + rect.width / 2 - fw / 2;
+  left = Math.max(8, Math.min(left, hRect.width - fw - 8));
+  let top = rect.top - hRect.top - fh - 8;
+  if (top < 6) top = rect.bottom - hRect.top + 8;
+  fl.style.left = Math.round(left) + 'px';
+  fl.style.top = Math.round(top) + 'px';
+}
+
+function showMarkFloat(markEl) {
+  if (!markEl || paraPickMode) return hideCmpFloat();
+  const rect = markEl.getBoundingClientRect();
+  if (!rect.width && !rect.height) return hideCmpFloat();
+  const h = view.h;
+  if (!h) return hideCmpFloat();
+  const kept = view.st.marks[h.key] === 'keep';
+  const later = view.st.marks[h.key] === 'later';
+  const useLbl = h.type === '新增' ? '✓ 补入' : h.type === '删除' ? '✓ 删去' : h.type === '移动' ? '✓ 移位' : '✓ 采纳';
+  showCmpFloat(
+    rect,
+    button('floatUse', useLbl, 'primary', '', '直接用修改稿替换这一处') +
+      button('floatKeep', kept ? '取消保留' : '✕ 保留', 'soft', '', '保留原文并跳过') +
+      button('floatLater', later ? '取消稍后' : '⚑ 稍后', 'plain', '', '标为待复看') +
+      button('floatEdit', '✎ 改原文', 'plain', '', '直接在这处原文里打字修改'),
+  );
+}
+
+function showSelFloat(side, paneEl) {
+  if (paraPickMode || !paneEl) return hideCmpFloat();
+  const sel = shadow.getSelection?.() || window.getSelection();
+  if (!sel || !sel.rangeCount) return hideCmpFloat();
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  if (!rect || (!rect.width && !rect.height)) return hideCmpFloat();
+  const lSel = currentRange('a', false);
+  const rSel = currentRange('b', false);
+  const lPos = currentRange('a', true);
+  if (rSel && lSel) {
+    showCmpFloat(
+      rect,
+      button('floatUse', '✓ 替换所选原文', 'primary') +
+        button('exchange', '⇄ 互换', 'soft') +
+        button('clearRange', '取消', 'plain'),
+    );
+  } else if (rSel && lPos) {
+    showCmpFloat(
+      rect,
+      button('floatUse', '✓ 插入到原文光标', 'primary') +
+        button('clearRange', '取消', 'plain'),
+    );
+  } else if (side === 'b' && rSel) {
+    showCmpFloat(
+      rect,
+      button('floatAppendRight', '→ 追加到原文末尾', 'primary') +
+        button('copyRight', '复制', 'soft') +
+        '<span class="fl-tip">或去左侧点/拖选替换位置</span>',
+    );
+  } else if (side === 'a' && lSel) {
+    showCmpFloat(
+      rect,
+      button('floatDelLeft', '删去所选原文', 'soft') +
+        button('copy', '复制', 'plain') +
+        '<span class="fl-tip">或去右侧拖选要换入的字</span>',
+    );
+  } else {
+    hideCmpFloat();
+  }
+}
+
 function review() {
   noteObserver?.disconnect();
   endWriting(false);
@@ -2511,34 +2689,41 @@ function review() {
   const autoOn = S.autoNext !== false;
   $('main').innerHTML =
     `<div class="review-nav">
+ <div class="nav-grp" aria-label="对比来源">
  ${button('side', '目录', 'plain', '', '显示或收起条目目录')}
- ${toggle('sources', d ? '换稿' : '换对比稿', '选择预设、导入 JSON/TXT、粘贴文字或和打开时对比')}
- ${button('rightFile', '导入 TXT/JSON', 'plain', '', '直接导入 .txt / .md 记事本或预设 .json')}
+ ${toggle('sources', d ? '换对比稿' : '换对比稿', '选择预设、导入 JSON/TXT、粘贴文字或和打开时对比')}
+ ${button('rightFile', '导入', 'plain', '', '直接导入 .txt / .md 记事本或预设 .json')}
  ${!d ? button('paste', '粘贴新稿', 'soft', '', '粘贴新的 AI 修改稿进行对比') : ''}
- ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
- <i></i>
+ </div>
+ <span class="nav-sep"></span>
+ <div class="nav-grp" aria-label="显示方式">
  <div class="seg-group" role="group" aria-label="视图模式">${button('fullMode', '全文', !S.only && !inFocus ? 'on' : 'plain')}${button('only', '仅差异', S.only ? 'on' : 'plain', '', '只看有改动的段落')}${button('focus', '专注', inFocus ? 'on' : 'plain', '', '只看当前差异附近')}</div>
  ${sel(
    'mode',
    [
+     ['para', '逐段'],
      ['sentence', '逐句'],
      ['word', '逐词'],
      ['char', '逐字'],
-     ['para', '逐段'],
    ],
    S.filter.mode,
  )}
- <div class="review-position">${sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx)}${entryNav}</div>
+ ${toggle('tools', '显示工具' + (notesCount ? ' · 批注' + notesCount : ''), '同步滚动、对齐段落、忽略标点空格、查阅、净屏、字号等')}
+ </div>
  <i></i>
+ <div class="nav-grp" aria-label="条目进度">
+ ${warning ? '<b class="review-warning">' + esc(warning) + '</b>' : ''}${decisionButton(pair)}
  ${button('toggleAutoNext', autoOn ? '连审 ✓' : '连审', autoOn ? 'soft' : 'plain', '', '开启后，采纳差异自动跳到下一处未审差异')}
- ${toggle('tools', '工具' + (notesCount ? ' · 批注' + notesCount : ''), '同步滚动、对齐段落、忽略规则、查阅、净屏、字号等')}</div>
+ ${entryNav}
+ </div></div>
  ${cmpToolbar()}<div class="review-options">${extraLine(notesCount)}</div>
- <div class="body"><div class="col review ${inFocus ? 'focus' : ''}"><div class="panes ${inFocus ? 'vertical' : ''}">
+ <div class="body"><div class="col review ${inFocus ? 'focus' : ''}${paraPickMode ? ' para-pick-on' : ''}"><div id="cmpFloat" class="cmp-float" hidden></div><div class="panes ${inFocus ? 'vertical' : ''}">
  ${readSide === 'b' ? '' : pane('a', '原文', w.name)}${readSide === 'a' ? '' : pane('b', '修改稿', d && r.p ? d.name : r.name)}
  </div>
  ${reviewBar(h, hs, st, done, later)}</div><div id="drawer" hidden></div></div>`;
   reviewPanel(panel, true);
   updateScope();
+  updateParaPickUI();
   if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin', button('undoExchange', '撤销互换', 'soft'));
   if (refOpen) drawer();
   const currentPanes = $('.review .panes');
@@ -2752,7 +2937,8 @@ function reviewBar(h, hs, st, done, later) {
     ['paragraph', '本段'],
     ['whole', view.part ? '选区' : '整条'],
     ['selection', '自由选区'],
-  ].map(([k, lbl]) => button('setScope', lbl, scope === k ? 'on' : 'plain', k, k === 'selection' ? '不按自动差异走：自由拖选任意文字并替换或插入到指定位置' : '切换操作范围：' + lbl)).join('');
+  ].map(([k, lbl]) => button('setScope', lbl, !paraPickMode && scope === k ? 'on' : 'plain', k, k === 'selection' ? '不按自动差异走：自由拖选任意文字并替换或插入到指定位置' : '切换操作范围：' + lbl)).join('') +
+    button('toggleParaPick', '点段直换', paraPickMode ? 'on' : 'plain', '', '不用拖选！先点修改稿一段，再点原文一段，点两下直接替换');
   return (
     readback() +
     '<div id="scopeInfo" aria-live="polite"></div>' +
@@ -2766,6 +2952,7 @@ function reviewBar(h, hs, st, done, later) {
     '<div class="progress-chips">' +
       (hs.length ?
         button('nextTodo', '未审 ' + todo, todo ? 'soft' : 'plain', '', '跳到下一处未审差异') +
+        sel('diffJump', jumpOptions(hs, st), pendingResult() ? '' : st.idx) +
         (todo > 0
           ? button('markAllDone', '✓ 一键审完本条', 'soft', '', '把本条剩余未审差异全部标为已审（不改正文），自由改完后一键收尾')
           : button('resetAllMarks', '重标未审', 'plain', '', '清空本条已审标记，重新逐处核对差异')) +
@@ -2856,6 +3043,10 @@ function showRange(side, [l, r]) {
 function updateScope() {
   const hint = $('#scopeInfo');
   if (!hint) return;
+  if (paraPickMode) {
+    updateParaPickUI();
+    return;
+  }
   paintResult();
   const btn = (a) => $('.review .actions [data-act="' + a + '"]') || $('#reviewMore [data-act="' + a + '"]') || $('[data-act="' + a + '"]'),
     useBtn = btn('use'),
@@ -2966,14 +3157,14 @@ function selectMark(i, automatic = false) {
     $('#reviewMore')?.remove();
     old.outerHTML = reviewBar(h, hs, st, hs.filter(z => st.marks[z.key]).length, hs.filter(z => st.marks[z.key] === 'later').length);
     if (canUnswap()) $('.actions').insertAdjacentHTML('afterbegin',button('undoExchange','撤销互换','soft'));
-    $('#diffJump').innerHTML = opt(jumpOptions(hs, st),i);
+    if ($('#diffJump')) $('#diffJump').innerHTML = opt(jumpOptions(hs, st),i);
     if (!automatic) for (const el of all('.diff-fragment [data-act=inspectResult]')) {
       el.textContent = '刚才的片段';
       el.disabled = true;
     }
   }
   if ($('#scope')) $('#scope').value = view.st.scope || 'diff';
-  $('#diffJump').value = i;
+  if ($('#diffJump')) $('#diffJump').value = i;
   all('.difftext [data-idx]').forEach((el) => el.classList.toggle('active', +el.dataset.idx === i));
   updateScope();
   schedule();
@@ -4342,6 +4533,10 @@ function saveDialog(fileOnly=false) {
    const id=modalId, candidate=output(d,C('carryAI')), stateBefore=clone(d.data);
    if ($('#includeRegex') && !C('includeRegex') && candidate.extensions) delete candidate.extensions.regex_scripts;
    if ($('#includeLook') && !C('includeLook')) writeLook(candidate, { ...readLook(d), publish: false });
+   if (candidate.extensions) {
+     if (Array.isArray(candidate.extensions.regex_scripts) && !candidate.extensions.regex_scripts.length) delete candidate.extensions.regex_scripts;
+     if (!Object.keys(candidate.extensions).length) delete candidate.extensions;
+   }
    validate(candidate);
    if(only){download(name.replace(/\.json$/i,'')+'.json',candidate);return}
    const file=C('alsoFile'),sw=C('alsoSwitch');
@@ -6421,7 +6616,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.58',
+    '设置 · 浮生录·校墨 1.4.0',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -6670,105 +6865,43 @@ function settingsDialog() {
 function help() {
   const entries = [
     [
-      '从哪里开始？',
-      '点击「打开」选择酒馆已保存的聊天补全预设，或导入 JSON。新建以当前预设为模板，保留内置占位符与参数。外部面板未保存的变化请先保存。左上角可收起目录。全程使用独立草稿。',
+      '1. 从哪里开始？草稿安全吗？',
+      '点顶部「打开」载入酒馆预设或导入 JSON。你在校墨里做的全部修改（正文、条目美化、状态栏美化、正则规则）都会先保存在本地独立草稿里，不会立刻改动酒馆原预设；直到点「保存与导出」复核确认后才会真正写入酒馆。底部「隐藏说明 / 显示说明」可随时一键收起或展开全站提示。',
     ],
     [
-      '先看两份预设差在哪里',
-      '在「对比」页选两份预设，默认列出有变化的条目。按名称、正文、移动、配置或单侧独有筛选。点一行查看，左右栏顶部可直接换条目。相似配对需核对，选错可在修改稿条目列表恢复自动匹配。编辑页的「本轮改动」只和本轮打开时相比。',
+      '2. 编辑正文、插宏与批量管理',
+      '编辑栏按功能分为 4 组：正文编辑（排版、插入宏、查找替换、检查标签）、美化与正则、酒馆显示与批注、查阅与流转。「插入宏」已全部中文化并按用途折叠分组，在「我的自定义宏」组内可直接新建和删除常用宏。左侧目录支持按「未插入」筛选未进顺序组的条目，双击标题或点 ✎ 可直接改名。',
     ],
     [
-      '条目设置和预设设置',
-      '条目设置在右栏，可拖动上方滑杆调宽度。默认全部生成操作，可切为只在勾选时发送。要停发请禁用。设置页可以选逐条显示或悬浮说明，底栏一键隐藏、恢复。',
+      '3. 条目美化（给酒馆预设列表换皮肤）',
+      '专门美化酒馆里的预设条目列表与快捷悬浮菜单，分「整体风格」「条目外观」「标题与归类」「开关与联动」4 个标签页。支持按标题把条目折叠成归类分组、保存/更新自己的多套美化方案，底栏「一键还原酒馆默认」带二次确认，随时可回到酒馆原样。',
     ],
     [
-      '顺序组和批量移除',
-      '通常使用聊天补全主顺序。各组独立保存顺序和启用状态，同一条目的正文共享。Ctrl 或 ⌘ 加选，Shift 连选，拖动或 Alt 加上下方向键移动。移出只影响当前组，删除影响全部组。批量只确认一次，误操作可点底栏撤销。',
+      '4. 状态栏美化（正则版 vs 写入版）',
+      '内置 18 款零代码样式模板，选基础款式时可勾选只套用配色/边框/字体/标题栏，不会冲掉你调好的透明度和尺寸。支持「正则版美化」（省 Token、对所有同名标签生效）和「写入版美化」（免开正则、精准替换条目里的标签块且绝不碰规则）两种方式，也可直接导入别人的整份预设只提取状态栏美化。',
     ],
     [
-      '粘贴修改稿，逐字检查',
-      '选中原条目，点「粘贴对比」。单段可先在原文选中对应文字并勾选只比较选区。粘贴多个标题可拆分。对比默认全文，点高亮切换位置。「净屏」仅保留对比栏，按 Esc 退出。「菜单」展开导航和导出，「换稿」切换预设，「工具」设置对齐、忽略规则和字号。「专注审稿」可单看当前句。「仅看差异」列出所有改动段落。进入对比先选左右预设，差异总览可按正文、独有条目和相同条目筛选。点任意条目查看。',
+      '5. 正则工坊与 MVU 角色卡兼容',
+      '给不懂正则的新手准备了「8 个常见场景新手速查」和一键快捷规则（含「安全隐藏 MVU 变量块」）。所有作用位置和生效方式都有白话说明；若规则碰到 MVU 系统标签却未勾选「仅影响聊天显示」，会自动弹出防误伤提醒并提供一键修复。正则工坊与状态栏美化共用同一份正则列表，按 01→02 顺序执行并支持 ↑↓ 调序。',
     ],
     [
-      '改哪边、替换哪里？',
-      '单击高亮选差异，双击正文改字。底部显示两栏的目标摘录。用「替换原文」把修改稿写回左边，反过来点「替换修改稿」。原文独有一段时，可以删除原文选文，或把它补到右边的空位。上方粘贴文字用于换对比稿。拖选两栏可一键互换。修改后停在原处。点右下角操作按钮旁的「下一处」或按 Alt + ↓ 继续。保留即已审，不必让两栏文字相同。已有其他稿件待审时，点「下一待审条目」定位首处未审差异。逐条粘贴时，点「下一条·粘贴」先切换原文，再点「粘贴修改稿」。同一轮粘贴的各条进度独立，换成整份预设对比会结束本轮粘贴。也可提前切条，当前进度保留。底部可看改前改后、撤销本步。两栏可在栏头分别撤销。临时粘贴稿仅保留最近一次反向操作供撤销。',
+      '6. 对比页：点点点秒审 + 点段直换 + 自由选区',
+      '顶栏按「对比来源｜显示方式｜条间切换」分 3 组，底栏按「本条进度｜范围与动作」分 2 组。看差异时无需低头找按钮：点任意高亮直接弹出手边浮条（采纳/保留/稍后/改原文）；想按自己想法换段落，点「点段直换」先点右侧一段再点左侧一段直接换；拖选任意文字也可直接替换或插到光标处。改完后点「✓ 一键审完本条」即可一次清完剩余未审标记。',
     ],
     [
-      '如何接着审稿？',
-      '总览与左栏共用进度。剩余条目包含未审和待复看，每条只算一次。筛选「已保留」可找出故意留下的差异，点正文底部「已保留」逐处查看。已对齐指原有差异现在已完全相同。筛选只改变列表，不会代替你确认。「返回」先收起面板，再回上次查看的位置，不撤销改字。',
+      '7. 保存前复核与干净导出',
+      '点「本次修改」或「保存与导出」可逐项复核本轮草稿改动（条目、正则/状态栏美化、条目美化），并自由勾选本次是否携带正则或条目美化。导出时会自动剔除私人批注、本地方案、空规则数组和孤立排序项，保证写回酒馆或分享给别人的 JSON 干净无残留。',
     ],
     [
-      '移动、拆分与合并',
-      '同一条目先找相同段落，再按文字相似程度匹配。位置变化会提示移动，文字改动独立标出。重复或拆并可能匹配不准，请选区核对或手动配对。「查阅」搜索其他条目，选中内容后使用「移到这里」。',
-    ],
-    [
-      '多选与缝合',
-      '点序号、Ctrl 加选或 Shift 连选。拖动一项移动整组，或在条目管理中指定位置。「复制到」可选择另一份草稿。先依照条目标识，再依唯一同名和文字相似度自动配对；相似配对需人工核对。内置条目不可删除，复制内置正文时会转换为普通条目。',
-    ],
-    [
-      '排版、宏、正则与美化',
-      '排版预览按行判断，含特殊标记的内容请先核对。「插入宏」可按用途查询。高级正则可看捕获组和替换结果。不执行脚本、宏和外部资源，不模拟全部酒馆运行条件。',
-    ],
-    [
-      '本次修改、历史与恢复',
-      '关窗口和保存与导出都会保留本轮记录。连续输入停笔约 2 秒存档。归档或移除草稿后，操作记录默认再留 30 天。自动版本和归档默认各存 180 天。手动版本和加星项不按时间清理。在历史页搜索旧句，选「查看 / 取回」再对比当前条目，局部取用即可。',
-    ],
-    [
-      '检查标签与重复',
-      '检查当前顺序组会发送的静态文字。跨条目成对的标签会列在正常项里。核对项会提示缺少配对、嵌套顺序或重复文字等。不会改稿，也不会向模型发送请求。',
-    ],
-    [
-      '锁定正文',
-      '锁定整条正文，插宏、排版、改写和删除都会受限。仍能复制、设置角色或启用状态、为聊天显示添加规则。锁只在本地校墨里生效。',
-    ],
-    [
-      '审稿和对齐',
-      '“保留并跳过”标为已审，原文不变。选当前段可一次保留该段差异。“标记待复看”会单独记下，点“待复看”循环回看。忽略空格等只影响差异标记。对齐时补的是显示空白，不会写入正文。',
-    ],
-    [
-      '智能命名',
-      '保存时自动推荐下一版本号，保留原有前缀、后缀与格式。点推荐版本可升其他位数；如无可识别的版本，使用副本编号。使用原名时确认按钮会显示覆盖原预设，仍检查原版是否被外部修改。导出与本地版本也支持命名建议。',
-    ],
-    [
-      '条目美化与发布',
-      '在目录点「藏」，或在正文上方点「在酒馆隐藏」。校墨继续显示并允许修改。条目美化页可批量修改颜色、分组和折叠。保存后让酒馆助手运行本预设脚本，接收者无需校墨。停用脚本会恢复原生列表。隐藏只防误改，不能保密。只运行可信脚本。',
-    ],
-    ['常用开关在哪里？','在正文上方点「加入常用开关」，保存并切换到该预设后，在酒馆聊天输入框旁点「常用开关」。点条目切换启用状态，点「管理常用条目」只调整自己菜单里的名单。隐藏条目不出现在菜单中。'],
-    ['标注、选文与复核','选中文字点「加批注」，不选则针对整条。私人标题、私人批注仅存本机和完整备份。使用说明随预设公开，酒馆脚本把它显示在条目下。选文仍可唯一识别会自动跟随。整条内容变动或定位失败时，点修改后保存，或选中对应文字点关联选文。待复核的说明和指引保留在草稿中，不随预设发布。三类标注都不写进正文，不参与差异对比。'],
-    ['交给外部 AI 修改','「复制给 AI」包含当前或勾选条目的正式标题、正文和有效修改指引。「保存与导出」可以下载全稿。两者均无需安装插件即可阅读，不自动联网。默认不把指引写入预设，主动勾选后文件接收者也可读。逐字保留仅用于确实不能改的部分，其他地方可选保留核心或按需完善。'],
-    ['另存、导出和覆盖','保存与导出默认建议下一个版本名，按需勾选同时导出、保存后切换。使用原名时按钮会明确标出覆盖。仅导出不会改动酒馆。'
-    ],
-    [
-      '状态栏美化（零代码）',
-      '专门美化 AI 回复里的 <status> / <timebar> 等状态栏标签：支持 16 款模板、底色与文字透明度、背景图、卡片宽高与居中/左右摆放、分字分段与按行独立对齐配色、折叠收纳。支持导入别人的整份预设 .json（只提取状态栏美化，不改你的条目）或直接粘贴 HTML；可保存/更新自己的自定义方案。点「保存美化正则到预设」只保存皮肤正则不碰条目标签规则；如需同步模板文字或新建状态栏条目，可在右侧下方折叠区精准替换 <标签> 块或选位置新建条目。',
-    ],
-    [
-      '正则工坊（新手向 & 常见场景建议）',
-      '正则用于自动隐藏、折叠、替换或清理聊天文本。常见搭配：1）AI 露出 <think> 思维链 → 选隐藏/折叠 + 勾「AI 回复 + 仅影响聊天显示」；2）正文外露 <content>/<story> 标签 → 选「去除外层标签」；3）旧楼层状态栏占屏或费 Token → 高级限制「最小深度」填 1，省屏幕选折叠+仅影响显示，省 Token 选隐藏+仅影响发给 AI；4）多余空行、注释或固定口癖 → 用快捷按钮或「固定文字」替换/删除；5）美化状态栏卡片 → 直接去「状态栏美化」。只勾「仅影响聊天显示」绝不改动真实记录，随时可停用还原。',
-    ],
-    [
-      '校墨内部外观与隐藏说明',
-      '在顶部「设置 → 外观与阅读」可调整校墨自身主题、字号、行距、字体、目录宽度和自定义配色，并支持保存/更新外观方案及二次确认「一键还原校墨默认外观」。任意功能页顶栏的「隐藏说明 / 显示说明」按钮可一键控制全部内嵌说明文字的显示与隐藏（不影响本使用说明页面）。',
-    ],
-    [
-      '归档、移除与备份',
-      '「保存与导出」内可单独导出当前预设 JSON，仅含这一份预设。完整备份包含所有本地草稿、私人资料库和历史。从备份追加会生成副本。归档将本轮首尾存入历史，再以当前稿重新开始。移除仅移除当前本地草稿。两者都不会写入或删除酒馆预设。',
-    ],
-
-    [
-      '备份、存储和分享',
-      'IndexedDB 存在当前浏览器和站点，清除数据、更换浏览器或设备可能无法找回。完整备份含原始参数和私人记录，请妥善保管。分享只导出预设，先检查链接、密码、请求头、脚本和私人正文。导入不运行脚本。',
-    ],
-    [
-      '快捷键与退出',
-      'Alt + Shift + J 打开校墨，Esc 关闭当前弹窗或退出，Ctrl / Command + S 打开保存窗口。对比时用 Alt + 上下方向键切换差异。文本框中使用系统的撤销功能，底栏可撤销整个操作。',
+      '8. 校墨内部外观与快捷键',
+      '点右上角「设置」可切换校墨自身主题、微调自定义配色并保存多套校墨外观方案（带一键还原默认）。常用快捷键：Ctrl/⌘+Z 撤销、Alt+Shift+J 在酒馆和校墨间快速切换；对比页按 A 采纳、X 保留、F 稍后、J/K 上下切差异、Esc 退出净屏。',
     ],
   ];
   pop(
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.58</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.0</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7563,11 +7696,75 @@ async function act(a, k, e) {
       schedule();
       return toast(S.autoNext ? '已开启连审：采纳后自动跳到下一处' : '已关闭连审：采纳后停在原处');
     case 'setScope':
+      paraPickMode = false;
+      paraPick = { a: null, b: null };
+      hideCmpFloat();
       state().scope = k;
       delete state().draft;
       updateScope();
+      updateParaPickUI();
       schedule();
       return;
+    case 'toggleParaPick':
+      paraPickMode = !paraPickMode;
+      paraPick = { a: null, b: null };
+      hideCmpFloat();
+      if (paraPickMode) {
+        lastRange = {};
+        (shadow.getSelection?.() || window.getSelection())?.removeAllRanges?.();
+        endWriting(false);
+        updateParaPickUI();
+      } else {
+        updateParaPickUI();
+        updateScope();
+      }
+      return;
+    case 'appendPickToEnd': {
+      if (!paraPick.b) return toast('请先点选右侧修改稿的一段');
+      const [bl, br, bLine] = paraPick.b;
+      const val = view.b.slice(bl, br);
+      const sep = view.a.length && !view.a.endsWith('\n') ? '\n\n' : '';
+      const next = view.a + lineEnd(sep + val, view.a);
+      paraPick = { a: null, b: null };
+      hideCmpFloat();
+      writeLeft(next, '追加段落 · 第' + bLine + '段', { ranges: [[view.a.length, view.a.length], [bl, br]], value: val });
+      return toast('已将修改稿第 ' + bLine + ' 段追加到原文末尾');
+    }
+    case 'floatUse':
+      hideCmpFloat();
+      return use();
+    case 'floatKeep':
+      hideCmpFloat();
+      return markReview('keep');
+    case 'floatLater':
+      hideCmpFloat();
+      return markReview('later');
+    case 'floatEdit': {
+      hideCmpFloat();
+      const el = $('#a .active')?.closest('[data-from]') || fragments('a')[0];
+      if (el) beginWriting(el);
+      return;
+    }
+    case 'floatAppendRight': {
+      const rSel = currentRange('b', false);
+      if (!rSel) return toast('请先拖选修改稿文字');
+      const val = view.b.slice(...rSel);
+      const sep = view.a.length && !view.a.endsWith('\n') ? '\n\n' : '';
+      const next = view.a + lineEnd(sep + val, view.a);
+      hideCmpFloat();
+      lastRange = {};
+      writeLeft(next, '追加选文到原文末尾', { ranges: [[view.a.length, view.a.length], rSel], value: val });
+      return toast('已将所选文字追加到原文末尾');
+    }
+    case 'floatDelLeft': {
+      const lSel = currentRange('a', false);
+      if (!lSel) return toast('请先拖选要删除的原文文字');
+      const next = splice(view.a, lSel[0], lSel[1], '');
+      hideCmpFloat();
+      lastRange = {};
+      writeLeft(next, '删去所选原文', { ranges: [lSel, [0, 0]], value: '' });
+      return toast('已删去所选原文（可 Ctrl+Z 撤销）');
+    }
     case 'toggleMore':
       moreActionsOpen = !moreActionsOpen;
       if ($('#reviewMore')) $('#reviewMore').hidden = !moreActionsOpen;
@@ -7994,12 +8191,30 @@ async function act(a, k, e) {
   }
 }
 shadow.addEventListener('pointerup', (e) => {
-  if (e.target.closest('.difftext,#editor,#refbody')) rememberRange();
+  const paneEl = e.target.closest?.('#a,#b');
+  const side = paneEl?.id || '';
+  if (e.target.closest('.difftext,#editor,#refbody')) rememberRange(side);
   if (tab === 1 && !compareOverview && !rightOnlyId && $('#scope')) {
-    const side = e.target.closest('#a,#b')?.id;
-    if (side && currentRange(side)) {
-      state().scope = $('#scope').value = 'selection';
-      delete state().draft;
+    if (e.target.closest('#cmpFloat')) return;
+    if (paraPickMode && paneEl) {
+      handleParaPickClick(side, paneEl);
+      return;
+    }
+    if (side) {
+      const hasDrag = !!currentRange(side, false);
+      const otherDrag = !!currentRange(side === 'a' ? 'b' : 'a', false);
+      if (hasDrag) {
+        state().scope = $('#scope').value = 'selection';
+        delete state().draft;
+        updateScope();
+        showSelFloat(side, paneEl);
+        return;
+      }
+      if (state().scope === 'selection' && otherDrag) {
+        updateScope();
+        showSelFloat(side, paneEl);
+        return;
+      }
     }
     updateScope();
   }
@@ -8065,6 +8280,7 @@ shadow.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'),
     m = e.target.closest('[data-idx]');
   if (writing?.el.contains(e.target)) {
+    if (paraPickMode) return;
     if (m && e.detail < 2) {
       const paneEl = m.closest('.difftext');
       const otherSide = paneEl?.id === 'a' ? 'b' : 'a';
@@ -8072,10 +8288,14 @@ shadow.addEventListener('click', (e) => {
       const rg = rangeFrom(paneEl);
       if (!rg || rg[0] === rg[1]) {
         if (inFreeSel) {
-          rememberRange();
+          rememberRange(paneEl?.id || '');
           updateScope();
+          showSelFloat(paneEl?.id || '', paneEl);
         } else if (writing.dirty) endWriting(true);
-        else selectMark(+m.dataset.idx);
+        else {
+          selectMark(+m.dataset.idx);
+          showMarkFloat(m);
+        }
       }
     }
     return;
@@ -8088,6 +8308,7 @@ shadow.addEventListener('click', (e) => {
     act(b.dataset.act, b.dataset.k, e).catch(warn);
     return;
   }
+  if (paraPickMode && e.target.closest?.('#a,#b')) return;
   if (m && e.detail < 2) {
     const paneEl = m.closest('.difftext');
     const otherSide = paneEl?.id === 'a' ? 'b' : 'a';
@@ -8095,13 +8316,17 @@ shadow.addEventListener('click', (e) => {
     const rg = rangeFrom(paneEl);
     if (!rg || rg[0] === rg[1]) {
       if (inFreeSel) {
-        rememberRange();
+        rememberRange(paneEl?.id || '');
         updateScope();
+        showSelFloat(paneEl?.id || '', paneEl);
       } else {
         selectMark(+m.dataset.idx);
+        showMarkFloat(m);
       }
     }
+    return;
   }
+  if (!e.target.closest?.('#cmpFloat,#a,#b')) hideCmpFloat();
 });
 
 shadow.addEventListener('input', (e) => {

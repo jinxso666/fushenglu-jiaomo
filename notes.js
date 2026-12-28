@@ -54,6 +54,16 @@ export function output(d,includeAI=false){
    const config={...look,publish:true,explanations,scope:look.scope||d.key};
    writeLook(data,config);
  }
+ const validIds = new Set((data.prompts || []).map(p => p?.identifier).filter(Boolean));
+ if (Array.isArray(data.prompt_order)) {
+   for (const grp of data.prompt_order) {
+     if (Array.isArray(grp?.order)) grp.order = grp.order.filter(item => validIds.has(item?.identifier));
+   }
+ }
+ if (data.extensions) {
+   if (Array.isArray(data.extensions.regex_scripts) && !data.extensions.regex_scripts.length) delete data.extensions.regex_scripts;
+   if (!Object.keys(data.extensions).length) delete data.extensions;
+ }
  return data;
 }
 export function briefing(d,ids){
