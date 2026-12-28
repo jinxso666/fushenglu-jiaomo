@@ -2186,34 +2186,25 @@ function importNotebookCompare(raw, fileName = '记事本修改稿') {
     () => {
       const stripOn = !$('#nbStripBriefing') || C('nbStripBriefing');
       const usedFinal = new Set();
-      const prompts = [];
+      const rightData = clone(w.data);
+      const orderArr = rightData.prompt_order?.[w.g]?.order;
       for (const it of items) {
         const nameEl = $('#layer .nb-name[data-i="' + it.idx + '"]');
         const selEl = $('#layer .nb-target[data-i="' + it.idx + '"]');
         const finalName = (nameEl?.value || it.name).trim() || ('分段 ' + (it.idx + 1));
         const pickId = selEl?.value || '';
-        const target = pickId && !usedFinal.has(pickId) ? by(w.data, pickId) : null;
+        const target = pickId && !usedFinal.has(pickId) ? by(rightData, pickId) : null;
         const chosenBody = stripOn ? it.body : it.rawBody;
         if (target) {
           usedFinal.add(target.identifier);
-          prompts.push({
-            ...clone(target),
-            name: target.name,
-            content: chosenBody,
-          });
+          target.content = chosenBody;
         } else {
-          prompts.push(E.make(finalName, chosenBody));
+          const added = E.make(finalName, chosenBody);
+          rightData.prompts.push(added);
+          if (Array.isArray(orderArr)) orderArr.push({ identifier: added.identifier, enabled: true });
         }
       }
-      addRight(
-        {
-          prompts,
-          prompt_order: [
-            { character_id: 100001, order: prompts.map((p) => ({ identifier: p.identifier, enabled: true })) },
-          ],
-        },
-        fileName,
-      );
+      addRight(rightData, fileName);
     },
     '开始对比',
     true,
@@ -7166,7 +7157,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.19',
+    '设置 · 浮生录·校墨 1.4.20',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7557,7 +7548,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.19</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.20</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
