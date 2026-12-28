@@ -49,7 +49,10 @@ export function mountLook(config, previewRoot) {
     `
     #completion_prompt_manager,#completion_prompt_manager #completion_prompt_manager_list,#completion_prompt_manager_list{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow-x:hidden!important}
     #completion_prompt_manager #completion_prompt_manager_list,#completion_prompt_manager_list{padding-inline:0!important;margin-inline:0!important}
-    #completion_prompt_manager #completion_prompt_manager_list li,#completion_prompt_manager_list li{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow:hidden!important;margin-inline:0!important;padding-inline:4px!important;border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
+    #completion_prompt_manager #completion_prompt_manager_list li:not(.ui-sortable-helper):not(.ui-sortable-placeholder),#completion_prompt_manager_list li:not(.ui-sortable-helper):not(.ui-sortable-placeholder){width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow:hidden!important;margin-inline:0!important;padding-inline:4px!important;border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
+    #completion_prompt_manager_list li.ui-sortable-helper{z-index:9999!important;opacity:.92!important;pointer-events:none!important;box-shadow:0 6px 18px rgba(0,0,0,.28)!important}
+    #completion_prompt_manager_list li.ui-sortable-placeholder{visibility:visible!important;min-height:32px!important;border:1.5px dashed color-mix(in srgb,currentColor 38%,transparent)!important;background:color-mix(in srgb,currentColor 6%,transparent)!important;border-radius:6px!important}
+    #completion_prompt_manager_list .jm120-c-drag,#completion_prompt_manager_list .drag-handle{cursor:grab!important;pointer-events:auto!important;touch-action:none!important}
     .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .6em;line-height:1.45;border-radius:7px;white-space:normal;overflow-wrap:anywhere;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
     .jm120-g{width:100%;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;font-weight:600;letter-spacing:.03em;margin:.34em 0 .18em;padding:.38em .68em!important;border-radius:8px;color:var(--jm120-gtint,inherit);background:transparent;border:0;box-sizing:border-box!important}
     .jm120-g .jm120-garr{font-size:.82em;opacity:.68;flex:none;transition:transform .16s ease}
@@ -270,8 +273,13 @@ export function mountLook(config, previewRoot) {
     clean.push(() => el.remove());
     return el;
   };
+  const isDragging = () => {
+    const ul = root.querySelector('#completion_prompt_manager_list');
+    return !!ul?.querySelector('.ui-sortable-helper, .ui-sortable-placeholder');
+  };
+  let dragRedrawTimer = 0;
   function draw() {
-    if (dead) return;
+    if (dead || isDragging()) return;
     observer?.disconnect();
     undo();
     const list = root.querySelector('#completion_prompt_manager_list');
@@ -324,7 +332,7 @@ export function mountLook(config, previewRoot) {
         });
       }
     }
-    const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
+    const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]:not(.ui-sortable-helper):not(.ui-sortable-placeholder)')] : [];
     const get = (li) => items.get(li.dataset.pmIdentifier) || {};
     const fontMap = {
       serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
@@ -469,7 +477,7 @@ export function mountLook(config, previewRoot) {
         title.prepend(arr);
         title.append(cnt);
         const onFoldClick = (ev) => {
-          if (ev.target.closest?.('.prompt-manager-edit-action,.prompt-manager-detach-action,.fa-ellipsis,.fa-pencil')) return;
+          if (ev.target.closest?.('.prompt-manager-edit-action,.prompt-manager-detach-action,.fa-ellipsis,.fa-pencil,.drag-handle,.jm120-c-drag,.fa-bars')) return;
           if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
           ev.preventDefault();
           ev.stopPropagation();
@@ -628,6 +636,7 @@ export function mountLook(config, previewRoot) {
     dead = true;
     observer?.disconnect();
     if (frame) window.cancelAnimationFrame(frame);
+    clearTimeout(dragRedrawTimer);
     undo();
     css.remove();
     detachMenu?.();detachRules?.();pop?.remove();
@@ -641,6 +650,19 @@ export function mountLook(config, previewRoot) {
     root.__jm120Dispose = dispose;
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
+      if (isDragging()) {
+        clearTimeout(dragRedrawTimer);
+        const waitDrop = () => {
+          if (dead) return;
+          if (isDragging()) {
+            dragRedrawTimer = setTimeout(waitDrop, 120);
+          } else {
+            dragRedrawTimer = setTimeout(() => { if (!dead && !isDragging()) draw(); }, 80);
+          }
+        };
+        dragRedrawTimer = setTimeout(waitDrop, 120);
+        return;
+      }
       if (
         frame ||
         !changes.some((c) =>
@@ -657,7 +679,7 @@ export function mountLook(config, previewRoot) {
         return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        draw();
+        if (!isDragging()) draw();
       });
     });
   }
