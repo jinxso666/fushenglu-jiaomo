@@ -1042,27 +1042,46 @@ function editComment(a, forcedRange=null){
  if(!Array.isArray(S.notePresets))S.notePresets=[];
  let curKind=a?.kind||S.lastNoteKind||'ai';
  let curTag=a?.level||(curKind==='ai'?(S.lastNoteTag||'底层原理'):'');
+ let freeBoxOpen = !!(a && !DEFAULT_NOTE_PRESETS.some(p=>p.kind===curKind && p.label===curTag));
+ const splitTags = (s) => String(s||'').split(/\s*[·、,，]\s*/).filter(Boolean);
+ const toggleAiTag = (label) => {
+  const lbl = String(label||'').trim();
+  if (!lbl) return;
+  if (curKind !== 'ai') {
+    curKind = 'ai';
+    curTag = lbl;
+    return;
+  }
+  const parts = splitTags(curTag);
+  const idx = parts.indexOf(lbl);
+  if (idx >= 0) {
+    if (parts.length > 1) parts.splice(idx, 1);
+  } else {
+    parts.push(lbl);
+  }
+  curTag = parts.join(' · ');
+ };
  const renderEditor=()=>{
+  const curParts = splitTags(curTag);
   const presetsHtml = DEFAULT_NOTE_PRESETS.map(p=>{
-    const active = curKind===p.kind && (p.kind!=='ai' || curTag===p.label);
+    const active = curKind===p.kind && (p.kind!=='ai' || curParts.includes(p.label));
     return '<button type="button" class="nt-chip'+(active?' on':'')+'" data-nt-preset="'+esc(p.id)+'" title="'+esc(p.tip)+'">'+
       '<span class="nt-dot" data-kind="'+p.kind+'"></span>'+esc(p.label)+'</button>';
   }).join('');
   const customHtml = S.notePresets.map((p,idx)=>{
-    const active = curKind===p.kind && (p.kind!=='ai' || curTag===p.label);
+    const active = curKind===p.kind && (p.kind!=='ai' || curParts.includes(p.label));
     return '<span class="nt-custom-wrap"><button type="button" class="nt-chip'+(active?' on':'')+'" data-nt-custom="'+idx+'" title="'+esc(p.text||p.label)+'">'+
       '<span class="nt-dot" data-kind="'+p.kind+'"></span>'+esc(p.label)+'</button>'+
       '<button type="button" class="nt-del" data-nt-del="'+idx+'" title="删除此常用标签">×</button></span>';
   }).join('');
   const comboHtml = COMBO_CHIPS.map(c=>{
-    const parts = curTag.split(/\s*[·、,，]\s*/).filter(Boolean);
-    const active = parts.includes(c);
+    const active = curParts.includes(c);
     return '<button type="button" class="nt-combo'+(active?' on':'')+'" data-nt-combo="'+esc(c)+'">'+esc(c)+'</button>';
   }).join('');
   target.innerHTML='<div class="commentEditor">'+
-    '<div class="nt-sec-head"><span>一键选标配</span><i></i>'+button('cancelComment','取消','plain')+button('commitComment','保存','primary')+'</div>'+
+    '<div class="nt-sec-head"><span>一键选标配（紫标可多选）</span><i></i>'+button('cancelComment','取消','plain')+button('commitComment','保存','primary')+'</div>'+
     '<div class="nt-chips">'+presetsHtml+customHtml+'</div>'+
-    '<details class="nt-free-box"'+(a&&!DEFAULT_NOTE_PRESETS.some(p=>p.kind===curKind&&p.label===curTag)?' open':'')+'>'+
+    '<details class="nt-free-box"'+(freeBoxOpen?' open':'')+'>'+
       '<summary>自由搭配 / 自定义常用标签</summary>'+
       '<div class="nt-free-body">'+
         '<div class="bar wrap">'+
@@ -1093,13 +1112,15 @@ function editComment(a, forcedRange=null){
     }
   };
   syncMeta();
+  const freeDet = target.querySelector('.nt-free-box');
+  if (freeDet) freeDet.addEventListener('toggle', () => { freeBoxOpen = freeDet.open; });
   target.querySelectorAll('[data-nt-preset]').forEach(btn=>{
     btn.onclick=(ev)=>{
       ev.stopPropagation();
       const p=DEFAULT_NOTE_PRESETS.find(x=>x.id===btn.dataset.ntPreset);
       if(!p)return;
-      curKind=p.kind;
-      if(p.kind==='ai')curTag=p.label;
+      if(p.kind==='ai') toggleAiTag(p.label);
+      else curKind=p.kind;
       const keepText=V('commentInput');
       renderEditor();
       if($('#commentInput'))$('#commentInput').value=keepText;
@@ -1110,8 +1131,8 @@ function editComment(a, forcedRange=null){
       ev.stopPropagation();
       const p=S.notePresets[Number(btn.dataset.ntCustom)];
       if(!p)return;
-      curKind=p.kind;
-      if(p.kind==='ai')curTag=p.label;
+      if(p.kind==='ai') toggleAiTag(p.label);
+      else curKind=p.kind;
       const prevText=V('commentInput').trim();
       renderEditor();
       if($('#commentInput'))$('#commentInput').value=prevText||p.text||'';
@@ -7157,7 +7178,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.20',
+    '设置 · 浮生录·校墨 1.4.21',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7548,7 +7569,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.20</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.21</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
