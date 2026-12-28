@@ -88,6 +88,8 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list li.jm120-sep>:not([data-pm-name]):not(.jm120-note){display:none!important}
     #completion_prompt_manager_list li.jm120-sep:hover>:not([data-pm-name]):not(.jm120-note){display:inline-flex!important;position:absolute!important;right:4px!important;top:50%!important;transform:translateY(-50%)!important;z-index:3;opacity:.9!important;background:var(--SmartThemeBlurTintColor,#1f2228)!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:999px!important;padding:2px 6px!important;gap:5px!important}
     #completion_prompt_manager_list li.jm120-sep .prompt-manager-toggle-action{display:none!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-scene .prompt-manager-toggle-action{display:inline-flex!important}
+    #completion_prompt_manager_list li.jm120-sep.jm120-scene>:not([data-pm-name]):not(.jm120-note):has(.prompt-manager-toggle-action){display:inline-flex!important;position:absolute!important;right:6px!important;top:50%!important;transform:translateY(-50%)!important;z-index:2;opacity:.92!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-ha-left{justify-content:flex-start!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-ha-left::before{display:none!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-ha-left [data-pm-name]{text-align:left!important;justify-content:flex-start!important}
@@ -556,6 +558,7 @@ export function mountLook(config, previewRoot) {
         prop('bg', r.bg);
       }
       if (r.frame) add(li, 'f-' + r.frame);
+      if (Array.isArray(r.scene) && r.scene.length) add(li, 'scene');
       if (typeof r.bgAlpha === 'number' && r.bgAlpha < 1) { add(li, 'bga'); prop('row-bga', String(r.bgAlpha)); }
       if (typeof r.textAlpha === 'number' && r.textAlpha < 1) { add(li, 'txta'); prop('row-txta', String(r.textAlpha)); }
       if (label) {
@@ -744,65 +747,92 @@ export function mountLook(config, previewRoot) {
   function applySwitchRules(id, turnedOn) {
     if (syncing) return;
     const r = items.get(id);
-    if (!r) return;
-    const hasSync = listOf(r.sync).length > 0;
-    const hasMutex = listOf(r.mutex).length > 0;
-    const hasOff = Array.isArray(r.off) && r.off.length > 0;
-    if (!hasSync && !hasMutex && !hasOff) return;
+    const sceneMasters = config.rows.filter((x) => Array.isArray(x.scene) && x.scene.length > 0);
+    const isSceneMaster = !!(r && Array.isArray(r.scene) && r.scene.length > 0);
+    const hasSync = !!(r && listOf(r.sync).length > 0);
+    const hasMutex = !!(r && listOf(r.mutex).length > 0);
+    const hasOff = !!(r && Array.isArray(r.off) && r.off.length > 0);
+    if (!isSceneMaster && !hasSync && !hasMutex && !hasOff && !sceneMasters.length) return;
     syncing = true;
     try {
       const synced = [];
       const disabled = [];
-      const syncSet = new Set([id]);
-      const queue = [id];
-      while (queue.length) {
-        const cur = items.get(queue.shift());
-        const sgs = listOf(cur?.sync);
-        if (!sgs.length) continue;
-        for (const x of config.rows) {
-          if (syncSet.has(x.id)) continue;
-          if (listOf(x.sync).some((g) => sgs.includes(g))) {
-            syncSet.add(x.id);
-            queue.push(x.id);
+      if (isSceneMaster) {
+        if (turnedOn) {
+          const keepSet = new Set([id, ...r.scene]);
+          for (const sid of r.scene) {
+            if (sid !== id && setToggleState(sid, true)) synced.push(sid);
+          }
+          const list = root.querySelector('#completion_prompt_manager_list');
+          const allLis = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
+          for (const li of allLis) {
+            const oid = li.dataset.pmIdentifier;
+            if (!oid || keepSet.has(oid)) continue;
+            if (li.classList.contains('jm120-sep') && !li.classList.contains('jm120-scene')) continue;
+            if (setToggleState(oid, false)) disabled.push(oid);
           }
         }
-      }
-      const sameSync = [...syncSet].filter((x) => x !== id);
-      for (const sid of sameSync) {
-        if (setToggleState(sid, turnedOn)) synced.push(sid);
-      }
-      if (turnedOn) {
-        const activeIds = syncSet;
-        const toDisable = new Set();
-        for (const aid of activeIds) {
-          const ar = items.get(aid);
-          if (!ar) continue;
-          const mgs = listOf(ar.mutex);
-          if (mgs.length) {
+      } else {
+        const syncSet = new Set([id]);
+        if (hasSync) {
+          const queue = [id];
+          while (queue.length) {
+            const cur = items.get(queue.shift());
+            const sgs = listOf(cur?.sync);
+            if (!sgs.length) continue;
             for (const x of config.rows) {
-              if (!activeIds.has(x.id) && listOf(x.mutex).some((g) => mgs.includes(g))) toDisable.add(x.id);
+              if (syncSet.has(x.id)) continue;
+              if (listOf(x.sync).some((g) => sgs.includes(g))) {
+                syncSet.add(x.id);
+                queue.push(x.id);
+              }
             }
           }
-          if (Array.isArray(ar.off)) {
-            for (const oid of ar.off) {
-              if (!activeIds.has(oid)) toDisable.add(oid);
-            }
-          }
-        }
-        const dq = [...toDisable];
-        while (dq.length) {
-          const dr = items.get(dq.shift());
-          const dsgs = listOf(dr?.sync);
-          if (!dsgs.length) continue;
-          for (const x of config.rows) {
-            if (!activeIds.has(x.id) && !toDisable.has(x.id) && listOf(x.sync).some((g) => dsgs.includes(g))) {
-              toDisable.add(x.id);
-              dq.push(x.id);
-            }
+          const sameSync = [...syncSet].filter((x) => x !== id);
+          for (const sid of sameSync) {
+            if (setToggleState(sid, turnedOn)) synced.push(sid);
           }
         }
-        for (const did of toDisable) {
-          if (setToggleState(did, false)) disabled.push(did);
+        if (turnedOn) {
+          const activeIds = syncSet;
+          const toDisable = new Set();
+          for (const aid of activeIds) {
+            const ar = items.get(aid);
+            if (!ar) continue;
+            const mgs = listOf(ar.mutex);
+            if (mgs.length) {
+              for (const x of config.rows) {
+                if (!activeIds.has(x.id) && listOf(x.mutex).some((g) => mgs.includes(g))) toDisable.add(x.id);
+              }
+            }
+            if (Array.isArray(ar.off)) {
+              for (const oid of ar.off) {
+                if (!activeIds.has(oid)) toDisable.add(oid);
+              }
+            }
+          }
+          const dq = [...toDisable];
+          while (dq.length) {
+            const dr = items.get(dq.shift());
+            const dsgs = listOf(dr?.sync);
+            if (!dsgs.length) continue;
+            for (const x of config.rows) {
+              if (!activeIds.has(x.id) && !toDisable.has(x.id) && listOf(x.sync).some((g) => dsgs.includes(g))) {
+                toDisable.add(x.id);
+                dq.push(x.id);
+              }
+            }
+          }
+          for (const did of toDisable) {
+            if (setToggleState(did, false)) disabled.push(did);
+          }
+        }
+        for (const m of sceneMasters) {
+          if (m.id === id) continue;
+          const inScene = m.scene.includes(id);
+          if ((turnedOn && !inScene) || (!turnedOn && inScene)) {
+            if (setToggleState(m.id, false)) disabled.push(m.id);
+          }
         }
       }
       if (previewRoot && typeof config.onRuleTrigger === 'function') {
@@ -825,7 +855,8 @@ export function mountLook(config, previewRoot) {
       tgl.classList.toggle('fa-toggle-off', !willBeOn);
       tgl.textContent = willBeOn ? '●' : '○';
       const r0 = items.get(id);
-      if (r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length)) applySwitchRules(id, willBeOn);
+      const hasAnyScene = config.rows.some((x) => Array.isArray(x.scene) && x.scene.length > 0);
+      if (hasAnyScene || (r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) applySwitchRules(id, willBeOn);
       else if (typeof config.onRuleTrigger === 'function') config.onRuleTrigger({ id, turnedOn: willBeOn, synced: [], disabled: [] });
     } else {
       setTimeout(() => applySwitchRules(id, willBeOn), 25);
@@ -844,7 +875,7 @@ const sections = {
   hide: ['hidden'],
   notes: ['note'],
   quick: ['quick'],
-  rules: ['mutex', 'sync', 'off'],
+  rules: ['mutex', 'sync', 'off', 'scene'],
 };
 const defaults = { style: true, group: true, hide: true, notes: true, quick: true, rules: true };
 const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v.trim()] : []);
@@ -866,10 +897,10 @@ function safeRow(raw) {
       const cleanG = [...new Set(asList(v).map((x) => String(x || '').trim().slice(0, 40)).filter(Boolean))];
       if (cleanG.length === 1) out[k] = cleanG[0];
       else if (cleanG.length > 1) out[k] = cleanG;
-    } else if (k === 'off') {
+    } else if (k === 'off' || k === 'scene') {
       if (Array.isArray(v)) {
-        const cleanOff = [...new Set(v.map((x) => String(x || '').trim()).filter((x) => x && x !== raw?.id))];
-        if (cleanOff.length) out.off = cleanOff;
+        const cleanArr = [...new Set(v.map((x) => String(x || '').trim()).filter((x) => x && x !== raw?.id))];
+        if (cleanArr.length) out[k] = cleanArr;
       }
     } else if (typeof v === 'string' && v.trim())
       out[k] = v.trim().slice(0, k === 'note' ? 240 : k === 'icon' ? 16 : 80);
@@ -890,7 +921,23 @@ export function computeToggleRules(w, id, turnedOn) {
   const r = items.get(id);
   const enable = new Set();
   const disable = new Set();
-  if (!r) return { enable: [], disable: [] };
+  const sceneMasters = look.rows.filter((x) => Array.isArray(x.scene) && x.scene.length > 0);
+  if (r && Array.isArray(r.scene) && r.scene.length > 0) {
+    if (turnedOn) {
+      const keepSet = new Set([id, ...r.scene]);
+      for (const sid of r.scene) if (sid !== id) enable.add(sid);
+      const ord = w?.data?.prompt_order?.[w.g]?.order || [];
+      for (const o of ord) {
+        const oid = o?.identifier;
+        if (!oid || keepSet.has(oid)) continue;
+        const or = items.get(oid);
+        if (or?.heading && !(Array.isArray(or.scene) && or.scene.length)) continue;
+        disable.add(oid);
+      }
+    }
+    return { enable: [...enable], disable: [...disable] };
+  }
+  if (!r && !sceneMasters.length) return { enable: [], disable: [] };
   const syncSet = new Set([id]);
   const q = [id];
   while (q.length) {
@@ -936,6 +983,11 @@ export function computeToggleRules(w, id, turnedOn) {
         }
       }
     }
+  }
+  for (const m of sceneMasters) {
+    if (m.id === id) continue;
+    const inScene = m.scene.includes(id);
+    if ((turnedOn && !inScene) || (!turnedOn && inScene)) disable.add(m.id);
   }
   return { enable: [...enable], disable: [...disable] };
 }
@@ -1853,6 +1905,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   }
 
   let rbMode = 'mutex';
+  let rbSceneMaster = '';
   let rbGroupName = '';
   const rbSelA = new Set();
   const rbSelB = new Set();
@@ -1917,14 +1970,26 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     if (rbMode === 'pair') {
       const a = rbSelA.size, b = rbSelB.size;
       btnEl.disabled = !a || !b;
+      btnEl.classList.remove('lk-need-name');
       btnEl.textContent = rbMutual
         ? `应用双向互相（${a} ⇄ ${b}）`
         : `应用定向关闭（${a} → ${b}）`;
+    } else if (rbMode === 'scene') {
+      const mId = rbSceneMaster || $('#rb-scene-master')?.value || '';
+      const cnt = [...rbSelA].filter((x) => x !== mId).length;
+      btnEl.disabled = !mId || !cnt;
+      btnEl.classList.remove('lk-need-name');
+      btnEl.textContent = mId
+        ? `保存一键方案「${rowLabel(mId)}」（含 ${cnt} 条）`
+        : `请先选择总开关条目（已选 ${cnt} 条）`;
     } else {
       const nm = rbGroupName.trim();
       const label = rbMode === 'mutex' ? '互斥组' : '联动组';
-      btnEl.disabled = !nm || !rbSelA.size;
-      btnEl.textContent = `加入${label}${nm ? '「' + nm + '」' : ''}（已选 ${rbSelA.size} 条）`;
+      btnEl.disabled = !rbSelA.size;
+      btnEl.classList.toggle('lk-need-name', !nm && rbSelA.size > 0);
+      btnEl.textContent = !nm && rbSelA.size > 0
+        ? `请先在上方填写${label}名再加入（已选 ${rbSelA.size} 条）`
+        : `加入${label}${nm ? '「' + nm + '」' : ''}（已选 ${rbSelA.size} 条）`;
     }
   }
 
@@ -1954,7 +2019,8 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         }
       }
     }
-    const totalCards = mutexMap.size + syncMap.size + mutualBySrc.size + oneWayBySrc.size;
+    const sceneRows = rows.filter((r) => Array.isArray(r.scene) && r.scene.length > 0);
+    const totalCards = mutexMap.size + syncMap.size + mutualBySrc.size + oneWayBySrc.size + sceneRows.length;
     const cnt = $('#lk-rc-count');
     if (cnt) cnt.textContent = (totalCards ? totalCards + ' 组规则' : '点击配置') + ' ▾';
 
@@ -1965,6 +2031,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
           <b>${title}</b>
           <input type="search" id="rb-search-${side}" placeholder="搜索条目名称/别名/分组…" value="${esc(side === 'a' ? rbSearchA : rbSearchB)}" autocomplete="off">
           <button type="button" data-rb-import="${side}" title="将左侧已勾选的条目直接带入">带入左侧(${ids.size})</button>
+          ${rbMode === 'scene' && side === 'a' ? '<button type="button" data-rb-import-enabled="a" title="一键带入当前预设里所有已开启的条目">带入已开启</button>' : ''}
           <button type="button" data-rb-clear="${side}">清空</button>
         </div>
         <div class="lk-off-chips" id="rb-chips-${side}"></div>
@@ -1972,16 +2039,30 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       </div>`;
 
     const builderHtml =
-      `<div class="lk-rc-tabs">
+      (() => {
+        if (rbMode === 'scene' && (!rbSceneMaster || !rows.some((x) => x.id === rbSceneMaster))) {
+          const singleSel = ids.size === 1 ? [...ids][0] : '';
+          rbSceneMaster = singleSel || sceneRows[0]?.id || rows.find((x) => /默认|开关|方案/.test(rowLabel(x.id)))?.id || rows[0]?.id || '';
+        }
+        return `<div class="lk-rc-tabs">
         <button type="button" data-rb-mode="mutex" class="${rbMode === 'mutex' ? 'on' : ''}">互斥组（单选）</button>
         <button type="button" data-rb-mode="sync" class="${rbMode === 'sync' ? 'on' : ''}">联动组（同开同关）</button>
         <button type="button" data-rb-mode="pair" class="${rbMode === 'pair' ? 'on' : ''}">1配多 / 双向互相</button>
+        <button type="button" data-rb-mode="scene" class="${rbMode === 'scene' ? 'on' : ''}">一键方案（总开关）</button>
       </div>` +
       (rbMode === 'pair'
         ? `${pickerBox('a', 'A 侧（开启这些条目时）')}
            <label class="lk-mutual-toggle"><input type="checkbox" id="rb-mutual" ${rbMutual ? 'checked' : ''}><span>⇄ 双向互相（开 A 关 B，开 B 也自动关 A）</span></label>
            ${pickerBox('b', rbMutual ? 'B 侧（与 A 侧互相关闭）' : 'B 侧（被自动关闭的条目）')}`
-        : `<div class="lk-gbuilder-row">
+        : rbMode === 'scene'
+        ? `<div class="lk-scene-row">
+             <label for="rb-scene-master">总开关条目</label>
+             <select id="rb-scene-master">${rows.map((x) => `<option value="${esc(x.id)}" ${x.id === rbSceneMaster ? 'selected' : ''}>${esc(rowLabel(x.id))}</option>`).join('')}</select>
+           </div>
+           <div class="lk-help">开启总开关时：下方所选条目全部开启，其余未选条目自动关闭。之后再开其他条目或关掉其中某条时，仅总开关自动熄灭，不影响其他条目与互斥组。</div>
+           ${pickerBox('a', '选择开启总开关时要保持开启的条目')}`
+        : '');
+      })() + (rbMode === 'pair' || rbMode === 'scene' ? '' : `<div class="lk-gbuilder-row">
              <input id="rb-gname" placeholder="${rbMode === 'mutex' ? '输入或点选互斥组名（支持同一条目属于多个组）' : '输入或点选联动组名（支持同一条目属于多个组）'}" maxlength="40" value="${esc(rbGroupName)}">
            </div>
            ${existingNames.length ? `<div class="lk-off-chips lk-existing-groups"><small>已有组：</small>${existingNames.map((n) => `<button type="button" class="lk-gchip ${rbGroupName === n ? 'on' : ''}" data-rb-usegroup="${esc(n)}">${esc(n)} (${(rbMode === 'mutex' ? mutexMap : syncMap).get(n).length})</button>`).join('')}</div>` : ''}
@@ -2013,13 +2094,22 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       )
       .join('');
 
+    const sceneCards = sceneRows
+      .map(
+        (r) =>
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-sc">一键方案</span><b>${esc(rowLabel(r.id))}</b><small>含 ${r.scene.length} 条</small><i></i><button type="button" data-rc-editscene="${esc(r.id)}" title="在上方编辑此方案包含的条目">编辑</button><button type="button" data-rc-selids="${esc([r.id, ...r.scene].join(','))}">选中</button><button type="button" data-rc-delscene="${esc(r.id)}" title="删除此一键方案">删方案</button></div>` +
+          `<div class="lk-off-chips lk-scene-chips">${r.scene.map((sid) => `<button type="button" class="lk-gchip" data-rc-remscene="${esc(r.id)}::${esc(sid)}" title="从此方案移除">${esc(rowLabel(sid))} ×</button>`).join('')}</div></div>`,
+      )
+      .join('');
+
     const summaryBar = totalCards
-      ? `<div class="lk-rc-summary"><b>已配置的规则</b><small>互斥组 ${mutexMap.size} · 联动组 ${syncMap.size} · 互相/关闭 ${mutualBySrc.size + oneWayBySrc.size}</small></div>`
-      : '<div class="lk-help">还没有规则。在上方搜索并多选条目即可创建互斥组、联动组或 1 配多 / 双向互相规则。</div>';
+      ? `<div class="lk-rc-summary"><b>已配置的规则</b><small>一键方案 ${sceneRows.length} · 互斥组 ${mutexMap.size} · 联动组 ${syncMap.size} · 互相/关闭 ${mutualBySrc.size + oneWayBySrc.size}</small></div>`
+      : '<div class="lk-help">还没有规则。在上方搜索并多选条目即可创建一键方案、互斥组、联动组或 1 配多 / 双向互相规则。</div>';
 
     host.innerHTML =
       `<div class="lk-gbuilder">${builderHtml}</div>` +
       summaryBar +
+      sceneCards +
       groupCards(mutexMap, 'mutex', '互斥', 'lk-tag-m') +
       groupCards(syncMap, 'sync', '联动', 'lk-tag-s') +
       mutualCards +
@@ -2383,6 +2473,52 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       if (inp) inp.value = rbGroupName;
       for (const b of $('#lk-rc').querySelectorAll('[data-rb-usegroup]')) b.classList.toggle('on', b.dataset.rbUsegroup === rbGroupName);
       updateRbSubmit();
+      return;
+    }
+    const impEnBtn = e.target.closest('[data-rb-import-enabled]');
+    if (impEnBtn) {
+      const side = impEnBtn.dataset.rbImportEnabled;
+      const sel = side === 'a' ? rbSelA : rbSelB;
+      const mId = rbSceneMaster || $('#rb-scene-master')?.value || '';
+      for (const r of rows) {
+        if (r.id === mId) continue;
+        if (enabled.get(r.id) && !isHeadingEntry(r)) sel.add(r.id);
+      }
+      renderPickerChips(side);
+      renderPickerList(side);
+      return;
+    }
+    const rcEditScene = e.target.closest('[data-rc-editscene]');
+    if (rcEditScene) {
+      const mid = rcEditScene.dataset.rcEditscene;
+      const mr = rows.find((x) => x.id === mid);
+      if (mr) {
+        rbMode = 'scene';
+        rbSceneMaster = mid;
+        rbSelA.clear();
+        for (const sid of mr.scene || []) rbSelA.add(sid);
+        renderRulesCenter();
+        const box = $('#rb-scene-master');
+        scrollBox(box?.closest('.look section'), box, false, true);
+      }
+      return;
+    }
+    const rcDelScene = e.target.closest('[data-rc-delscene]');
+    if (rcDelScene) {
+      const mr = rows.find((x) => x.id === rcDelScene.dataset.rcDelscene);
+      if (mr) { delete mr.scene; refresh(); }
+      return;
+    }
+    const rcRemScene = e.target.closest('[data-rc-remscene]');
+    if (rcRemScene) {
+      const [mid, ...rest] = rcRemScene.dataset.rcRemscene.split('::');
+      const sid = rest.join('::');
+      const mr = rows.find((x) => x.id === mid);
+      if (mr && Array.isArray(mr.scene)) {
+        mr.scene = mr.scene.filter((x) => x !== sid);
+        if (!mr.scene.length) delete mr.scene;
+        refresh();
+      }
       return;
     }
     const impBtn = e.target.closest('[data-rb-import]');
@@ -2778,6 +2914,16 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       return;
     }
     if (a === 'rbApply') {
+      if (rbMode === 'scene') {
+        const mid = rbSceneMaster || $('#rb-scene-master')?.value || '';
+        const mr = rows.find((x) => x.id === mid);
+        const list = [...rbSelA].filter((x) => x !== mid);
+        if (!mr || !list.length) return;
+        mr.scene = list;
+        rbSelA.clear();
+        refresh();
+        return;
+      }
       if (rbMode === 'pair') {
         if (!rbSelA.size || !rbSelB.size) return;
         for (const aid of rbSelA) {
@@ -2800,7 +2946,18 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         return;
       }
       const gname = rbGroupName.trim();
-      if (!gname || !rbSelA.size) return;
+      if (!rbSelA.size) return;
+      if (!gname) {
+        const inp = $('#rb-gname');
+        if (inp) {
+          inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          inp.focus();
+          inp.classList.remove('lk-pulse');
+          void inp.offsetWidth;
+          inp.classList.add('lk-pulse');
+        }
+        return;
+      }
       for (const rid of rbSelA) {
         const r = rows.find((x) => x.id === rid);
         if (r) addGroupToRow(r, rbMode, gname);
@@ -3002,6 +3159,11 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   $('.look').onchange = (e) => {
     if (e.target.id === 'look-noteMode') { look.noteMode = e.target.value; preview(); return; }
     if (e.target.id === 'look-noteAlign') { look.noteAlign = e.target.value; preview(); return; }
+    if (e.target.id === 'rb-scene-master') {
+      rbSceneMaster = e.target.value;
+      updateRbSubmit();
+      return;
+    }
     if (e.target.id === 'rb-mutual') {
       rbMutual = e.target.checked;
       renderRulesCenter();
