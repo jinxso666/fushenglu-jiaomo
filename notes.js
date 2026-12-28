@@ -2,17 +2,13 @@ import {uid,clone,by,sorted,textOf} from './engine.js';
 import {packed,readLook,writeLook,carriesLook} from './design.js';
 const field='jiaomo_editor_notes';
 const norm=p=>textOf(p).replace(/\r\n?/g,'\n');
-export const levels=['禁止改动','保留核心，可润色','可自由改写'];
-const legacyLevels={
- '逐字保留所选内容':'禁止改动',
- '保留核心，表达可改':'保留核心，可润色',
- '允许完善核心':'保留核心，可润色',
- '仅供参考，按需修改':'可自由改写',
- '允许替换或删除核心':'可自由改写',
-};
-export function normLevel(lv){return levels.includes(lv)?lv:(legacyLevels[lv]||levels[1]);}
+export const levels=['底层原理','核心规定','叙事规范','结构与格式','仅作参考'];
+export function normLevel(lv){const t=String(lv||'').trim();return t||levels[0];}
 export function book(d){
- if(d.margin)return d.margin;
+ if(d.margin){
+  for(const x of d.margin.list||[])if(x?.kind==='ai')x.level=normLevel(x.level);
+  return d.margin;
+ }
  const list=[];
  for(const [id,text] of Object.entries(d.notes||{}))if(text)list.push({key:uid(),id,text,kind:'private',base:norm(by(d.data,id))});
  try{
@@ -34,7 +30,8 @@ export function book(d){
   if(!item||typeof item.id!=='string'||typeof item.text!=='string')continue;
   list.push({id:item.id,key:uid(),text:item.text,kind:'ai',start:item.start,level:normLevel(item.level),quote:String(item.quote||''),base:norm(by(d.data,item.id))});
  }
- return d.margin={list,aliases:{}};
+ const brief=(ext?.version===1&&ext.brief&&typeof ext.brief==='object')?clone(ext.brief):{};
+ return d.margin={list,aliases:{},brief};
 }
 export function anchor(d,a){
  const p=by(d.data,a.id);
@@ -53,7 +50,9 @@ export function output(d,includeAI=false){
  const active=list.filter(a=>a.kind!=='private'&&!anchor(d,a).status);
  if(includeAI){
   const items=active.filter(a=>a.kind==='ai').map(a=>({id:a.id,text:a.text,quote:a.quote,level:a.level,start:anchor(d,a).start}));
-  if(items.length)(data.extensions??={})[field]={version:1,说明:'外部编辑指引。只约束标注的范围，正文与正式标题在 prompts 中按 identifier 对应。未标注内容可按本次任务修改。',items};
+  const briefObj=book(d).brief&&typeof book(d).brief==='object'?book(d).brief:{};
+  const hasBrief=Object.values(briefObj).some(v=>String(v||'').trim());
+  if(items.length||hasBrief)(data.extensions??={})[field]={version:1,说明:'外部编辑指引。只约束标注的范围，正文与正式标题在 prompts 中按 identifier 对应。未标注内容可按本次任务修改。',...(hasBrief?{brief:clone(briefObj)}:{}),items};
  }
  const explanations=active.filter(a=>a.kind==='public').map(a=>({...a,start:anchor(d,a).start}));
  if(explanations.length||carriesLook(data)){
@@ -74,9 +73,30 @@ export function output(d,includeAI=false){
  }
  return data;
 }
+export const BRIEF_FIELDS=[
+ ['purpose','预设用途','例如：RP 角色扮演 / 世界模拟 / 剧情推进'],
+ ['style','偏好的 RP 与互动风格','例如：{{user}} 作为其中一名参与者，{{char}} 扮演除 {{user}} 外所有人物，世界保持独立运行'],
+ ['model','目标运行模型','例如：Gemini 4n / Gemini 4 系列 / Claude'],
+ ['habits','模型常见惯性（需针对性规避）','例如：偏保守、喜欢强行点亮旧线索、爱当上帝视角剧透、过度迎合/媚 {{user}}、爱替 {{user}} 抢话'],
+ ['core','预设核心目标','例如：让模型更像真实人类、捋清容易混淆的逻辑边界、从底层原理解决问题'],
+ ['reject','明确拒绝 / 修改红线','例如：拒绝带歪模型、拒绝过度限制、拒绝不解决源头只针对个案打补丁、拒绝擅自文学美化'],
+ ['method','行文与修改原则','例如：从「是什么 → 为什么 → 怎么做」入手；表达简洁克制、直指底层逻辑'],
+ ['terms','专业词汇与宏规范','例如：统一使用 {{char}} / {{user}}，禁止出现「旁白」「小说」「读者」「作者」「扮演」等出戏词汇'],
+ ['extra','其他补充 / 本次修改重点','自由填写世界观前提、特殊约束或本次想重点优化的方向'],
+];
+export function formatBriefSection(brief){
+ if(!brief||typeof brief!=='object')return '';
+ const lines=[];
+ for(const [k,label] of BRIEF_FIELDS){
+  const v=String(brief[k]||'').trim();
+  if(v)lines.push('- **'+label+'**：'+v.replace(/\r\n?/g,'\n').replace(/\n+/g,' '));
+ }
+ return lines.length?('## 给修改 AI 的总纲与注意事项\n'+lines.join('\n')):'';
+}
 export function briefing(d,ids){
- const {list}=book(d);
- return ['# '+d.name+' · 外部编辑稿','请依据本次修改任务处理正文。正式标题用于定位。标注为「禁止改动」的范围必须逐字锁定；「保留核心，可润色」保留原意可优化表达；「可自由改写」可按本次任务重组或删改；未标注部分可正常处理。请将说明和批注留在正文之外。',...sorted(d.data,d.g).filter(p=>!p.marker&&(!ids||ids.has(p.identifier))).map(p=>{
+ const b=book(d), {list}=b;
+ const briefBlock=formatBriefSection(b.brief);
+ return ['# '+d.name+' · 外部编辑稿','请依据本次修改任务处理正文。正式标题用于定位。每条前的「编辑指引（定位标签）」说明该条目/选段的定位属性与作者要求，请严格按标签定位处理，不要擅自美化或偏离定位。请将说明和批注留在正文之外。',...(briefBlock?[briefBlock]:[]),...sorted(d.data,d.g).filter(p=>!p.marker&&(!ids||ids.has(p.identifier))).map(p=>{
  const a=list.filter(x=>x.kind==='ai'&&x.id===p.identifier&&!anchor(d,x).status);
  return ['## '+p.name,...a.map(x=>'编辑指引（'+x.level+'） '+(x.quote?'「'+x.quote+'」':'整条')+'\n'+x.text),'正文\n'+norm(p)].join('\n\n');
  })].join('\n\n');

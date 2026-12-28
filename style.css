@@ -4254,3 +4254,30 @@ input.inline-rename {
   #app .editWorkspace > #jmNotes .notes-rail-head { display: none; }
   #app .editWorkspace > #jmNotes .notes-bar { display: flex; }
 }
+
+/* v1.4.7 修复选文按钮左对齐防截断 & 增强高亮可见度 */
+#app #jmNotes .quoteBtn { display: block; width: 100%; text-align: left; justify-content: flex-start; padding: 3px 6px; margin: 4px 0; border-radius: 5px; background: color-mix(in srgb, var(--main) 7%, transparent); color: var(--fg); font-size: 12px; }
+#app #jmNotes .quoteBtn:hover { background: color-mix(in srgb, var(--main) 14%, transparent); }
+#app #noteMirror mark { background: rgba(222, 162, 40, .28); border-bottom: 2px solid rgba(203, 150, 59, .75); }
+#app #noteMirror mark[data-kind=public] { background: rgba(24, 175, 124, .24); border-bottom: 2px solid rgba(40, 155, 115, .75); }
+#app #noteMirror mark[data-kind=ai] { background: rgba(143, 98, 207, .24); border-bottom: 2px solid rgba(130, 88, 195, .75); }
+
+/* v1.4.8 标配快捷标签 + 自由搭配与自定义常用标签 */
+#app .nt-sec-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--main); margin-bottom: 6px; }
+#app .nt-sec-head i { flex: 1; }
+#app .nt-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+#app .nt-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--fg); cursor: pointer; }
+#app .nt-chip:hover { border-color: var(--main); }
+#app .nt-chip.on { background: color-mix(in srgb, var(--main) 14%, var(--paper)); border-color: var(--main); color: var(--main); font-weight: 600; }
+#app .nt-dot { width: 7px; height: 7px; border-radius: 50%; background: #cb963b; flex-shrink: 0; }
+#app .nt-dot[data-kind=ai] { background: #9c7ac6; }
+#app .nt-dot[data-kind=public] { background: #44a485; }
+#app .nt-custom-wrap { display: inline-flex; align-items: center; position: relative; }
+#app .nt-del { margin-left: -2px; padding: 0 4px; font-size: 12px; border: none; background: transparent; color: var(--muted); cursor: pointer; }
+#app .nt-del:hover { color: var(--danger, #c43); }
+#app .nt-free-box { margin: 4px 0 6px; padding: 6px 8px; border-radius: 8px; border: 1px dashed var(--line); background: color-mix(in srgb, var(--paper) 80%, var(--bg)); }
+#app .nt-free-box > summary { cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+#app .nt-free-body { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+#app .nt-combos { display: flex; flex-wrap: wrap; gap: 4px; }
+#app .nt-combo { padding: 2px 7px; font-size: 11.5px; border-radius: 6px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; }
+#app .nt-combo.on { background: var(--main); color: #fff; border-color: var(--main); }

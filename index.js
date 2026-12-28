@@ -990,7 +990,7 @@ function showNotes(){
    return '<article class="jmAnnotation" data-kind="'+a.kind+'"><div class="commentLabel">'+esc(commentKind[a.kind])+
    (a.kind==='ai'?' · '+esc(a.level):'')+
    (orphan?' · 原条目已移除':loc.status?' · '+esc(loc.status):'')+'</div>'+
-   (a.quote?button('toQuote',a.quote,'quoteBtn',a.key,'定位正文'):'')+
+   (a.quote?button('toQuote','「'+a.quote.replace(/\s+/g,' ')+'」','quoteBtn',a.key,'点击在左侧正文定位高亮'):'')+
    '<div class="commentText">'+esc(a.text)+'</div><div class="commentActs">'+
    extraActs+
    button('editComment','修改','plain',a.key)+
@@ -1009,60 +1009,170 @@ function showNotes(){
  noteObserver?.disconnect();
  noteObserver=new ResizeObserver(paintNotes);noteObserver.observe(el);paintNotes();
 }
+const DEFAULT_NOTE_PRESETS = [
+  { id: 'p_base', kind: 'ai', label: '底层原理', tip: '偏底层逻辑与第一性原理，不写死表面补丁' },
+  { id: 'p_rule', kind: 'ai', label: '核心规定', tip: '硬性规则与权限边界，不可弱化或偷换前提' },
+  { id: 'p_narr', kind: 'ai', label: '叙事规范', tip: '叙事视角、节奏与描写方式指引' },
+  { id: 'p_fmt',  kind: 'ai', label: '结构与格式', tip: '标签结构、输出格式或占位衔接' },
+  { id: 'p_ref',  kind: 'ai', label: '仅作参考', tip: '辅助说明，可随整体逻辑调整' },
+  { id: 'p_pub',  kind: 'public', label: '使用说明', tip: '给预设使用者看（不发给模型）' },
+  { id: 'p_priv', kind: 'private', label: '私人备忘', tip: '仅自己在本机可见，不写入预设' },
+];
+const COMBO_CHIPS = ['偏底层', '偏原理', '偏规定', '偏叙事', '边界红线', '不打补丁', '可重构', '暂定待改'];
 function editComment(a, forcedRange=null){
  if(!notesOpen){notesOpen=true;showNotes();}
  const host=$('#jmNotes');
  if(host)host.classList.add('is-open');
  const target=$('#notesWrite'),range=a||(forcedRange||currentQuote());
- const kind=a?.kind||S.lastNoteKind||'ai';
- const curLevel=a?.level&&levels.includes(a.level)?a.level:levels[1];
- target.innerHTML='<div class="commentEditor"><div class="bar wrap">'+
- sel('commentType',[['ai','给外部 AI（修改指令）'],['public','给使用者（酒馆说明）'],['private','给自己（私人备忘）']],kind)+
- sel('commentLevel',levels,curLevel)+
- '<i></i>'+button('cancelComment','取消','plain')+button('commitComment','保存','primary')+'</div>'+
- '<div id="commentHint"></div>'+
- '<div id="commentQuote">'+esc(range.quote?'标注选段 · 「'+range.quote.replace(/\s+/g,' ').slice(0,48)+(range.quote.length>48?'…':'')+'」':'标注范围 · 整条')+'</div>'+
- area('commentInput',a?.text||'',3)+'</div>';
- const explain=()=>{
-  const k=V('commentType');
-  const lvEl=$('#commentLevel');
-  lvEl.hidden=k!=='ai';
-  const lv=lvEl.value;
-  $('#commentHint').textContent={
-    private:'仅自己在本机可见，不写入预设。',
-    public:'显示给预设使用者看（不发给模型）。',
-    ai:'导出外部编辑稿或勾选携带时给外部 AI 看。'
-  }[k];
-  const inp=$('#commentInput');
-  if(inp){
-    inp.placeholder=(k==='ai'&&lv==='禁止改动')
-      ?'可留空（直接保存即锁定「禁止改动」），或补充说明原因…'
-      :k==='ai'?'写清楚希望 AI 怎么改、保留什么…'
-      :k==='public'?'写给预设使用者的说明（如怎么开关、注意事项）…'
-      :'写给自己的备忘…';
-  }
- };
- $('#commentType').onchange=explain;
- $('#commentLevel').onchange=explain;
- explain();
- $('#commentInput').focus({ preventScroll: true });
- $('[data-act=commitComment]').onclick=e=>{
-  e.stopPropagation();
-  const k=V('commentType');
-  const lv=k==='ai'?V('commentLevel'):undefined;
-  let text=V('commentInput').trim();
-  if(!text){
-    if(k==='ai'&&lv==='禁止改动')text='禁止改动';
-    else return toast('请填写标注内容');
-  }
-  S.lastNoteKind=k;
-  schedule();
-  changeBook('编辑标注',b=>{
-    const item={...range,key:a?.key||uid(),kind:k,text,level:lv,id:a?.id||w.id,base:a?.base??normText(pNow())};
-    if(a){if(!item.quote)item.base=normText(by(w.data,item.id));b.list[b.list.indexOf(a)]=item}else b.list.push(item);
+ if(!Array.isArray(S.notePresets))S.notePresets=[];
+ let curKind=a?.kind||S.lastNoteKind||'ai';
+ let curTag=a?.level||(curKind==='ai'?(S.lastNoteTag||'底层原理'):'');
+ const renderEditor=()=>{
+  const presetsHtml = DEFAULT_NOTE_PRESETS.map(p=>{
+    const active = curKind===p.kind && (p.kind!=='ai' || curTag===p.label);
+    return '<button type="button" class="nt-chip'+(active?' on':'')+'" data-nt-preset="'+esc(p.id)+'" title="'+esc(p.tip)+'">'+
+      '<span class="nt-dot" data-kind="'+p.kind+'"></span>'+esc(p.label)+'</button>';
+  }).join('');
+  const customHtml = S.notePresets.map((p,idx)=>{
+    const active = curKind===p.kind && (p.kind!=='ai' || curTag===p.label);
+    return '<span class="nt-custom-wrap"><button type="button" class="nt-chip'+(active?' on':'')+'" data-nt-custom="'+idx+'" title="'+esc(p.text||p.label)+'">'+
+      '<span class="nt-dot" data-kind="'+p.kind+'"></span>'+esc(p.label)+'</button>'+
+      '<button type="button" class="nt-del" data-nt-del="'+idx+'" title="删除此常用标签">×</button></span>';
+  }).join('');
+  const comboHtml = COMBO_CHIPS.map(c=>{
+    const parts = curTag.split(/\s*[·、,，]\s*/).filter(Boolean);
+    const active = parts.includes(c);
+    return '<button type="button" class="nt-combo'+(active?' on':'')+'" data-nt-combo="'+esc(c)+'">'+esc(c)+'</button>';
+  }).join('');
+  target.innerHTML='<div class="commentEditor">'+
+    '<div class="nt-sec-head"><span>一键选标配</span><i></i>'+button('cancelComment','取消','plain')+button('commitComment','保存','primary')+'</div>'+
+    '<div class="nt-chips">'+presetsHtml+customHtml+'</div>'+
+    '<details class="nt-free-box"'+(a&&!DEFAULT_NOTE_PRESETS.some(p=>p.kind===curKind&&p.label===curTag)?' open':'')+'>'+
+      '<summary>自由搭配 / 自定义常用标签</summary>'+
+      '<div class="nt-free-body">'+
+        '<div class="bar wrap">'+
+          sel('commentType',[['ai','给外部 AI'],['public','给使用者'],['private','给自己']],curKind)+
+          '<input id="commentTag" type="text" value="'+esc(curTag)+'" placeholder="自定义标签，如：底层原理 · 偏叙事" style="flex:1;min-width:120px" '+(curKind!=='ai'?'hidden':'')+'>'+
+        '</div>'+
+        '<div class="nt-combos"'+(curKind!=='ai'?' hidden':'')+'>'+comboHtml+'</div>'+
+        '<div class="bar wrap" style="margin-top:4px">'+
+          '<button type="button" class="plain" id="ntSavePreset" title="把当前「对象 + 标签 + 下方常用文案」存成一键按钮">＋ 存为常用标签</button>'+
+        '</div>'+
+      '</div>'+
+    '</details>'+
+    '<div id="commentHint"></div>'+
+    '<div id="commentQuote">'+esc(range.quote?'标注选段 · 「'+range.quote.replace(/\s+/g,' ').slice(0,48)+(range.quote.length>48?'…':'')+'」':'标注范围 · 整条')+'</div>'+
+    area('commentInput',a?.text||'',3)+'</div>';
+  const syncMeta=()=>{
+    $('#commentHint').textContent={
+      private:'给自己看 · 仅本机可见，不写入预设。',
+      public:'给使用者看 · 显示在酒馆条目说明里，不发给模型。',
+      ai:'给外部 AI · 定位标签：「'+(curTag||'底层原理')+'」，导出编辑稿或勾选携带时生效。'
+    }[curKind];
+    const inp=$('#commentInput');
+    if(inp){
+      inp.placeholder=curKind==='ai'
+        ?'补充具体要求（也可留空，直接用「'+(curTag||'底层原理')+'」作为标签保存）…'
+        :curKind==='public'?'写给预设使用者的说明…'
+        :'写给自己的备忘…';
+    }
+  };
+  syncMeta();
+  target.querySelectorAll('[data-nt-preset]').forEach(btn=>{
+    btn.onclick=(ev)=>{
+      ev.stopPropagation();
+      const p=DEFAULT_NOTE_PRESETS.find(x=>x.id===btn.dataset.ntPreset);
+      if(!p)return;
+      curKind=p.kind;
+      if(p.kind==='ai')curTag=p.label;
+      const keepText=V('commentInput');
+      renderEditor();
+      if($('#commentInput'))$('#commentInput').value=keepText;
+    };
   });
-  showNotes();sidebar();$('#editor').focus({ preventScroll: true });
+  target.querySelectorAll('[data-nt-custom]').forEach(btn=>{
+    btn.onclick=(ev)=>{
+      ev.stopPropagation();
+      const p=S.notePresets[Number(btn.dataset.ntCustom)];
+      if(!p)return;
+      curKind=p.kind;
+      if(p.kind==='ai')curTag=p.label;
+      const prevText=V('commentInput').trim();
+      renderEditor();
+      if($('#commentInput'))$('#commentInput').value=prevText||p.text||'';
+    };
+  });
+  target.querySelectorAll('[data-nt-del]').forEach(btn=>{
+    btn.onclick=(ev)=>{
+      ev.stopPropagation();
+      const idx=Number(btn.dataset.ntDel);
+      S.notePresets.splice(idx,1);
+      schedule();
+      const keepText=V('commentInput');
+      renderEditor();
+      if($('#commentInput'))$('#commentInput').value=keepText;
+      toast('已删除自定义常用标签');
+    };
+  });
+  target.querySelectorAll('[data-nt-combo]').forEach(btn=>{
+    btn.onclick=(ev)=>{
+      ev.stopPropagation();
+      const word=btn.dataset.ntCombo;
+      const parts=curTag.split(/\s*[·、,，]\s*/).filter(Boolean);
+      const i=parts.indexOf(word);
+      if(i>=0)parts.splice(i,1);else parts.push(word);
+      curTag=parts.join(' · ');
+      const tagInp=$('#commentTag');
+      if(tagInp)tagInp.value=curTag;
+      btn.classList.toggle('on',i<0);
+      syncMeta();
+    };
+  });
+  const typeSel=$('#commentType');
+  if(typeSel)typeSel.onchange=()=>{
+    curKind=typeSel.value;
+    if(curKind==='ai'&&!curTag)curTag='底层原理';
+    const keepText=V('commentInput');
+    renderEditor();
+    if($('#commentInput'))$('#commentInput').value=keepText;
+  };
+  const tagInp=$('#commentTag');
+  if(tagInp)tagInp.oninput=()=>{curTag=tagInp.value.trim();syncMeta();};
+  const savePreBtn=$('#ntSavePreset');
+  if(savePreBtn)savePreBtn.onclick=(ev)=>{
+    ev.stopPropagation();
+    const label=(curKind==='ai'?(V('commentTag').trim()||curTag):prompt('给这个常用标签起个短名字（如：开关提示、待办灵感）：',curKind==='public'?'使用说明':'私人备忘')?.trim());
+    if(!label)return toast('请先输入标签名称');
+    const tplText=V('commentInput').trim();
+    const exist=S.notePresets.find(x=>x.kind===curKind&&x.label===label);
+    if(exist)exist.text=tplText;
+    else S.notePresets.push({kind:curKind,label,text:tplText});
+    schedule();
+    renderEditor();
+    if($('#commentInput'))$('#commentInput').value=tplText;
+    toast('已存为常用标签「'+label+'」，下次一键即选');
+  };
+  $('[data-act=commitComment]').onclick=e=>{
+    e.stopPropagation();
+    const k=curKind;
+    const lv=k==='ai'?(V('commentTag').trim()||curTag||'底层原理'):undefined;
+    let text=V('commentInput').trim();
+    if(!text){
+      if(k==='ai'&&lv)text=lv;
+      else return toast('请填写标注内容');
+    }
+    S.lastNoteKind=k;
+    if(k==='ai')S.lastNoteTag=lv;
+    schedule();
+    changeBook('编辑标注',b=>{
+      const item={...range,key:a?.key||uid(),kind:k,text,level:lv,id:a?.id||w.id,base:a?.base??normText(pNow())};
+      if(a){if(!item.quote)item.base=normText(by(w.data,item.id));b.list[b.list.indexOf(a)]=item}else b.list.push(item);
+    });
+    showNotes();sidebar();$('#editor').focus({ preventScroll: true });
+  };
  };
+ renderEditor();
+ $('#commentInput')?.focus({ preventScroll: true });
 }
 const normText=p=>textOf(p).replace(/\r\n?/g,'\n');
 function noteOp(action,key){
@@ -1178,9 +1288,23 @@ function edit() {
     selFloat.style.top = top + 'px';
     selFloat.hidden = false;
   };
-  ed.addEventListener('mouseup', (ev) => setTimeout(() => updateSelFloat(ev), 0));
+  let draggingEd = false;
+  ed.addEventListener('pointerdown', () => {
+    draggingEd = true;
+    if (selFloat) selFloat.hidden = true;
+  });
+  const onGlobalUp = (ev) => {
+    if (!ed.isConnected) {
+      window.removeEventListener('pointerup', onGlobalUp, true);
+      return;
+    }
+    if (!draggingEd) return;
+    draggingEd = false;
+    setTimeout(() => updateSelFloat(ev), 0);
+  };
+  window.addEventListener('pointerup', onGlobalUp, true);
+  ed.addEventListener('select', () => updateSelFloat(null));
   ed.addEventListener('keyup', () => updateSelFloat(null));
-  ed.addEventListener('mousedown', () => { if (selFloat) selFloat.hidden = true; });
   if (selFloat) {
     selFloat.onmousedown = (ev) => ev.preventDefault();
     selFloat.onclick = (ev) => {
@@ -6865,7 +6989,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.6',
+    '设置 · 浮生录·校墨 1.4.8',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7256,7 +7380,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.6</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.8</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
