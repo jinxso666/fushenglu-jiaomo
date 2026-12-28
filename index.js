@@ -239,7 +239,7 @@ function pop(title, body, submit = null, ok = '确定', wide = false, risk=false
     const section=layer.firstElementChild;
     section.removeAttribute('aria-modal');section.setAttribute('role','region');
     section.querySelector('button').textContent=(reading||side)?'收起':'返回';
-    if(!section.querySelector('#guideSearch,#hintStyle')&&section.querySelector('.jmHelp,.lk-help')){
+    if(!section.querySelector('#guideSearch')){
       section.querySelector('.bar i').insertAdjacentHTML('afterend',button('toggleHints','隐藏说明','plain'));detailsMode()
     }
     if(!submit)section.lastElementChild.remove();
@@ -5180,12 +5180,22 @@ function replaceDialog() {
 }
 function safePreview(preview, source) {
   preview.replaceChildren();
-  // Only create a restricted set of elements. Never import HTML, URLs, attributes or event handlers.
   let parent = preview;
-  for (let token of source
-    .slice(0, 8000)
-    .split(/(<\/?(?:details|summary|div|p|b|br|span|strong|em|u|s)\b[^>]*>)/gi)) {
-    let tag = token.match(/^<(\/?)(details|summary|div|p|b|br|span|strong|em|u|s)\b[^>]*>$/i);
+  const tagPat = '(?:details|summary|div|p|b|br|hr|span|strong|em|u|s|section|header|footer|small|code|pre|ul|ol|li|table|tr|td|th)';
+  const splitRe = new RegExp(`(<\\/?${tagPat}\\b[^>]*>)`, 'gi');
+  const matchRe = new RegExp(`^<(\\/?)(${tagPat})\\b[^>]*>$`, 'i');
+  const allowedProps = new Set([
+    'background', 'background-color', 'background-size', 'background-position', 'color', 'opacity',
+    'padding', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
+    'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
+    'width', 'max-width', 'min-width', 'height', 'min-height', 'box-sizing', 'overflow',
+    'border', 'border-left', 'border-right', 'border-bottom', 'border-top', 'border-radius', 'border-bottom-left-radius',
+    'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-shadow', 'text-decoration',
+    'display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'gap', 'row-gap', 'column-gap',
+    'grid-template-columns', 'grid-column', 'white-space', 'box-shadow', 'cursor', 'backdrop-filter',
+  ]);
+  for (let token of String(source || '').slice(0, 16000).split(splitRe)) {
+    let tag = token.match(matchRe);
     if (!tag) {
       parent.append(document.createTextNode(token));
       continue;
@@ -5195,26 +5205,21 @@ function safePreview(preview, source) {
       continue;
     }
     let el = document.createElement(tag[2].toLowerCase());
-    const stAttr = token.match(/\bstyle\s*=\s*"([^"]*)"/i);
+    const stAttr = token.match(/\bstyle\s*=\s*"([^"]*)"/i) || token.match(/\bstyle\s*=\s*'([^']*)'/i);
     if (stAttr) {
-      const allowedProps = new Set([
-        'background', 'color', 'padding', 'padding-top', 'padding-bottom', 'margin', 'margin-bottom',
-        'border-radius', 'border-bottom-left-radius', 'font-size', 'display', 'white-space',
-        'border', 'border-left', 'border-bottom', 'border-top', 'font-family', 'line-height',
-        'text-align', 'font-weight', 'letter-spacing', 'box-shadow', 'cursor',
-      ]);
       for (const decl of stAttr[1].split(';')) {
         const ci = decl.indexOf(':');
         if (ci < 1) continue;
         const prop = decl.slice(0, ci).trim().toLowerCase();
         const val = decl.slice(ci + 1).trim();
-        if (!allowedProps.has(prop) || !val || /url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+        if (!allowedProps.has(prop) || !val || /expression\s*\(|javascript:/i.test(val)) continue;
+        if (/url\s*\(/i.test(val) && !/url\s*\(\s*['"]?(?:https?:|data:image\/)/i.test(val)) continue;
         el.style.setProperty(prop, val);
       }
     }
     if (el.tagName === 'DETAILS' && /^<details\s+open[ >]/i.test(token)) el.open = true;
     parent.append(el);
-    if (el.tagName !== 'BR') parent = el;
+    if (el.tagName !== 'BR' && el.tagName !== 'HR') parent = el;
   }
 }
 
@@ -5920,7 +5925,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.48',
+    '设置 · 浮生录·校墨 1.3.50',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -5971,6 +5976,7 @@ function settingsDialog() {
         <div class="jm-scheme-row">
           <select id="ui-scheme-pick" aria-label="选择已保存的校墨外观方案"></select>
           <button type="button" id="ui-scheme-apply">套用</button>
+          <button type="button" id="ui-scheme-update" title="用当前界面上的校墨外观设置覆盖更新所选方案">更新所选</button>
           <button type="button" id="ui-scheme-del" class="jm-btn-danger">删除</button>
         </div>
         <div class="jm-st-mini-acts">
@@ -6090,6 +6096,16 @@ function settingsDialog() {
       theme();
       schedule();
       toast(`已套用校墨外观方案「${item.name}」`);
+    };
+  }
+  if ($('#ui-scheme-update')) {
+    $('#ui-scheme-update').onclick = () => {
+      const id = $('#ui-scheme-pick')?.value;
+      const item = uiSchemes.list().find((x) => x.id === id);
+      if (!item) return toast('请先选择一个要更新的外观方案');
+      const saved = uiSchemes.save(item.name, readUiForm());
+      renderUiSchemes(saved.id);
+      toast(`已用当前外观设置更新方案「${item.name}」`);
     };
   }
   if ($('#ui-scheme-del')) {
@@ -6227,8 +6243,16 @@ function help() {
     ['另存、导出和覆盖','保存与导出默认建议下一个版本名，按需勾选同时导出、保存后切换。使用原名时按钮会明确标出覆盖。仅导出不会改动酒馆。'
     ],
     [
-      '新手正则和回复美化',
-      '先框选文字，点正则选折叠或隐藏。要处理内容会变化的标签，选标签名，点「替换本组目标」。点「美化样式」可挑选配色。预览满意后添加到草稿。A、B 表示不同目标组。选 B 后点「加入本组」共用效果，或「另建一组」单独设置。美化可同时折叠，下方可查看正则、替换代码或复制规则。宏按类别查找，示例可改参数。仅影响 AI 回复显示。',
+      '状态栏美化（零代码）',
+      '专门美化 AI 回复里的 <status> / <timebar> 等状态栏标签：支持 16 款模板、底色与文字透明度、背景图、卡片宽高与居中/左右摆放、分字分段与按行独立对齐配色、折叠收纳。支持导入别人的整份预设 .json（只提取状态栏美化，不改你的条目）或直接粘贴 HTML；可保存/更新自己的自定义方案。点「保存美化正则到预设」只保存皮肤正则不碰条目标签规则；如需同步模板文字或新建状态栏条目，可在右侧下方折叠区精准替换 <标签> 块或选位置新建条目。',
+    ],
+    [
+      '正则工坊（新手向 & 常见场景建议）',
+      '正则用于自动隐藏、折叠、替换或清理聊天文本。常见搭配：1）AI 露出 <think> 思维链 → 选隐藏/折叠 + 勾「AI 回复 + 仅影响聊天显示」；2）正文外露 <content>/<story> 标签 → 选「去除外层标签」；3）旧楼层状态栏占屏或费 Token → 高级限制「最小深度」填 1，省屏幕选折叠+仅影响显示，省 Token 选隐藏+仅影响发给 AI；4）多余空行、注释或固定口癖 → 用快捷按钮或「固定文字」替换/删除；5）美化状态栏卡片 → 直接去「状态栏美化」。只勾「仅影响聊天显示」绝不改动真实记录，随时可停用还原。',
+    ],
+    [
+      '校墨内部外观与隐藏说明',
+      '在顶部「设置 → 外观与阅读」可调整校墨自身主题、字号、行距、字体、目录宽度和自定义配色，并支持保存/更新外观方案及二次确认「一键还原校墨默认外观」。任意功能页顶栏的「隐藏说明 / 显示说明」按钮可一键控制全部内嵌说明文字的显示与隐藏（不影响本使用说明页面）。',
     ],
     [
       '归档、移除与备份',
@@ -6248,7 +6272,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.48</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.50</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(

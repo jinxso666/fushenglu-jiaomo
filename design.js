@@ -1091,6 +1091,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
        <div class="jm-scheme-row">
          <select id="lk-scheme-pick" aria-label="选择已保存的美化方案"></select>
          <button type="button" data-look="applyScheme">套用</button>
+         <button type="button" data-look="updateScheme" title="用当前条目美化覆盖更新所选方案">更新所选</button>
          <button type="button" data-look="delScheme" class="jm-btn-danger">删除</button>
        </div>
        <div class="jm-st-mini-acts">
@@ -2765,6 +2766,16 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       } catch (err) {
         toast(err.message || '保存失败');
       }
+      return;
+    }
+    if (a === 'updateScheme') {
+      if (!schemes) return;
+      const id = $('#lk-scheme-pick')?.value;
+      const item = schemes.list().find((x) => x.id === id);
+      if (!item) return toast('请先选择一个要更新的方案');
+      const saved = schemes.save(item.name, snapshotLookScheme());
+      renderLookSchemes(saved.id);
+      toast(`已用当前全部更改更新美化方案「${item.name}」`);
       return;
     }
     if (a === 'applyScheme') {

@@ -3678,3 +3678,48 @@ input.inline-rename {
     margin-right: 0;
   }
 }
+
+.jm-line-cfg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: var(--bg);
+  margin-top: 5px;
+}
+.jm-line-cfg small {
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 34px;
+}
+.jm-line-cfg select,
+.jm-line-cfg input[type="text"] {
+  font-size: 12px;
+  padding: 3px 6px;
+  min-width: 0;
+}
+.jm-line-cfg label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+#app[data-hints=off] .modal:not(:has(#guideSearch)) .note,
+#app[data-hints=off] .lk-help {
+  display: none !important;
+}
+
+.jm-rx-guide {
+  margin-top: 6px;
+}
+.jm-rx-guide-body p {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg);
+}
+.jm-rx-guide-body p:last-child {
+  margin-bottom: 0;
+}

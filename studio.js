@@ -1,4 +1,4 @@
-import { uid, clone } from './engine.js';
+import { uid, clone, sorted } from './engine.js';
 
 function escRegex(s) {
   return String(s || '').replace(/[.*+?^$()|[\]{}\\/]/g, '\\$&').replace(/\r?\n/g, '\\r?\\n');
@@ -11,6 +11,18 @@ function escHtml(s) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll('$', '&#36;');
+}
+
+function hexToRgba(hex, alpha = 1) {
+  const a = Math.max(0, Math.min(1, Number.isFinite(+alpha) ? +alpha : 1));
+  const m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return hex || 'transparent';
+  if (a >= 0.995) return '#' + m[1];
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r},${g},${b},${a.toFixed(2)})`;
 }
 
 function scanTags(w, pNow, textOf) {
@@ -49,6 +61,7 @@ function ensureRegexArray(data) {
 }
 
 function confirmTwoStep(btn, key, ackText, origText, hintText, toast) {
+  if (!btn) return false;
   if (btn.dataset.ack !== key) {
     btn.dataset.ack = key;
     btn.classList.add('jm-btn-danger-ack');
@@ -79,7 +92,7 @@ export function regexStudio(w, deps) {
   const picked = getEditorSelection($).trim();
 
   const state = {
-    editId: '', // '' = 新建，非空 = 编辑已有规则 id
+    editId: '',
     name: '',
     disabled: false,
     targetMode: picked && !/^<[\w\u3400-\u9fff:.-]+>/.test(picked) ? 'literal' : 'tag',
@@ -173,9 +186,32 @@ export function regexStudio(w, deps) {
     return Array.isArray(arr) ? arr : [];
   }
 
+  function syncRxFromDom() {
+    if ($('#rx-name')) state.name = $('#rx-name').value;
+    if ($('#rx-disabled')) state.disabled = $('#rx-disabled').checked;
+    if ($('#rx-tag-name')) state.tagName = $('#rx-tag-name').value;
+    if ($('#rx-dstart')) state.delimStart = $('#rx-dstart').value;
+    if ($('#rx-dend')) state.delimEnd = $('#rx-dend').value;
+    if ($('#rx-lit')) state.literal = $('#rx-lit').value;
+    if ($('#rx-icase')) state.ignoreCase = $('#rx-icase').checked;
+    if ($('#rx-raw-find')) state.rawFind = $('#rx-raw-find').value;
+    if ($('#rx-raw-flags')) state.rawFlags = $('#rx-raw-flags').value;
+    if ($('#rx-caption')) state.caption = $('#rx-caption').value;
+    if ($('#rx-rep-text')) state.replaceText = $('#rx-rep-text').value;
+    if ($('#rx-prefix')) state.prefix = $('#rx-prefix').value;
+    if ($('#rx-suffix')) state.suffix = $('#rx-suffix').value;
+    if ($('#rx-custom-rep')) state.customReplace = $('#rx-custom-rep').value;
+    if ($('#rx-mdOnly')) state.markdownOnly = $('#rx-mdOnly').checked;
+    if ($('#rx-prOnly')) state.promptOnly = $('#rx-prOnly').checked;
+    if ($('#rx-onEdit')) state.runOnEdit = $('#rx-onEdit').checked;
+    if ($('#rx-minD')) state.minDepth = $('#rx-minD').value;
+    if ($('#rx-maxD')) state.maxDepth = $('#rx-maxD').value;
+    if ($('#rx-trims')) state.trimStrings = $('#rx-trims').value;
+  }
+
   function buildRule(forceNewId = false) {
     let findRegex = '';
-    let flags = state.ignoreCase ? 'gi' : 'g';
+    const flags = state.ignoreCase ? 'gi' : 'g';
     if (state.targetMode === 'tag') {
       const tn = (state.tagName || '').trim().replace(/^<|>$/g, '');
       if (!tn) throw Error('请填写或选择一个标签名（如 think / status）');
@@ -270,34 +306,48 @@ export function regexStudio(w, deps) {
 
   function makeDemoText() {
     if (state.targetMode === 'tag') {
-      const tn = (state.tagName || 'think').trim();
-      const body = tags.get(tn) || '这是一段位于标签内的测试内容。\n第二行示例文字。';
-      return `正文前的一句话。\n<${tn}>\n${body}\n</${tn}>\n正文后的一句话。`;
+      const tn = (state.tagName || 'think').trim() || 'think';
+      const inner = tags.get(tn) || '这里是标签内的示例正文内容。\n第二行内容示例。';
+      return `正文开头一段话。\n<${tn}>\n${inner}\n</${tn}>\n正文结尾一段话。`;
     }
     if (state.targetMode === 'delim') {
-      return `普通正文开始。\n${state.delimStart}这里是定界符包裹的内容示例${state.delimEnd}\n普通正文结束。`;
+      return `正文开头。\n${state.delimStart || '【'}这里是成对符号包裹的示例文字${state.delimEnd || '】'}\n正文结尾。`;
     }
     if (state.targetMode === 'literal') {
-      return `前面文字 ${state.literal || '示例文字'} 后面文字。`;
+      return `前文示例。${state.literal || '需要处理的固定文字'}。后文示例。`;
     }
-    return `第一段正文。\n\n\n\n<think>这里是思考过程示例</think>\n第二段正文。`;
+    return `正文第一行。\n\n\n\n<think>这里是思考过程示例</think>\n正文第二行。`;
   }
 
   pop(
     '正则工坊',
     `<div class="jm-studio" id="jm-rx-studio">
       <div class="jm-st-left">
+        <div class="lk-help">
+          正则相当于给酒馆装一个「自动文本处理小助手」：在文字显示到屏幕上（或发给 AI）前，自动帮你隐藏、折叠、替换或清理指定内容。左侧配规则，右侧输入示例实时核对效果。
+          <details class="lk-fold lk-subfold jm-rx-guide">
+            <summary><span>新手速查：什么情况需要用正则？怎么搭配勾选？</span><small>7 个常见场景 ▾</small></summary>
+            <div class="lk-fold-body jm-rx-guide-body">
+              <p><b>1. AI 回复里冒出一大段 &lt;think&gt; / &lt;thinking&gt; 思考过程，占屏又出戏</b><br>建议：点下方快捷按钮「隐藏思维链」或「折叠思考过程」，勾 <b>AI 回复 + 仅影响聊天显示</b>。</p>
+              <p><b>2. 正文外面露出一对 &lt;content&gt; / &lt;story&gt; 等多余尖括号标签</b><br>建议：匹配目标选 <b>语义标签</b> 填标签名 → 处理方式选 <b>去除外层标签</b> → 勾 <b>AI 回复 + 仅影响聊天显示</b>，画面立刻只留正文。</p>
+              <p><b>3. 想把状态栏 / 好感栏（如 &lt;status&gt; / &lt;timebar&gt;）做成好看卡片</b><br>建议：直接去 <b>「状态栏美化」</b> 选模板调样式（本质也是自动生成正则），不用在这里手写代码。</p>
+              <p><b>4. 长对话里旧楼层的状态栏或思维链越积越多，占屏或浪费 Token</b><br>建议：展开「高级限制」，把 <b>最小深度</b> 填 <code>1</code>（最新一条保留，倒数第 2 条起生效）：想省屏幕选 <b>折叠 + 仅影响聊天显示</b>；想省 Token 选 <b>隐藏整段 + 仅影响发给 AI</b>。</p>
+              <p><b>5. AI 爱输出多余空行、HTML 注释 &lt;!-- ... --&gt; 或固定口癖/错字</b><br>建议：空行和注释直接点下方快捷按钮；固定口癖选 <b>固定文字</b> → <b>替换为指定文字</b>（留空即删除）。</p>
+              <p><b>6. 想把旁白、心声、系统提示（如 【…】）折叠或独立分段</b><br>建议：选 <b>成对符号</b> 填前后符号 → 选 <b>折叠</b> 或 <b>独立成段</b> → 勾 <b>AI 回复 + 仅影响聊天显示</b>。</p>
+              <p><b>7. 怕配错把聊天搞坏？</b><br>建议：先在右侧贴一段真实 AI 回复，看到「✓ 命中」且预览满意再保存。只勾 <b>仅影响聊天显示</b> 时<b>绝不改动真实聊天记录</b>，随时停用或删除即可还原。</p>
+            </div>
+          </details>
+        </div>
         <div class="lk-box">
           <div class="lk-box-head">
-            <b>规则管理与导出</b>
+            <b>当前编辑的正则规则</b>
             <div class="jm-st-mini-acts">
-              <button type="button" data-rx="exportOne" title="将当前编辑的规则导出为标准酒馆正则 .json 文件">导出本条 .json</button>
-              <button type="button" data-rx="exportAll" title="将本预设已保存的全部正则打包导出为 .json">导出全部正则</button>
+              <button type="button" data-rx="exportAll" title="导出当前预设里已保存的全部正则规则为合集 .json">导出全部正则 .json</button>
             </div>
           </div>
-          <div class="lk-gbuilder-row">
-            <select id="rx-existing" aria-label="新建或选择已有正则规则"></select>
-            <button type="button" data-rx="delRule" id="rx-del-btn" title="删除当前选中的已有规则">删除</button>
+          <div class="lk-pair">
+            <select id="rx-existing" aria-label="选择新建或编辑已有正则"></select>
+            <button type="button" data-rx="delRule" id="rx-del-btn" class="jm-btn-danger" hidden>删除规则</button>
           </div>
           <div class="lk-pair">
             <input id="rx-name" placeholder="规则名称（留空则自动命名）" maxlength="60">
@@ -309,11 +359,12 @@ export function regexStudio(w, deps) {
           <div class="lk-box-head"><b>我的正则方案</b><small id="rx-scheme-count">跨预设复用</small></div>
           <div class="jm-scheme-row">
             <input id="rx-scheme-name" placeholder="给当前正则配置起个名（如：隐藏思维链）" maxlength="48">
-            <button type="button" data-rx="saveScheme" class="soft">存为方案</button>
+            <button type="button" data-rx="saveScheme" class="soft">存为新方案</button>
           </div>
           <div class="jm-scheme-row">
             <select id="rx-scheme-pick" aria-label="选择已保存的正则方案"></select>
             <button type="button" data-rx="applyScheme">套用</button>
+            <button type="button" data-rx="updateScheme" title="用当前配置覆盖更新所选方案">更新所选</button>
             <button type="button" data-rx="delScheme" class="jm-btn-danger">删除</button>
           </div>
         </div>
@@ -326,13 +377,16 @@ export function regexStudio(w, deps) {
         </div>
 
         <div class="lk-box">
-          <div class="lk-box-head"><b>2. 处理方式与作用范围</b><small>怎么处理 + 用在哪里</small></div>
+          <div class="lk-box-head"><b>2. 处理方式与生效范围</b><small>怎么处理 + 用在哪里</small></div>
           <div class="lk-styles" id="rx-actions"></div>
           <small id="rx-action-help" class="lk-help"></small>
           <div id="rx-action-fields"></div>
-          <div class="lk-sublabel">作用位置（酒馆正则）</div>
+          <div class="lk-sublabel">作用位置（这条正则去扫描哪里的文字）</div>
           <div class="lk-checks" id="rx-placements"></div>
+          <div class="lk-help">• <b>AI 回复</b>：处理模型说的话（隐藏思维链、折叠标签、美化状态栏最常用）。<br>• <b>用户消息</b>：处理你自己发出的消息。<br>• <b>世界书</b>：处理注入给 AI 的世界书词条。<br>• <b>斜杠命令</b>：处理酒馆斜杠命令（如 /echo）输出的文本。</div>
+          <div class="lk-sublabel">生效方式（只改屏幕显示，还是改发给 AI 的内容）</div>
           <div class="lk-checks" id="rx-flags"></div>
+          <div class="lk-help">• <b>仅影响聊天显示</b>（推荐）：只在你看屏幕时生效，不改发给 AI 的原文（隐藏思维链、美化状态栏必勾）。<br>• <b>仅影响发给 AI</b>：屏幕照常显示，只在发送给 AI 前悄悄删改（适合省 Token）。<br>• <b>编辑消息时生效</b>：手动编辑历史消息并保存时，也重新执行这条正则。</div>
           <details class="lk-fold lk-subfold">
             <summary><span>高级限制（深度与剔除文字）</span><small>可选 ▾</small></summary>
             <div class="lk-fold-body">
@@ -340,7 +394,9 @@ export function regexStudio(w, deps) {
                 <input id="rx-minD" type="number" placeholder="最小深度 minDepth（留空不限）">
                 <input id="rx-maxD" type="number" placeholder="最大深度 maxDepth（留空不限）">
               </div>
+              <div class="lk-help"><b>深度说明</b>：按倒数楼层计算，<code>0</code> = 最新一条消息，<code>1</code> = 倒数第 2 条，留空 = 全部楼层生效。例如最小深度填 <code>1</code>，可让最新回复保持展开，旧楼层自动折叠。</div>
               <textarea id="rx-trims" rows="2" placeholder="剔除字符串（每行一条，匹配后会先去掉这些字）"></textarea>
+              <div class="lk-help"><b>剔除字符串</b>：在执行替换前，先把匹配片段里包含的指定字词删掉（每行填一个词，不需要留空）。</div>
             </div>
           </details>
         </div>
@@ -373,10 +429,11 @@ export function regexStudio(w, deps) {
             </div>
           </details>
           <div class="jm-st-savebar">
-            <button type="button" data-rx="save" id="rx-save-btn" class="primary">新建保存到预设</button>
-            <button type="button" data-rx="saveAsNew" id="rx-save-new-btn" hidden>另存为新规则</button>
-            <button type="button" data-rx="exportOne">导出 .json</button>
+            <button type="button" data-rx="save" id="rx-save-btn" class="primary">保存正则到预设</button>
+            <button type="button" data-rx="saveAsNew" id="rx-save-new-btn" hidden>另存为新正则</button>
+            <button type="button" data-rx="exportOne" title="仅导出当前正在编辑的这一条正则">导出当前正则 .json</button>
           </div>
+          <div class="lk-help">保存到当前预设草稿的正则列表后，点主界面右上角「保存与导出」即可写入酒馆生效。</div>
         </div>
       </div>
     </div>`,
@@ -391,18 +448,17 @@ export function regexStudio(w, deps) {
 
   function renderControls() {
     const saved = getSavedRules();
-    const selEl = $('#rx-existing');
-    selEl.innerHTML =
-      `<option value="">＋ 新建正则规则（当前已有 ${saved.length} 条）</option>` +
+    $('#rx-existing').innerHTML =
+      `<option value="">＋ 新建正则规则（当前预设已有 ${saved.length} 条）</option>` +
       saved
         .map(
           (r, i) =>
-            `<option value="${esc(r.id)}" ${state.editId === r.id ? 'selected' : ''}>编辑已有：${esc(r.scriptName || '规则 ' + (i + 1))}${r.disabled ? '（已停用）' : ''}</option>`,
+            `<option value="${esc(r.id)}" ${state.editId === r.id ? 'selected' : ''}>${r.disabled ? '[停用] ' : ''}${esc(r.scriptName || '规则 ' + (i + 1))}</option>`,
         )
         .join('');
-    $('#rx-del-btn').disabled = !state.editId;
+    $('#rx-del-btn').hidden = !state.editId;
     $('#rx-name').value = state.name;
-    $('#rx-disabled').checked = !!state.disabled;
+    $('#rx-disabled').checked = state.disabled;
 
     $('#rx-quick-bar').innerHTML = quickPresets
       .map((q, i) => `<button type="button" data-rx-qp="${i}">${esc(q.label)}</button>`)
@@ -410,68 +466,72 @@ export function regexStudio(w, deps) {
 
     $('#rx-tmodes').innerHTML = [
       ['tag', '语义标签 <tag>'],
-      ['delim', '首尾定界符'],
-      ['literal', '指定文字'],
+      ['delim', '成对符号 【…】'],
+      ['literal', '固定文字'],
       ['custom', '自定义正则'],
     ]
-      .map(([k, t]) => `<button type="button" data-rx-tm="${k}" class="${state.targetMode === k ? 'on' : ''}">${esc(t)}</button>`)
+      .map(([k, t]) => `<button type="button" data-rx-tm="${k}" class="${state.targetMode === k ? 'on' : ''}">${t}</button>`)
       .join('');
 
     const tf = $('#rx-target-fields');
     if (state.targetMode === 'tag') {
       const tagOpts = [...tags.keys()]
-        .map((t) => `<option value="${esc(t)}" ${state.tagName === t ? 'selected' : ''}>&lt;${esc(t)}&gt; … &lt;/${esc(t)}&gt;</option>`)
+        .map((t) => `<option value="${esc(t)}" ${state.tagName === t ? 'selected' : ''}>&lt;${esc(t)}&gt;</option>`)
         .join('');
       tf.innerHTML =
-        (tagOpts
-          ? `<select id="rx-tag-pick" aria-label="从预设已有标签中选择"><option value="">从预设扫描到的标签选择（${tags.size} 个）</option>${tagOpts}</select>`
-          : '') +
-        `<div class="lk-pair"><input id="rx-tag-name" value="${esc(state.tagName)}" placeholder="输入标签名，如 think / status / summary"><label class="lk-check"><input type="checkbox" id="rx-icase" ${state.ignoreCase ? 'checked' : ''}><span>忽略大小写</span></label></div>`;
+        `<div class="lk-pair"><select id="rx-tag-pick" aria-label="从预设已有标签选择"><option value="">从当前预设选标签（共 ${tags.size} 个）</option>${tagOpts}</select><input id="rx-tag-name" value="${esc(state.tagName)}" placeholder="或直接输入标签名，如 think"></div>` +
+        `<label class="lk-check"><input type="checkbox" id="rx-icase" ${state.ignoreCase ? 'checked' : ''}><span>忽略大小写（同时匹配 &lt;Think&gt;）</span></label>`;
     } else if (state.targetMode === 'delim') {
-      tf.innerHTML = `<div class="lk-pair"><input id="rx-dstart" value="${esc(state.delimStart)}" placeholder="开始标记（如 【 或 <!--）"><input id="rx-dend" value="${esc(state.delimEnd)}" placeholder="结束标记（如 】 或 -->）"></div>`;
+      tf.innerHTML =
+        `<div class="lk-pair"><input id="rx-dstart" value="${esc(state.delimStart)}" placeholder="开始符号，如 【 或 <!--"><input id="rx-dend" value="${esc(state.delimEnd)}" placeholder="结束符号，如 】 或 -->"></div>` +
+        `<label class="lk-check"><input type="checkbox" id="rx-icase" ${state.ignoreCase ? 'checked' : ''}><span>忽略大小写</span></label>`;
     } else if (state.targetMode === 'literal') {
-      tf.innerHTML = `<textarea id="rx-lit" rows="2" placeholder="输入要匹配的原样文字，或点右侧「读取正文选区」">${esc(state.literal)}</textarea><label class="lk-check"><input type="checkbox" id="rx-icase" ${state.ignoreCase ? 'checked' : ''}><span>忽略大小写</span></label>`;
+      tf.innerHTML =
+        `<input id="rx-lit" value="${esc(state.literal)}" placeholder="输入要精确查找的文字片段">` +
+        `<label class="lk-check"><input type="checkbox" id="rx-icase" ${state.ignoreCase ? 'checked' : ''}><span>忽略大小写</span></label>`;
     } else {
-      tf.innerHTML = `<div class="lk-pair"><input id="rx-raw-find" value="${esc(state.rawFind)}" placeholder="正则主体（如 <think>([\\s\\S]*?)</think>）"><input id="rx-raw-flags" value="${esc(state.rawFlags)}" placeholder="标志位，如 g / gi" style="max-width:96px"></div>`;
+      tf.innerHTML =
+        `<div class="lk-pair"><input id="rx-raw-find" value="${esc(state.rawFind)}" placeholder="正则主体或 /pattern/flags"><input id="rx-raw-flags" value="${esc(state.rawFlags)}" placeholder="标志如 gi" style="max-width:90px"></div>` +
+        `<div class="lk-help">可直接粘贴完整的 <code>/表达式/gi</code>，也可以左侧填表达式主体、右侧填标志（g=全部匹配，i=忽略大小写，m=多行）。</div>`;
     }
 
     $('#rx-actions').innerHTML = Object.entries(actionMeta)
-      .map(([k, [t]]) => `<button type="button" data-rx-act="${k}" class="${state.action === k ? 'on' : ''}">${esc(t)}</button>`)
+      .map(([k, [t]]) => `<button type="button" data-rx-act="${k}" class="${state.action === k ? 'on' : ''}">${t}</button>`)
       .join('');
     $('#rx-action-help').textContent = actionMeta[state.action]?.[1] || '';
 
     const af = $('#rx-action-fields');
     if (state.action === 'fold' || state.action === 'opened') {
-      af.innerHTML = `<input id="rx-caption" value="${esc(state.caption)}" placeholder="折叠栏标题（如：点击查看思考过程）">`;
+      af.innerHTML = `<input id="rx-caption" value="${esc(state.caption)}" placeholder="折叠条上显示的标题，如：点击查看思考过程">`;
     } else if (state.action === 'replace') {
-      af.innerHTML = `<input id="rx-rep-text" value="${esc(state.replaceText)}" placeholder="替换为的文字（如：［已折叠］）">`;
+      af.innerHTML = `<input id="rx-rep-text" value="${esc(state.replaceText)}" placeholder="替换后的文字（留空则相当于删除）">`;
     } else if (state.action === 'wrap') {
-      af.innerHTML = `<div class="lk-pair"><input id="rx-prefix" value="${esc(state.prefix)}" placeholder="前缀（如 「）"><input id="rx-suffix" value="${esc(state.suffix)}" placeholder="后缀（如 」）"></div>`;
+      af.innerHTML = `<div class="lk-pair"><input id="rx-prefix" value="${esc(state.prefix)}" placeholder="前缀"><input id="rx-suffix" value="${esc(state.suffix)}" placeholder="后缀"></div>`;
     } else if (state.action === 'custom') {
-      af.innerHTML = `<textarea id="rx-custom-rep" rows="3" placeholder="自定义替换内容，可用 $1 引用括号捕获内容">${esc(state.customReplace)}</textarea>`;
+      af.innerHTML = `<textarea id="rx-custom-rep" rows="3" placeholder="替换模板（$1 表示第一个捕获组，$& 表示整段匹配）">${esc(state.customReplace)}</textarea>`;
     } else {
       af.innerHTML = '';
     }
 
     $('#rx-placements').innerHTML = [
-      [2, 'AI 回复'],
-      [1, '用户消息'],
-      [5, '世界书'],
-      [3, '斜杠命令'],
+      [2, 'AI 回复', '处理 AI 模型发出来的回复（最常用）'],
+      [1, '用户消息', '处理你自己发送的消息'],
+      [5, '世界书', '处理注入的世界书词条'],
+      [3, '斜杠命令', '处理酒馆斜杠命令产生的文本'],
     ]
-      .map(([n, t]) => `<label><input type="checkbox" data-rx-pl="${n}" ${state.placement.includes(n) ? 'checked' : ''}>${t}</label>`)
+      .map(([n, t, tip]) => `<label title="${tip}"><input type="checkbox" data-rx-pl="${n}" ${state.placement.includes(n) ? 'checked' : ''}>${t}</label>`)
       .join('');
 
     $('#rx-flags').innerHTML =
-      `<label><input type="checkbox" id="rx-mdOnly" ${state.markdownOnly ? 'checked' : ''}>仅影响聊天显示</label>` +
-      `<label><input type="checkbox" id="rx-prOnly" ${state.promptOnly ? 'checked' : ''}>仅影响发给 AI</label>` +
-      `<label><input type="checkbox" id="rx-onEdit" ${state.runOnEdit ? 'checked' : ''}>编辑消息时生效</label>`;
+      `<label title="只改变你在屏幕上看到的样式，不改发给 AI 的上下文"><input type="checkbox" id="rx-mdOnly" ${state.markdownOnly ? 'checked' : ''}>仅影响聊天显示</label>` +
+      `<label title="屏幕上原样显示，只在发送给 AI 前做删改"><input type="checkbox" id="rx-prOnly" ${state.promptOnly ? 'checked' : ''}>仅影响发给 AI</label>` +
+      `<label title="手动编辑历史消息并保存时重新执行此正则"><input type="checkbox" id="rx-onEdit" ${state.runOnEdit ? 'checked' : ''}>编辑消息时生效</label>`;
 
     $('#rx-minD').value = state.minDepth;
     $('#rx-maxD').value = state.maxDepth;
     $('#rx-trims').value = state.trimStrings;
 
-    $('#rx-save-btn').textContent = state.editId ? '覆盖更新此规则' : '新建保存到预设';
+    $('#rx-save-btn').textContent = state.editId ? '覆盖更新此正则' : '保存正则到预设';
     $('#rx-save-new-btn').hidden = !state.editId;
   }
 
@@ -494,6 +554,17 @@ export function regexStudio(w, deps) {
       $('#rx-hits').className = 'jm-hit-err';
       $('#rx-preview').textContent = '';
     }
+  }
+
+  function renderRxSchemes(selectId = '') {
+    const sel = $('#rx-scheme-pick');
+    const cnt = $('#rx-scheme-count');
+    if (!sel) return;
+    const list = schemes?.list?.() || [];
+    if (cnt) cnt.textContent = list.length ? `已存 ${list.length} 套` : '跨预设复用';
+    sel.innerHTML = list.length
+      ? list.map((x) => `<option value="${esc(x.id)}" ${selectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+      : '<option value="">暂无已存方案</option>';
   }
 
   root.onclick = (e) => {
@@ -544,7 +615,7 @@ export function regexStudio(w, deps) {
       } else if (cmd === 'exportOne') {
         const r = buildRule();
         download((r.scriptName || 'regex-rule') + '.json', JSON.stringify(r, null, 2));
-        toast('已导出标准酒馆正则 .json');
+        toast('已导出当前单条酒馆正则 .json');
       } else if (cmd === 'exportAll') {
         const all = getSavedRules();
         if (!all.length) return toast('当前预设还没有保存的正则规则');
@@ -552,13 +623,23 @@ export function regexStudio(w, deps) {
         toast(`已导出全部 ${all.length} 条正则规则`);
       } else if (cmd === 'saveScheme') {
         if (!schemes) return;
+        syncRxFromDom();
         const inp = $('#rx-scheme-name');
         const nm = (inp?.value || '').trim() || (state.name || '').trim() || '正则方案 · ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-        const snap = { ...state, editId: '', placement: [...state.placement] };
+        const snap = { ...clone(state), editId: '' };
         const saved = schemes.save(nm, snap);
         if (inp) inp.value = '';
         renderRxSchemes(saved.id);
         toast(`已保存正则方案「${saved.name}」`);
+      } else if (cmd === 'updateScheme') {
+        if (!schemes) return;
+        syncRxFromDom();
+        const id = $('#rx-scheme-pick')?.value;
+        const item = schemes.list().find((x) => x.id === id);
+        if (!item) return toast('请先选择一个要更新的正则方案');
+        const saved = schemes.save(item.name, { ...clone(state), editId: '' });
+        renderRxSchemes(saved.id);
+        toast(`已用当前配置更新正则方案「${item.name}」`);
       } else if (cmd === 'applyScheme') {
         const id = $('#rx-scheme-pick')?.value;
         const item = (schemes?.list?.() || []).find((x) => x.id === id);
@@ -582,29 +663,40 @@ export function regexStudio(w, deps) {
         const btn = e.target.closest('[data-rx]');
         if (!confirmTwoStep(btn, state.editId, '确认删除？', '删除规则', '再次点击从当前预设草稿删除此正则规则', toast)) return;
         const delId = state.editId;
-        transact('删除正则规则', (data) => {
-          const arr = ensureRegexArray(data);
-          const idx = arr.findIndex((x) => x.id === delId);
-          if (idx >= 0) arr.splice(idx, 1);
-        }, w, true);
+        transact(
+          '删除正则规则',
+          (data) => {
+            const arr = ensureRegexArray(data);
+            const idx = arr.findIndex((x) => x.id === delId);
+            if (idx >= 0) arr.splice(idx, 1);
+          },
+          w,
+          true,
+        );
         state.editId = '';
         state.name = '';
         renderControls();
         updatePreview();
         toast('已从预设草稿删除该正则');
       } else if (cmd === 'save' || cmd === 'saveAsNew') {
+        syncRxFromDom();
         const forceNew = cmd === 'saveAsNew';
         const rule = buildRule(forceNew);
-        transact(forceNew || !state.editId ? '新建正则规则' : '更新正则规则', (data) => {
-          const arr = ensureRegexArray(data);
-          const idx = arr.findIndex((x) => x.id === rule.id);
-          if (idx < 0) arr.push(rule);
-          else arr[idx] = rule;
-        }, w, true);
+        transact(
+          forceNew || !state.editId ? '新建正则规则' : '更新正则规则',
+          (data) => {
+            const arr = ensureRegexArray(data);
+            const idx = arr.findIndex((x) => x.id === rule.id);
+            if (idx < 0) arr.push(rule);
+            else arr[idx] = rule;
+          },
+          w,
+          true,
+        );
         state.editId = rule.id;
         state.name = rule.scriptName;
         renderControls();
-        toast(forceNew ? '已另存为新正则规则' : '已保存到预设草稿（点右上角「保存与导出」写入酒馆）');
+        toast(forceNew ? '已另存为新正则规则' : '已保存到预设草稿（点主界面右上角「保存与导出」写入酒馆）');
       }
     } catch (err) {
       warn(err);
@@ -668,16 +760,6 @@ export function regexStudio(w, deps) {
     updatePreview();
   };
 
-  function renderRxSchemes(selectId = '') {
-    const sel = $('#rx-scheme-pick');
-    const cnt = $('#rx-scheme-count');
-    if (!sel) return;
-    const list = schemes?.list?.() || [];
-    if (cnt) cnt.textContent = list.length ? `已存 ${list.length} 套` : '跨预设复用';
-    sel.innerHTML = list.length
-      ? list.map((x) => `<option value="${esc(x.id)}" ${selectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
-      : '<option value="">暂无已存方案</option>';
-  }
   renderRxSchemes();
   renderControls();
   $('#rx-sample').value = makeDemoText();
@@ -685,29 +767,29 @@ export function regexStudio(w, deps) {
 }
 
 // ============================================================================
-// 2. 状态栏与回复美化 (Status Bar & Reply Studio) — 零代码可视化款式与效果工坊
+// 2. 状态栏美化 (Status Bar Studio) — 零代码可视化款式、分字分段排版、导入与条目精准同步
 // ============================================================================
 const STATUS_PRESETS = [
   // 古风雅韵
-  { id: 'bamboo', group: '古风雅韵', name: '竹青信息栏', bg: '#e6f2ea', fg: '#204231', accent: '#488a68', border: 'left', radius: 10, pad: 14, shadow: 'soft', font: 'serif', size: 14, align: 'left', lh: '1.7', header: false, headerIcon: '🎋', headerText: '当前状态' },
-  { id: 'ink', group: '古风雅韵', name: '水墨题签', bg: '#f5f4ee', fg: '#2f352e', accent: '#566951', border: 'left', radius: 4, pad: 12, shadow: 'none', font: 'serif', size: 14, align: 'left', lh: '1.8', header: false, headerIcon: '🪶', headerText: '浮生记事' },
-  { id: 'xuan', group: '古风雅韵', name: '宣纸信笺', bg: '#faf4e8', fg: '#4a3d2d', accent: '#b89462', border: 'double', radius: 6, pad: 16, shadow: 'soft', font: 'kai', size: 15, align: 'left', lh: '1.9', header: true, headerIcon: '📜', headerText: '见字如晤' },
-  { id: 'gilt', group: '古风雅韵', name: '鎏金玉牌', bg: '#1e1b18', fg: '#efe2c6', accent: '#c9a252', border: 'solid', radius: 8, pad: 14, shadow: 'glow', font: 'serif', size: 14, align: 'center', lh: '1.7', header: true, headerIcon: '✦', headerText: '时空状态' },
-  { id: 'rouge', group: '古风雅韵', name: '胭脂折扇', bg: '#fbf0f2', fg: '#5e2c36', accent: '#c7687c', border: 'top', radius: 10, pad: 14, shadow: 'soft', font: 'serif', size: 14, align: 'left', lh: '1.7', header: true, headerIcon: '🌸', headerText: '心绪档案' },
+  { id: 'bamboo', group: '古风雅韵', name: '竹青信息栏', bg: '#e6f2ea', fg: '#204231', accent: '#488a68', border: 'left', radius: 10, pad: 14, shadow: 'soft', font: 'serif', size: 14, align: 'left', lh: '1.7', header: false, headerIcon: '🎋', headerText: '当前状态', orn: '' },
+  { id: 'ink', group: '古风雅韵', name: '水墨题签', bg: '#f5f4ee', fg: '#2f352e', accent: '#566951', border: 'left', radius: 4, pad: 12, shadow: 'none', font: 'serif', size: 14, align: 'left', lh: '1.8', header: false, headerIcon: '🪶', headerText: '浮生记事', orn: '' },
+  { id: 'xuan', group: '古风雅韵', name: '宣纸信笺', bg: '#faf4e8', fg: '#4a3d2d', accent: '#b89462', border: 'double', radius: 6, pad: 16, shadow: 'soft', font: 'kai', size: 15, align: 'left', lh: '1.9', header: true, headerIcon: '📜', headerText: '见字如晤', orn: 'bracket' },
+  { id: 'gilt', group: '古风雅韵', name: '鎏金玉牌', bg: '#1e1b18', fg: '#efe2c6', accent: '#c9a252', border: 'solid', radius: 8, pad: 14, shadow: 'glow', font: 'serif', size: 14, align: 'center', lh: '1.7', header: true, headerIcon: '✦', headerText: '时空状态', orn: 'star' },
+  { id: 'rouge', group: '古风雅韵', name: '胭脂折扇', bg: '#fbf0f2', fg: '#5e2c36', accent: '#c7687c', border: 'top', radius: 10, pad: 14, shadow: 'soft', font: 'serif', size: 14, align: 'left', lh: '1.7', header: true, headerIcon: '🌸', headerText: '心绪档案', orn: 'flower' },
   // 现代卡片
-  { id: 'paper', group: '现代卡片', name: '暖色便笺', bg: '#fff3dd', fg: '#6b3e1e', accent: '#d49a45', border: 'dashed', radius: 8, pad: 14, shadow: 'soft', font: 'sans', size: 14, align: 'left', lh: '1.6', header: false, headerIcon: '📌', headerText: '便笺' },
-  { id: 'glass', group: '现代卡片', name: '磨砂玻璃', bg: '#eef4fa', fg: '#233447', accent: '#688ec4', border: 'solid', radius: 14, pad: 14, shadow: 'card', font: 'sans', size: 14, align: 'left', lh: '1.6', header: true, headerIcon: '🫧', headerText: '状态栏' },
-  { id: 'mint', group: '现代卡片', name: '清风薄荷', bg: '#e9f7f4', fg: '#1b4d46', accent: '#4aa896', border: 'top', radius: 12, pad: 14, shadow: 'soft', font: 'sans', size: 14, align: 'left', lh: '1.6', header: true, headerIcon: '🌿', headerText: '场景记录' },
-  { id: 'lilac', group: '现代卡片', name: '柔雾紫笺', bg: '#f3effb', fg: '#43305e', accent: '#9a78c9', border: 'left', radius: 12, pad: 14, shadow: 'soft', font: 'sans', size: 14, align: 'left', lh: '1.6', header: false, headerIcon: '🌙', headerText: '记忆碎片' },
-  { id: 'clean', group: '现代卡片', name: '极简留白', bg: '#ffffff', fg: '#2b3036', accent: '#9aa3ad', border: 'solid', radius: 8, pad: 12, shadow: 'none', font: 'sans', size: 14, align: 'left', lh: '1.6', header: false, headerIcon: '◈', headerText: '信息' },
+  { id: 'paper', group: '现代卡片', name: '暖色便笺', bg: '#fff3dd', fg: '#6b3e1e', accent: '#d49a45', border: 'dashed', radius: 8, pad: 14, shadow: 'soft', font: 'sans', size: 14, align: 'left', lh: '1.6', header: false, headerIcon: '📌', headerText: '便笺', orn: '' },
+  { id: 'glass', group: '现代卡片', name: '磨砂玻璃', bg: '#eef4fa', fg: '#233447', accent: '#688ec4', border: 'solid', radius: 14, pad: 14, shadow: 'card', font: 'sans', size: 14, align: 'left', lh: '1.6', header: true, headerIcon: '🫧', headerText: '状态栏', orn: '' },
+  { id: 'mint', group: '现代卡片', name: '清风薄荷', bg: '#e9f7f4', fg: '#1b4d46', accent: '#4aa896', border: 'top', radius: 12, pad: 14, shadow: 'soft', font: 'sans', size: 14, align: 'left', lh: '1.6', header: true, headerIcon: '🌿', headerText: '场景记录', orn: '' },
+  { id: 'lilac', group: '现代卡片', name: '柔雾紫笺', bg: '#f3effb', fg: '#43305e', accent: '#9a78c9', border: 'left', radius: 12, pad: 14, shadow: 'soft', font: 'sans', size: 14, align: 'left', lh: '1.6', header: false, headerIcon: '🌙', headerText: '记忆碎片', orn: '' },
+  { id: 'clean', group: '现代卡片', name: '极简留白', bg: '#ffffff', fg: '#2b3036', accent: '#9aa3ad', border: 'solid', radius: 8, pad: 12, shadow: 'none', font: 'sans', size: 14, align: 'left', lh: '1.6', header: false, headerIcon: '◈', headerText: '信息', orn: '' },
   // 深色 / 赛博
-  { id: 'night', group: '深色赛博', name: '夜间深蓝', bg: '#1b2633', fg: '#e4effa', accent: '#6898d4', border: 'solid', radius: 12, pad: 14, shadow: 'card', font: 'sans', size: 14, align: 'left', lh: '1.7', header: true, headerIcon: '🌙', headerText: '状态面板' },
-  { id: 'obsidian', group: '深色赛博', name: '暗金玄黑', bg: '#17171a', fg: '#e8e2d5', accent: '#d8b467', border: 'left', radius: 8, pad: 14, shadow: 'card', font: 'serif', size: 14, align: 'left', lh: '1.7', header: true, headerIcon: '❖', headerText: '人物档案' },
-  { id: 'cyber', group: '深色赛博', name: '霓虹终端', bg: '#121824', fg: '#d6f5ff', accent: '#38d9e8', border: 'glow', radius: 8, pad: 14, shadow: 'glow', font: 'mono', size: 13, align: 'left', lh: '1.6', header: true, headerIcon: '⚡', headerText: 'SYSTEM STATUS' },
-  { id: 'star', group: '深色赛博', name: '星夜微光', bg: '#1e1b2e', fg: '#ebe6ff', accent: '#a785d6', border: 'glow', radius: 12, pad: 14, shadow: 'glow', font: 'sans', size: 14, align: 'center', lh: '1.7', header: true, headerIcon: '✨', headerText: '星海纪事' },
-  // 状态 / 特殊
-  { id: 'topbar', group: '状态专用', name: '顶部状态栏', bg: '#1f2b27', fg: '#e6f2ec', accent: '#5fb896', border: 'top', radius: 10, pad: 12, shadow: 'card', font: 'sans', size: 13, align: 'left', lh: '1.6', header: true, headerIcon: '📍', headerText: '时间 · 地点 · 状态' },
-  { id: 'scroll', group: '状态专用', name: '双线卷轴', bg: '#f6f0e2', fg: '#3e3325', accent: '#9e7e4f', border: 'double', radius: 4, pad: 14, shadow: 'none', font: 'serif', size: 14, align: 'center', lh: '1.8', header: true, headerIcon: '✦', headerText: '卷首提要' },
+  { id: 'night', group: '深色赛博', name: '夜间深蓝', bg: '#1b2633', fg: '#e4effa', accent: '#6898d4', border: 'solid', radius: 12, pad: 14, shadow: 'card', font: 'sans', size: 14, align: 'left', lh: '1.7', header: true, headerIcon: '🌙', headerText: '状态面板', orn: '' },
+  { id: 'obsidian', group: '深色赛博', name: '暗金玄黑', bg: '#17171a', fg: '#e8e2d5', accent: '#d8b467', border: 'left', radius: 8, pad: 14, shadow: 'card', font: 'serif', size: 14, align: 'left', lh: '1.7', header: true, headerIcon: '❖', headerText: '人物档案', orn: 'diamond' },
+  { id: 'cyber', group: '深色赛博', name: '霓虹终端', bg: '#121824', fg: '#d6f5ff', accent: '#38d9e8', border: 'glow', radius: 8, pad: 14, shadow: 'glow', font: 'mono', size: 13, align: 'left', lh: '1.6', header: true, headerIcon: '⚡', headerText: 'SYSTEM STATUS', orn: '' },
+  { id: 'star', group: '深色赛博', name: '星夜微光', bg: '#1e1b2e', fg: '#ebe6ff', accent: '#a785d6', border: 'glow', radius: 12, pad: 14, shadow: 'glow', font: 'sans', size: 14, align: 'center', lh: '1.7', header: true, headerIcon: '✨', headerText: '星海纪事', orn: 'star' },
+  // 状态专用
+  { id: 'topbar', group: '状态专用', name: '顶部状态栏', bg: '#1f2b27', fg: '#e6f2ec', accent: '#5fb896', border: 'top', radius: 10, pad: 12, shadow: 'card', font: 'sans', size: 13, align: 'left', lh: '1.6', header: true, headerIcon: '📍', headerText: '时间 · 地点 · 状态', orn: '' },
+  { id: 'scroll', group: '状态专用', name: '双线卷轴', bg: '#f6f0e2', fg: '#3e3325', accent: '#9e7e4f', border: 'double', radius: 4, pad: 14, shadow: 'none', font: 'serif', size: 14, align: 'center', lh: '1.8', header: true, headerIcon: '✦', headerText: '卷首提要', orn: 'line' },
 ];
 
 const COLOR_CHIPS = [
@@ -721,82 +803,304 @@ const COLOR_CHIPS = [
   ['赛博', '#121824', '#d6f5ff', '#38d9e8'],
 ];
 
+const ORN_MAP = {
+  '': ['', ''],
+  star: ['✦ ', ' ✦'],
+  diamond: ['❖ ', ' ❖'],
+  flower: ['❀ ', ' ❀'],
+  bracket: ['「 ', ' 」'],
+  line: ['── ', ' ──'],
+};
+
 const DEMO_SAMPLES = {
   timebar: '时间：玄昭十五年七月十七日 · 子时\n地点：听泉轩 · 廊下薄雾\n人物状态：衣衫微湿｜警觉度 65%｜好感度 42',
   affection: '【角色状态】沈清晏\n当前情绪：表面冷静，眼底藏着探究\n好感度：68 / 100（暗生情愫）\n随身物品：青玉佩、折扇、半封未拆的密信',
-  story: '檐角雨滴顺着青瓦滑落，灯影在窗纸上微微摇曳。他垂眸看着案上摊开的旧笺，指尖轻轻摩挲过泛黄的边角。',
+  story: '檐角雨滴顺着青瓦滑落，灯影在窗纸上微微摇曳。\n他垂眸看着案上摊开的旧笺，指尖轻轻摩挲过泛黄的边角。',
 };
+
+function defaultLineStyles() {
+  return [
+    { align: '', color: '', scale: '1', bold: false },
+    { align: '', color: '', scale: '1', bold: false },
+    { align: '', color: '', scale: '1', bold: false },
+    { align: '', color: '', scale: '1', bold: false },
+  ];
+}
+
+function parseHexFromStyle(str, prop) {
+  const m = String(str || '').match(new RegExp(prop + '\\s*:\\s*(#[0-9a-f]{6})', 'i'));
+  return m ? m[1] : '';
+}
 
 export function statusStudio(w, deps) {
   const { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes = null } = deps;
   const tags = scanTags(w, pNow, textOf);
   const preferredTag = ['status', 'timebar', 'state', 'statusbar', 'info', 'summary'].find((t) => tags.has(t)) || tags.keys().next().value || 'status';
 
+  const basePreset = STATUS_PRESETS.find((x) => x.id === 'topbar');
   const st = {
-    editId: '', // '' = 新建，非空 = 替换已有规则
+    editId: '',
     name: '',
     tagName: preferredTag,
-    presetId: 'topbar',
-    ...clone(STATUS_PRESETS.find((x) => x.id === 'topbar')),
+    presetId: basePreset.id,
+    bg: basePreset.bg,
+    fg: basePreset.fg,
+    accent: basePreset.accent,
+    bgAlpha: 1,
+    textAlpha: 1,
+    bgImg: '',
+    bgDim: 0.45,
+    border: basePreset.border,
+    radius: basePreset.radius,
+    pad: basePreset.pad,
+    shadow: basePreset.shadow,
+    widthPct: 100,
+    minHeight: 0,
+    boxAlign: 'center', // left | center | right
+    font: basePreset.font,
+    size: basePreset.size,
+    align: basePreset.align,
+    lh: basePreset.lh,
+    letterSpacing: 0,
+    bold: false,
+    italic: false,
+    glowText: false,
+    header: basePreset.header,
+    headerIcon: basePreset.headerIcon,
+    headerText: basePreset.headerText,
+    orn: basePreset.orn || '',
+    layoutMode: 'flow', // flow | cards | grid2
+    lineGap: 4,
+    lineDivider: 'none', // none | dashed | solid
+    firstLineAccent: false,
+    perLineOn: false,
+    lineStyles: defaultLineStyles(),
     foldMode: 'none', // none | closed | open
     foldTitle: '点击展开状态栏',
-    previewBg: 'dark', // dark | light
+    customHtmlMode: false,
+    customHtml: '',
+    previewBg: 'dark',
   };
+
+  let importedCandidates = []; // 导入整份预设/正则合集时的候选规则
 
   function getSavedRules() {
     const arr = w.data?.extensions?.regex_scripts;
     return Array.isArray(arr) ? arr : [];
   }
 
-  function buildCardHtml(innerVal) {
+  function applyPresetValues(p) {
+    st.presetId = p.id;
+    st.customHtmlMode = false;
+    st.bg = p.bg;
+    st.fg = p.fg;
+    st.accent = p.accent;
+    st.bgAlpha = 1;
+    st.textAlpha = 1;
+    st.border = p.border;
+    st.radius = p.radius;
+    st.pad = p.pad;
+    st.shadow = p.shadow;
+    st.font = p.font;
+    st.size = p.size;
+    st.align = p.align;
+    st.lh = p.lh;
+    st.header = !!p.header;
+    st.headerIcon = p.headerIcon || '';
+    st.headerText = p.headerText || '';
+    st.orn = p.orn || '';
+  }
+
+  function syncStFromDom() {
+    if ($('#st-tag-name')) st.tagName = $('#st-tag-name').value;
+    if ($('#st-rule-name')) st.name = $('#st-rule-name').value;
+    if ($('#st-bg')) st.bg = $('#st-bg').value;
+    if ($('#st-fg')) st.fg = $('#st-fg').value;
+    if ($('#st-accent')) st.accent = $('#st-accent').value;
+    if ($('#st-bg-alpha')) st.bgAlpha = (+$('#st-bg-alpha').value || 100) / 100;
+    if ($('#st-fg-alpha')) st.textAlpha = (+$('#st-fg-alpha').value || 100) / 100;
+    if ($('#st-bg-url') && $('#st-bg-url').value.trim()) st.bgImg = $('#st-bg-url').value.trim();
+    if ($('#st-bg-dim')) st.bgDim = (+$('#st-bg-dim').value || 45) / 100;
+    if ($('#st-border')) st.border = $('#st-border').value;
+    if ($('#st-shadow')) st.shadow = $('#st-shadow').value;
+    if ($('#st-radius')) st.radius = +$('#st-radius').value;
+    if ($('#st-pad')) st.pad = +$('#st-pad').value;
+    if ($('#st-width')) st.widthPct = +$('#st-width').value;
+    if ($('#st-minh')) st.minHeight = +$('#st-minh').value;
+    if ($('#st-box-align')) st.boxAlign = $('#st-box-align').value;
+    if ($('#st-font')) st.font = $('#st-font').value;
+    if ($('#st-align')) st.align = $('#st-align').value;
+    if ($('#st-size')) st.size = +$('#st-size').value;
+    if ($('#st-lh')) st.lh = $('#st-lh').value;
+    if ($('#st-ls')) st.letterSpacing = +$('#st-ls').value;
+    if ($('#st-bold')) st.bold = $('#st-bold').checked;
+    if ($('#st-italic')) st.italic = $('#st-italic').checked;
+    if ($('#st-glowtxt')) st.glowText = $('#st-glowtxt').checked;
+    if ($('#st-header')) st.header = $('#st-header').checked;
+    if ($('#st-hicon')) st.headerIcon = $('#st-hicon').value;
+    if ($('#st-htext')) st.headerText = $('#st-htext').value;
+    if ($('#st-orn')) st.orn = $('#st-orn').value;
+    if ($('#st-layout-mode')) st.layoutMode = $('#st-layout-mode').value;
+    if ($('#st-line-gap')) st.lineGap = +$('#st-line-gap').value;
+    if ($('#st-line-div')) st.lineDivider = $('#st-line-div').value;
+    if ($('#st-first-acc')) st.firstLineAccent = $('#st-first-acc').checked;
+    if ($('#st-perline-on')) st.perLineOn = $('#st-perline-on').checked;
+    if ($('#st-fold')) st.foldMode = $('#st-fold').value;
+    if ($('#st-ftitle')) st.foldTitle = $('#st-ftitle').value;
+    if ($('#st-custom-mode')) st.customHtmlMode = $('#st-custom-mode').checked;
+    if ($('#st-custom-html')) st.customHtml = $('#st-custom-html').value;
+    for (let i = 0; i < 4; i++) {
+      const ls = st.lineStyles[i];
+      if (!ls) continue;
+      if ($(`#st-la-${i}`)) ls.align = $(`#st-la-${i}`).value;
+      if ($(`#st-lc-${i}`)) ls.color = $(`#st-lc-${i}`).value;
+      if ($(`#st-lsz-${i}`)) ls.scale = $(`#st-lsz-${i}`).value;
+      if ($(`#st-lb-${i}`)) ls.bold = $(`#st-lb-${i}`).checked;
+    }
+  }
+
+  function needsMultiLineMatch() {
+    return (
+      !st.customHtmlMode &&
+      (st.layoutMode !== 'flow' || st.firstLineAccent || st.perLineOn || st.lineDivider !== 'none')
+    );
+  }
+
+  function buildHtml() {
+    if (st.customHtmlMode && (st.customHtml || '').trim()) {
+      const raw = st.customHtml.trim();
+      if (st.foldMode === 'closed' || st.foldMode === 'open') {
+        const ft = escHtml(st.foldTitle || '点击展开状态栏');
+        const op = st.foldMode === 'open' ? ' open' : '';
+        return `<details${op} style="margin:6px 0;"><summary style="cursor:pointer;color:${st.accent};font-weight:600;padding:4px 2px;">${ft}</summary>${raw}</details>`;
+      }
+      return raw;
+    }
+
     const fontMap = {
-      sans: 'system-ui,-apple-system,sans-serif',
-      serif: 'Georgia,serif',
-      kai: 'KaiTi,STKaiti,serif',
-      mono: 'monospace',
+      sans: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif",
+      serif: "'Songti SC','Noto Serif SC',SimSun,Georgia,serif",
+      kai: "'Kaiti SC','STKaiti',KaiTi,serif",
+      mono: "ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace",
+    };
+    const borderMap = {
+      none: 'border:none;',
+      solid: `border:1px solid ${st.accent};`,
+      left: `border-left:4px solid ${st.accent};`,
+      top: `border-top:3px solid ${st.accent};`,
+      dashed: `border:1.5px dashed ${st.accent};`,
+      double: `border:3px double ${st.accent};`,
+      glow: `border:1px solid ${st.accent};box-shadow:0 0 12px ${st.accent}55;`,
     };
     const shadowMap = {
       none: '',
-      soft: 'box-shadow:0 2px 10px rgba(0,0,0,0.12);',
-      card: 'box-shadow:0 6px 20px rgba(0,0,0,0.28);',
-      glow: `box-shadow:0 0 14px ${st.accent}55;`,
+      soft: 'box-shadow:0 2px 10px rgba(0,0,0,0.08);',
+      card: 'box-shadow:0 6px 20px rgba(0,0,0,0.18);',
+      glow: `box-shadow:0 0 16px ${st.accent}44;`,
     };
-    let borderCss = '';
-    if (st.border === 'solid') borderCss = `border:1px solid ${st.accent};`;
-    else if (st.border === 'left') borderCss = `border-left:4px solid ${st.accent};`;
-    else if (st.border === 'top') borderCss = `border-top:3px solid ${st.accent};`;
-    else if (st.border === 'dashed') borderCss = `border:1px dashed ${st.accent};`;
-    else if (st.border === 'double') borderCss = `border:3px double ${st.accent};`;
-    else if (st.border === 'glow') borderCss = `border:1px solid ${st.accent};`;
 
-    const wrapStyle =
-      `background:${st.bg};color:${st.fg};padding:${st.pad}px;border-radius:${st.radius}px;` +
-      `font-size:${st.size}px;line-height:${st.lh};text-align:${st.align};` +
-      `font-family:${fontMap[st.font] || fontMap.sans};${borderCss}${shadowMap[st.shadow] || ''}white-space:pre-wrap;`;
+    const bgColor = hexToRgba(st.bg, st.bgAlpha);
+    const fgColor = hexToRgba(st.fg, st.textAlpha);
+    const boxMargin =
+      st.widthPct < 100
+        ? st.boxAlign === 'center'
+          ? 'margin:8px auto;'
+          : st.boxAlign === 'right'
+            ? 'margin:8px 0 8px auto;'
+            : 'margin:8px auto 8px 0;'
+        : 'margin:8px 0;';
+    const bgCss = st.bgImg
+      ? `background:linear-gradient(rgba(0,0,0,${st.bgDim.toFixed(2)}),rgba(0,0,0,${st.bgDim.toFixed(2)})),url(${escHtml(st.bgImg)}) center/cover no-repeat;background-color:${bgColor};`
+      : `background:${bgColor};`;
+    const textEffects = [
+      st.bold ? 'font-weight:700;' : '',
+      st.italic ? 'font-style:italic;' : '',
+      st.letterSpacing > 0 ? `letter-spacing:${st.letterSpacing}px;` : '',
+      st.glowText ? `text-shadow:0 0 8px ${st.accent}99;` : '',
+    ].join('');
 
-    const headHtml = st.header
-      ? `<div style="font-weight:bold;color:${st.accent};border-bottom:1px solid ${st.accent};padding-bottom:6px;margin-bottom:8px;letter-spacing:1px;">${escHtml((st.headerIcon ? st.headerIcon + ' ' : '') + (st.headerText || '当前状态'))}</div>`
+    const cardStyle = [
+      bgCss,
+      `color:${fgColor};`,
+      `padding:${st.pad}px;`,
+      `border-radius:${st.radius}px;`,
+      borderMap[st.border] || '',
+      st.border === 'glow' ? '' : shadowMap[st.shadow] || '',
+      `font-family:${fontMap[st.font] || fontMap.sans};`,
+      `font-size:${st.size}px;`,
+      `line-height:${st.lh};`,
+      `text-align:${st.align};`,
+      st.widthPct < 100 ? `width:${st.widthPct}%;max-width:100%;` : 'width:100%;',
+      st.minHeight > 0 ? `min-height:${st.minHeight}px;` : '',
+      boxMargin,
+      'box-sizing:border-box;',
+      textEffects,
+    ]
+      .filter(Boolean)
+      .join('');
+
+    const [ornL, ornR] = ORN_MAP[st.orn || ''] || ['', ''];
+    const headerHtml = st.header
+      ? `<div style="display:block;font-weight:700;color:${st.accent};border-bottom:1px solid ${st.accent}44;padding-bottom:6px;margin-bottom:8px;letter-spacing:0.5px;">${escHtml(ornL)}${escHtml(st.headerIcon ? st.headerIcon + ' ' : '')}${escHtml(st.headerText || '当前状态')}${escHtml(ornR)}</div>`
       : '';
 
-    const card = `<div style="${wrapStyle}">${headHtml}${innerVal}</div>`;
+    let bodyHtml = '';
+    if (!needsMultiLineMatch()) {
+      bodyHtml = `<div style="white-space:pre-wrap;">$1</div>`;
+    } else {
+      const containerStyle =
+        st.layoutMode === 'grid2'
+          ? `display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${Math.max(4, st.lineGap)}px;`
+          : `display:flex;flex-direction:column;gap:${st.lineGap}px;`;
+      const divBorder =
+        st.lineDivider === 'dashed'
+          ? `border-top:1px dashed ${st.accent}44;padding-top:${Math.max(4, st.lineGap)}px;`
+          : st.lineDivider === 'solid'
+            ? `border-top:1px solid ${st.accent}44;padding-top:${Math.max(4, st.lineGap)}px;`
+            : '';
+      const cardLineBg = st.layoutMode === 'cards' || st.layoutMode === 'grid2' ? `background:${hexToRgba(st.accent, 0.1)};padding:6px 8px;border-radius:${Math.max(4, Math.min(10, st.radius - 2))}px;` : '';
+      const mkLine = (idx, groupRef) => {
+        const ls = st.lineStyles[idx] || {};
+        const styles = ['white-space:pre-wrap;'];
+        if (cardLineBg) styles.push(cardLineBg);
+        if (idx > 0 && divBorder && st.layoutMode === 'flow') styles.push(divBorder);
+        if (idx === 0 && st.firstLineAccent) {
+          styles.push(`color:${st.accent};font-weight:700;font-size:${Math.round(st.size * 1.1)}px;border-bottom:1px solid ${st.accent}44;padding-bottom:5px;`);
+          if (st.layoutMode === 'grid2') styles.push('grid-column:1 / -1;');
+        }
+        if (st.perLineOn) {
+          if (ls.align) styles.push(`text-align:${ls.align};`);
+          if (ls.color && /^#[0-9a-f]{6}$/i.test(ls.color)) styles.push(`color:${ls.color};`);
+          if (ls.scale && ls.scale !== '1') styles.push(`font-size:${Math.round(st.size * parseFloat(ls.scale))}px;`);
+          if (ls.bold) styles.push('font-weight:700;');
+        }
+        return `<div style="${styles.join('')}">${groupRef}</div>`;
+      };
+      bodyHtml = `<div style="${containerStyle}">${mkLine(0, '$1')}${mkLine(1, '$2')}${mkLine(2, '$3')}${mkLine(3, '$4')}</div>`;
+    }
+
+    const card = `<div style="${cardStyle}">${headerHtml}${bodyHtml}</div>`;
     if (st.foldMode === 'closed' || st.foldMode === 'open') {
-      const ft = escHtml(st.foldTitle || '展开状态栏');
-      return `<details${st.foldMode === 'open' ? ' open' : ''}><summary style="cursor:pointer;font-weight:bold;color:${st.accent};padding:4px 0;">${ft}</summary>${card}</details>`;
+      const ft = escHtml(st.foldTitle || '点击展开状态栏');
+      const op = st.foldMode === 'open' ? ' open' : '';
+      return `<details${op} style="margin:6px 0;"><summary style="cursor:pointer;color:${st.accent};font-weight:600;padding:4px 2px;">${ft}</summary>${card}</details>`;
     }
     return card;
   }
 
   function buildRule(forceNewId = false) {
     const tn = (st.tagName || '').trim().replace(/^<|>$/g, '');
-    if (!tn) throw Error('请填写要美化的语义标签名（如 status / timebar）');
+    if (!tn) throw Error('请填写要美化的状态栏标签名（如 status / timebar）');
     const s = escRegex(tn);
-    const findRegex = `/<${s}(?:\\s[^<>]*?)?>([\\s\\S]*?)<\\/${s}\\s*>/g`;
-    const replaceString = buildCardHtml('$1');
+    const findRegex = needsMultiLineMatch()
+      ? `/<${s}(?:\\s[^<>]*?)?>\\s*([^\\n<]*)(?:\\r?\\n([^\\n<]*))?(?:\\r?\\n([^\\n<]*))?(?:\\r?\\n([\\s\\S]*?))?\\s*<\\/${s}\\s*>/gi`
+      : `/<${s}(?:\\s[^<>]*?)?>([\\s\\S]*?)<\\/${s}\\s*>/gi`;
+    const presetName = STATUS_PRESETS.find((x) => x.id === st.presetId)?.name || '自定义';
     return {
       id: !forceNewId && st.editId ? st.editId : uid(),
-      scriptName: (st.name || '').trim() || `状态栏美化 · <${tn}>（${st.name || STATUS_PRESETS.find((x) => x.id === st.presetId)?.name || '自定义'}）`,
+      scriptName: (st.name || '').trim() || `状态栏美化 · <${tn}>（${st.customHtmlMode ? '导入代码' : presetName}）`,
       findRegex,
-      replaceString,
+      replaceString: buildHtml(),
       trimStrings: [],
       placement: [2],
       disabled: false,
@@ -811,53 +1115,188 @@ export function statusStudio(w, deps) {
 
   function currentSampleText(kind = 'auto') {
     const tn = (st.tagName || 'status').trim();
-    const inner =
-      kind === 'auto'
-        ? tags.get(tn) || DEMO_SAMPLES.timebar
-        : DEMO_SAMPLES[kind] || DEMO_SAMPLES.timebar;
+    const inner = kind === 'auto' ? tags.get(tn) || DEMO_SAMPLES.timebar : DEMO_SAMPLES[kind] || DEMO_SAMPLES.timebar;
     return `<${tn}>\n${inner}\n</${tn}>`;
   }
 
+  function importRegexRuleObject(r) {
+    if (!r || typeof r !== 'object') throw Error('规则格式无效');
+    const tm = String(r.findRegex || '').match(/<([a-zA-Z_\u3400-\u9fff][\w\u3400-\u9fff:.-]*)/);
+    if (tm) st.tagName = tm[1];
+    st.name = r.scriptName || st.name || '导入的状态栏美化';
+    st.customHtml = String(r.replaceString || '');
+    st.customHtmlMode = true;
+    // Try extracting hints for fallback visual controls
+    const bgHex = parseHexFromStyle(st.customHtml, 'background(?:-color)?');
+    const fgHex = parseHexFromStyle(st.customHtml, '(?:^|;|\\s)color');
+    const acHex = parseHexFromStyle(st.customHtml, 'border(?:-[a-z]+)?');
+    if (bgHex) st.bg = bgHex;
+    if (fgHex) st.fg = fgHex;
+    if (acHex) st.accent = acHex;
+    renderUI();
+    $('#st-sample').value = currentSampleText('auto');
+    updatePreview();
+  }
+
+  function parseImportedPayload(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) throw Error('请先选择文件或粘贴内容');
+    // Case 5: Raw HTML snippet (not JSON)
+    if (trimmed.startsWith('<')) {
+      st.customHtml = trimmed;
+      st.customHtmlMode = true;
+      renderUI();
+      updatePreview();
+      toast('已原样导入 HTML 美化代码（可随时改绑定标签并实时预览）');
+      return;
+    }
+    const obj = JSON.parse(trimmed);
+    // Case 4: Jiaomo status scheme JSON
+    if (obj?.type === 'jiaomo-status-scheme' && obj.data) {
+      Object.assign(st, clone(obj.data), { editId: st.editId });
+      renderUI();
+      $('#st-sample').value = currentSampleText('auto');
+      updatePreview();
+      toast(`已导入校墨状态栏方案「${obj.name || '自定义'}」`);
+      return;
+    }
+    // Case 1: Full SillyTavern preset JSON -> extract ONLY extensions.regex_scripts
+    let list = [];
+    if (Array.isArray(obj?.extensions?.regex_scripts)) {
+      list = obj.extensions.regex_scripts;
+    } else if (Array.isArray(obj)) {
+      // Case 2: Array of regex scripts
+      list = obj.filter((x) => x && typeof x === 'object' && ('findRegex' in x || 'replaceString' in x));
+    } else if (obj && typeof obj === 'object' && ('findRegex' in obj || 'replaceString' in obj)) {
+      // Case 3: Single regex script JSON
+      list = [obj];
+    }
+    if (!list.length) throw Error('未在该文件中检测到状态栏美化或正则规则');
+    if (list.length === 1) {
+      importedCandidates = [];
+      importRegexRuleObject(list[0]);
+      toast(`已导入状态栏美化「${list[0].scriptName || '规则'}」（未改动当前预设条目）`);
+      return;
+    }
+    // Multiple rules found -> let user pick ONLY the status bar one(s)
+    importedCandidates = list;
+    renderImportPicker();
+    toast(`检测到 ${list.length} 条正则，请在下方点选要导入的那条状态栏美化`);
+  }
+
+  function renderImportPicker() {
+    const box = $('#st-import-picker');
+    if (!box) return;
+    if (!importedCandidates.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML =
+      `<div class="lk-help">检测到多条规则（已标出含 HTML 美化的条目），点选一条只导入它的状态栏美化：</div>` +
+      `<div class="lk-scope-bar">` +
+      importedCandidates
+        .map((r, i) => {
+          const isBeauty = /<(div|details|section|table|span)\b/i.test(String(r.replaceString || ''));
+          return `<button type="button" data-st-imp-idx="${i}" class="${isBeauty ? 'soft' : ''}">${isBeauty ? '✦ ' : ''}${esc(r.scriptName || '规则 ' + (i + 1))}</button>`;
+        })
+        .join('') +
+      `<button type="button" data-st="closeImpPick">收起</button></div>`;
+  }
+
+  function renderEntrySyncList() {
+    const sel = $('#st-sync-entry');
+    const posSel = $('#st-new-entry-pos');
+    if (!sel && !posSel) return;
+    const list = sorted(w.data, w.g);
+    const tn = (st.tagName || '').trim();
+    const reTag = tn ? new RegExp('<' + escRegex(tn) + '(?:\\s[^<>]*?)?>', 'i') : null;
+    let bestId = '';
+    const opts = list
+      .map((p) => {
+        const hit = reTag && reTag.test(textOf(p));
+        if (hit && !bestId) bestId = p.identifier;
+        return `<option value="${esc(p.identifier)}">${hit ? '★ [含此标签] ' : ''}${esc(p.name || p.identifier)}</option>`;
+      })
+      .join('');
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = opts || '<option value="">当前预设暂无条目</option>';
+      if (prev && list.some((p) => p.identifier === prev)) sel.value = prev;
+      else if (bestId) sel.value = bestId;
+    }
+    if (posSel) {
+      const prevPos = posSel.value;
+      posSel.innerHTML =
+        `<option value="__end__">插到预设末尾</option><option value="__start__">插到预设开头</option>` +
+        list.map((p) => `<option value="${esc(p.identifier)}">插在「${esc((p.name || p.identifier).slice(0, 22))}」之后</option>`).join('');
+      if (prevPos) posSel.value = prevPos;
+    }
+  }
+
   pop(
-    '状态栏与回复美化',
+    '状态栏美化',
     `<div class="jm-studio" id="jm-st-studio">
       <div class="jm-st-left">
+        <div class="lk-help">通过酒馆正则把 AI 回复里的 <code>&lt;status&gt;</code> / <code>&lt;timebar&gt;</code> 等状态栏标签渲染成美观卡片。这里只调整美化皮肤，<b>不会改动条目里写好的状态栏规则</b>。</div>
+
         <div class="lk-box">
           <div class="lk-box-head">
-            <b>新建或替换已有美化</b>
-            <div class="jm-st-mini-acts">
-              <button type="button" data-st="delRule" id="st-del-btn" class="jm-btn-danger" hidden>删除此规则</button>
-              <button type="button" data-st="exportOne" title="导出当前美化的标准酒馆正则 .json">导出 .json</button>
-            </div>
+            <b>绑定目标与已有规则</b>
+            <button type="button" data-st="delRule" id="st-del-btn" class="jm-btn-danger" hidden>删除此正则</button>
           </div>
-          <select id="st-existing" aria-label="选择新建或替换已有规则"></select>
+          <select id="st-existing" aria-label="选择新建或替换已有美化正则"></select>
           <div class="lk-pair">
             <select id="st-tag-pick" aria-label="选择预设中的语义标签"></select>
             <input id="st-tag-name" placeholder="标签名，如 status / timebar">
           </div>
-          <input id="st-rule-name" placeholder="规则名称（留空则自动命名）" maxlength="60">
+          <input id="st-rule-name" placeholder="美化规则名称（留空则自动命名）" maxlength="60">
         </div>
 
         <div class="lk-box jm-scheme-box">
           <div class="lk-box-head"><b>我的状态栏方案</b><small id="st-scheme-count">跨预设复用</small></div>
           <div class="jm-scheme-row">
             <input id="st-scheme-name" placeholder="给当前状态栏美化起个名（如：暗金古风栏）" maxlength="48">
-            <button type="button" data-st="saveScheme" class="soft">存为方案</button>
+            <button type="button" data-st="saveScheme" class="soft">存为新方案</button>
           </div>
           <div class="jm-scheme-row">
             <select id="st-scheme-pick" aria-label="选择已保存的状态栏方案"></select>
             <button type="button" data-st="applyScheme">套用</button>
+            <button type="button" data-st="updateScheme" title="用当前界面上的全部更改覆盖更新所选方案">更新所选</button>
             <button type="button" data-st="delScheme" class="jm-btn-danger">删除</button>
           </div>
+          <details class="lk-fold lk-subfold">
+            <summary><span>导入别人的状态栏美化</span><small>兼容整份预设 / 正则 / HTML ▾</small></summary>
+            <div class="lk-fold-body">
+              <div class="lk-help">支持直接导入别人的<b>整份预设 .json</b>（只提取里面的状态栏美化，不改你的条目）、酒馆正则 .json、校墨方案 .json，或直接粘贴 HTML 美化代码。</div>
+              <div class="jm-st-mini-acts">
+                <button type="button" data-st="importFile" class="soft">选择 .json 文件导入</button>
+                <button type="button" data-st="exportScheme" title="把当前可视化参数导出为校墨状态栏方案 .json">导出当前方案 .json</button>
+              </div>
+              <textarea id="st-import-paste" rows="2" placeholder="或直接粘贴别人的 HTML 美化代码 / 正则 JSON，点下方识别导入…"></textarea>
+              <button type="button" data-st="importPaste">识别粘贴内容并导入</button>
+              <div id="st-import-picker" hidden></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="lk-box" id="st-custom-banner" hidden>
+          <div class="lk-box-head">
+            <b>当前为导入代码模式</b>
+            <label class="lk-check"><input type="checkbox" id="st-custom-mode"><span>保留原样代码</span></label>
+          </div>
+          <div class="lk-help">保留勾选可 100% 还原别人写的复杂状态栏（仍可修改上方绑定标签和下方折叠）；取消勾选则切回下方零代码可视化滑杆微调。</div>
+          <textarea id="st-custom-html" rows="4" placeholder="导入的状态栏 HTML/CSS 代码（用 $1 表示状态栏正文）"></textarea>
         </div>
 
         <div class="lk-box">
-          <div class="lk-box-head"><b>1. 挑选款式</b><small>16 款零代码模板，点击即套用</small></div>
+          <div class="lk-box-head"><b>1. 挑选基础款式</b><small>16 款零代码模板，点击即套用</small></div>
           <div id="st-presets"></div>
         </div>
 
         <div class="lk-box">
-          <div class="lk-box-head"><b>2. 配色与效果微调</b><small>实时联动右侧预览</small></div>
+          <div class="lk-box-head"><b>2. 配色、透明度与背景</b><small>实时联动右侧预览</small></div>
           <div class="lk-palette" id="st-cchips"></div>
           <div class="jm-st-colors3">
             <label class="lk-color"><input type="color" id="st-bg"><span>底色</span></label>
@@ -865,6 +1304,34 @@ export function statusStudio(w, deps) {
             <label class="lk-color"><input type="color" id="st-accent"><span>强调/边</span></label>
           </div>
           <div class="lk-pair">
+            <label class="lk-range"><span>底色透明</span><input type="range" id="st-bg-alpha" min="0" max="100"><small id="st-bg-alpha-v"></small></label>
+            <label class="lk-range"><span>文字透明</span><input type="range" id="st-fg-alpha" min="20" max="100"><small id="st-fg-alpha-v"></small></label>
+          </div>
+          <details class="lk-fold lk-subfold">
+            <summary><span>卡片背景图（可选）</span><small>上传或填链接 ▾</small></summary>
+            <div class="lk-fold-body">
+              <div class="jm-st-mini-acts">
+                <button type="button" data-st="uploadBg" class="soft">＋ 上传背景图</button>
+                <button type="button" data-st="clearBg">清除背景图</button>
+              </div>
+              <input id="st-bg-url" type="url" placeholder="或粘贴图片链接（https://...）">
+              <label class="lk-range"><span>背景暗度遮罩</span><input type="range" id="st-bg-dim" min="0" max="85"><small id="st-bg-dim-v"></small></label>
+            </div>
+          </details>
+        </div>
+
+        <div class="lk-box">
+          <div class="lk-box-head"><b>3. 尺寸、边框与位置</b><small>自由调节宽高与摆放</small></div>
+          <div class="lk-pair">
+            <label class="lk-range"><span>宽度</span><input type="range" id="st-width" min="40" max="100"><small id="st-width-v"></small></label>
+            <label class="lk-range"><span>最小高度</span><input type="range" id="st-minh" min="0" max="360" step="10"><small id="st-minh-v"></small></label>
+          </div>
+          <div class="lk-pair">
+            <select id="st-box-align" aria-label="卡片摆放位置">
+              <option value="center">卡片摆放：居中</option>
+              <option value="left">卡片摆放：靠左</option>
+              <option value="right">卡片摆放：靠右</option>
+            </select>
             <select id="st-border" aria-label="边框样式">
               <option value="none">边框：无边框</option>
               <option value="solid">细实线框</option>
@@ -874,45 +1341,89 @@ export function statusStudio(w, deps) {
               <option value="double">双线古风卷轴</option>
               <option value="glow">柔光描边</option>
             </select>
-            <select id="st-shadow" aria-label="阴影与光效">
-              <option value="none">光影：无阴影</option>
-              <option value="soft">柔和浮影</option>
+          </div>
+          <div class="lk-pair">
+            <select id="st-shadow" aria-label="阴影效果">
+              <option value="none">阴影：无阴影</option>
+              <option value="soft">柔和微影</option>
               <option value="card">立体卡片影</option>
               <option value="glow">霓虹微光</option>
             </select>
-          </div>
-          <div class="lk-pair">
             <label class="lk-range"><span>圆角</span><input type="range" id="st-radius" min="0" max="24"><small id="st-radius-v"></small></label>
-            <label class="lk-range"><span>边距</span><input type="range" id="st-pad" min="6" max="24"><small id="st-pad-v"></small></label>
           </div>
+          <label class="lk-range"><span>内边距</span><input type="range" id="st-pad" min="4" max="32"><small id="st-pad-v"></small></label>
+        </div>
+
+        <div class="lk-box">
+          <div class="lk-box-head"><b>4. 字形、眉标与分字分段排版</b><small>自由调配每行位置与层次</small></div>
           <div class="lk-pair">
-            <select id="st-font" aria-label="字体">
+            <select id="st-font" aria-label="字体风格">
               <option value="sans">字体：黑体现代</option>
               <option value="serif">宋体书卷</option>
               <option value="kai">楷体古风</option>
               <option value="mono">等宽终端</option>
             </select>
-            <select id="st-align" aria-label="对齐方式">
-              <option value="left">对齐：靠左</option>
-              <option value="center">居中</option>
-              <option value="right">靠右</option>
+            <select id="st-align" aria-label="整体对齐">
+              <option value="left">整体对齐：靠左</option>
+              <option value="center">整体对齐：居中</option>
+              <option value="right">整体对齐：靠右</option>
             </select>
           </div>
           <div class="lk-pair">
-            <label class="lk-range"><span>字号</span><input type="range" id="st-size" min="12" max="18"><small id="st-size-v"></small></label>
+            <label class="lk-range"><span>字号</span><input type="range" id="st-size" min="11" max="20"><small id="st-size-v"></small></label>
+            <label class="lk-range"><span>字距</span><input type="range" id="st-ls" min="0" max="4" step="0.5"><small id="st-ls-v"></small></label>
+          </div>
+          <div class="lk-pair">
             <select id="st-lh" aria-label="行距">
               <option value="1.5">行距：紧凑</option>
               <option value="1.7">行距：适中</option>
               <option value="1.9">行距：舒展</option>
             </select>
+            <select id="st-orn" aria-label="眉标饰纹">
+              <option value="">眉标饰纹：无</option>
+              <option value="star">✦ 星芒 ✦</option>
+              <option value="diamond">❖ 菱纹 ❖</option>
+              <option value="flower">❀ 花饰 ❀</option>
+              <option value="bracket">「 书签 」</option>
+              <option value="line">── 横线 ──</option>
+            </select>
           </div>
           <div class="lk-checks">
-            <label><input type="checkbox" id="st-header">添加顶部状态栏眉标</label>
+            <label><input type="checkbox" id="st-bold">加粗</label>
+            <label><input type="checkbox" id="st-italic">斜体</label>
+            <label><input type="checkbox" id="st-glowtxt">微光字</label>
+            <label><input type="checkbox" id="st-header">顶部眉标</label>
           </div>
           <div class="lk-pair" id="st-header-row">
             <input id="st-hicon" placeholder="图标，如 ✦ / 📍" style="max-width:96px">
             <input id="st-htext" placeholder="眉标标题，如 当前状态">
           </div>
+          <div class="lk-sublabel">分字分段排布</div>
+          <div class="lk-pair">
+            <select id="st-layout-mode" aria-label="分段排布模式">
+              <option value="flow">排布：逐行自然排列</option>
+              <option value="cards">排布：每行独立信息条</option>
+              <option value="grid2">排布：双栏并排卡片格</option>
+            </select>
+            <select id="st-line-div" aria-label="行间分隔线">
+              <option value="none">行间分隔：无</option>
+              <option value="dashed">细虚线分隔</option>
+              <option value="solid">细实线分隔</option>
+            </select>
+          </div>
+          <div class="lk-pair">
+            <label class="lk-range"><span>分段间距</span><input type="range" id="st-line-gap" min="0" max="18"><small id="st-line-gap-v"></small></label>
+            <label class="lk-check"><input type="checkbox" id="st-first-acc"><span>首行标题高亮</span></label>
+          </div>
+          <details class="lk-fold lk-subfold">
+            <summary><span>按行自由摆放与配色（第 1～4 行）</span><small id="st-perline-tag">可选 ▾</small></summary>
+            <div class="lk-fold-body">
+              <label class="lk-check"><input type="checkbox" id="st-perline-on"><span>启用按行独立对齐 / 配色 / 字号</span></label>
+              <div class="lk-help">开启后可分别控制状态栏第 1～4 行的位置、颜色与大小（如第一行居中高亮、第二行靠左偏小）。</div>
+              <div id="st-line-rows"></div>
+            </div>
+          </details>
+          <div class="lk-sublabel">折叠设置</div>
           <div class="lk-pair">
             <select id="st-fold" aria-label="折叠设置">
               <option value="none">折叠：直接展示</option>
@@ -927,7 +1438,7 @@ export function statusStudio(w, deps) {
       <div class="jm-st-right">
         <div class="lk-box">
           <div class="lk-box-head">
-            <b>3. 实时所见即所得预览</b>
+            <b>实时所见即所得预览</b>
             <div class="jm-st-mini-acts">
               <button type="button" data-st-bg="dark" id="st-bg-dark">深色酒馆</button>
               <button type="button" data-st-bg="light" id="st-bg-light">浅色酒馆</button>
@@ -943,7 +1454,7 @@ export function statusStudio(w, deps) {
             <button type="button" data-st-demo="affection">角色好感示例</button>
             <button type="button" data-st-demo="story">正文段落示例</button>
           </div>
-          <textarea id="st-sample" rows="4" placeholder="可自由编辑测试内容，实时看状态栏效果…"></textarea>
+          <textarea id="st-sample" rows="4" placeholder="可自由编辑测试/状态栏内容，实时看状态栏效果…"></textarea>
           <details class="lk-fold lk-subfold">
             <summary><span>查看 / 复制生成的 HTML 与正则 JSON</span><small>代码 ▾</small></summary>
             <div class="lk-fold-body">
@@ -955,10 +1466,27 @@ export function statusStudio(w, deps) {
             </div>
           </details>
           <div class="jm-st-savebar">
-            <button type="button" data-st="save" id="st-save-btn" class="primary">新建保存到预设</button>
-            <button type="button" data-st="saveAsNew" id="st-save-new-btn" hidden>另存为新规则</button>
-            <button type="button" data-st="exportOne">导出 .json</button>
+            <button type="button" data-st="save" id="st-save-btn" class="primary">保存美化正则到预设</button>
+            <button type="button" data-st="saveAsNew" id="st-save-new-btn" hidden>另存为新正则</button>
+            <button type="button" data-st="exportOne" title="导出标准酒馆正则 .json（可单独分享或导入酒馆正则扩展）">导出正则 .json</button>
           </div>
+          <div class="lk-help">点上方绿色按钮只保存「美化皮肤正则」，不改条目内容。若还要同步上方编辑的 <code>&lt;标签&gt;</code> 内容到预设条目，展开下方操作：</div>
+          <details class="lk-fold lk-subfold">
+            <summary><span>同步状态栏内容到预设条目（精准替换 / 新建条目）</span><small>按需使用 ▾</small></summary>
+            <div class="lk-fold-body">
+              <div class="lk-sublabel">① 已有状态栏条目（只替换 &lt;标签&gt; 块，绝不碰状态栏规则）</div>
+              <select id="st-sync-entry" aria-label="选择要同步的已有条目"></select>
+              <div class="jm-st-mini-acts">
+                <button type="button" data-st="syncReplace" class="soft">精准替换条目中的 &lt;标签&gt; 块</button>
+                <button type="button" data-st="syncAppend">在条目末尾插入 &lt;标签&gt; 块</button>
+              </div>
+              <div class="lk-help">「精准替换」只替换条目里成对的 <code>&lt;标签&gt;...&lt;/标签&gt;</code>，条目里其他规则和指令一字不动。</div>
+              <div class="lk-sublabel">② 预设里还没有状态栏条目（现建一条并选插入位置）</div>
+              <input id="st-new-entry-name" placeholder="新条目名称（留空则自动命名为：状态栏 · 标签名）" maxlength="60">
+              <select id="st-new-entry-pos" aria-label="选择新条目插入位置"></select>
+              <button type="button" data-st="createEntry">新建状态栏条目并插入预设</button>
+            </div>
+          </details>
         </div>
       </div>
     </div>`,
@@ -971,10 +1499,47 @@ export function statusStudio(w, deps) {
   const root = $('#jm-st-studio');
   let seq = 0;
 
+  function renderLineEditors() {
+    const box = $('#st-line-rows');
+    if (!box) return;
+    box.innerHTML = st.lineStyles
+      .map(
+        (ls, i) => `
+      <div class="jm-line-cfg">
+        <small>第${i + 1}行</small>
+        <select id="st-la-${i}" aria-label="第${i + 1}行对齐">
+          <option value="" ${!ls.align ? 'selected' : ''}>对齐:跟随</option>
+          <option value="left" ${ls.align === 'left' ? 'selected' : ''}>靠左</option>
+          <option value="center" ${ls.align === 'center' ? 'selected' : ''}>居中</option>
+          <option value="right" ${ls.align === 'right' ? 'selected' : ''}>靠右</option>
+        </select>
+        <select id="st-lsz-${i}" aria-label="第${i + 1}行字号">
+          <option value="0.88" ${ls.scale === '0.88' ? 'selected' : ''}>偏小</option>
+          <option value="1" ${!ls.scale || ls.scale === '1' ? 'selected' : ''}>标准</option>
+          <option value="1.15" ${ls.scale === '1.15' ? 'selected' : ''}>偏大</option>
+        </select>
+        <input type="text" id="st-lc-${i}" value="${esc(ls.color || '')}" placeholder="色值如#fff" style="max-width:78px">
+        <label><input type="checkbox" id="st-lb-${i}" ${ls.bold ? 'checked' : ''}>粗</label>
+      </div>`,
+      )
+      .join('');
+  }
+
+  function renderStSchemes(selectId = '') {
+    const sel = $('#st-scheme-pick');
+    const cnt = $('#st-scheme-count');
+    if (!sel) return;
+    const list = schemes?.list?.() || [];
+    if (cnt) cnt.textContent = list.length ? `已存 ${list.length} 套` : '跨预设复用';
+    sel.innerHTML = list.length
+      ? list.map((x) => `<option value="${esc(x.id)}" ${selectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+      : '<option value="">暂无已存方案</option>';
+  }
+
   function renderUI() {
     const saved = getSavedRules();
     $('#st-existing').innerHTML =
-      `<option value="">＋ 新建状态栏美化（当前预设已有 ${saved.length} 条正则）</option>` +
+      `<option value="">＋ 新建状态栏美化正则（当前预设已有 ${saved.length} 条正则）</option>` +
       saved
         .map(
           (r, i) =>
@@ -995,7 +1560,7 @@ export function statusStudio(w, deps) {
       .map(
         (gn) =>
           `<div class="jm-st-pgroup"><small>${esc(gn)}</small><div class="lk-styles">${STATUS_PRESETS.filter((x) => x.group === gn)
-            .map((p) => `<button type="button" data-st-preset="${p.id}" class="${st.presetId === p.id ? 'on' : ''}">${esc(p.name)}</button>`)
+            .map((p) => `<button type="button" data-st-preset="${p.id}" class="${!st.customHtmlMode && st.presetId === p.id ? 'on' : ''}">${esc(p.name)}</button>`)
             .join('')}</div></div>`,
       )
       .join('');
@@ -1005,24 +1570,58 @@ export function statusStudio(w, deps) {
         `<button type="button" data-st-cchip="${i}" style="background:${bg};color:${fg};border-color:${ac}"><span style="background:${ac}"></span>${nm}</button>`,
     ).join('');
 
+    $('#st-custom-banner').hidden = !st.customHtmlMode && !st.customHtml;
+    $('#st-custom-mode').checked = !!st.customHtmlMode;
+    $('#st-custom-html').value = st.customHtml || '';
+
     $('#st-bg').value = st.bg;
     $('#st-fg').value = st.fg;
     $('#st-accent').value = st.accent;
+    $('#st-bg-alpha').value = Math.round((st.bgAlpha ?? 1) * 100);
+    $('#st-bg-alpha-v').textContent = Math.round((st.bgAlpha ?? 1) * 100) + '%';
+    $('#st-fg-alpha').value = Math.round((st.textAlpha ?? 1) * 100);
+    $('#st-fg-alpha-v').textContent = Math.round((st.textAlpha ?? 1) * 100) + '%';
+    $('#st-bg-url').value = st.bgImg?.startsWith('http') ? st.bgImg : '';
+    $('#st-bg-dim').value = Math.round((st.bgDim ?? 0.45) * 100);
+    $('#st-bg-dim-v').textContent = Math.round((st.bgDim ?? 0.45) * 100) + '%';
+
+    $('#st-width').value = st.widthPct ?? 100;
+    $('#st-width-v').textContent = (st.widthPct ?? 100) + '%';
+    $('#st-minh').value = st.minHeight ?? 0;
+    $('#st-minh-v').textContent = st.minHeight > 0 ? st.minHeight + 'px' : '自动';
+    $('#st-box-align').value = st.boxAlign || 'center';
     $('#st-border').value = st.border;
     $('#st-shadow').value = st.shadow;
     $('#st-radius').value = st.radius;
     $('#st-radius-v').textContent = st.radius + 'px';
     $('#st-pad').value = st.pad;
     $('#st-pad-v').textContent = st.pad + 'px';
+
     $('#st-font').value = st.font;
     $('#st-align').value = st.align;
     $('#st-size').value = st.size;
     $('#st-size-v').textContent = st.size + 'px';
+    $('#st-ls').value = st.letterSpacing ?? 0;
+    $('#st-ls-v').textContent = (st.letterSpacing ?? 0) + 'px';
     $('#st-lh').value = String(st.lh);
+    $('#st-orn').value = st.orn || '';
+    $('#st-bold').checked = !!st.bold;
+    $('#st-italic').checked = !!st.italic;
+    $('#st-glowtxt').checked = !!st.glowText;
     $('#st-header').checked = !!st.header;
     $('#st-header-row').hidden = !st.header;
     $('#st-hicon').value = st.headerIcon || '';
     $('#st-htext').value = st.headerText || '';
+
+    $('#st-layout-mode').value = st.layoutMode || 'flow';
+    $('#st-line-div').value = st.lineDivider || 'none';
+    $('#st-line-gap').value = st.lineGap ?? 4;
+    $('#st-line-gap-v').textContent = (st.lineGap ?? 4) + 'px';
+    $('#st-first-acc').checked = !!st.firstLineAccent;
+    $('#st-perline-on').checked = !!st.perLineOn;
+    $('#st-perline-tag').textContent = st.perLineOn ? '已开启 ▾' : '可选 ▾';
+    renderLineEditors();
+
     $('#st-fold').value = st.foldMode;
     $('#st-ftitle').hidden = st.foldMode === 'none';
     $('#st-ftitle').value = st.foldTitle || '';
@@ -1031,9 +1630,10 @@ export function statusStudio(w, deps) {
     $('#st-bg-dark').classList.toggle('soft', st.previewBg === 'dark');
     $('#st-bg-light').classList.toggle('soft', st.previewBg === 'light');
 
-    $('#st-save-btn').textContent = st.editId ? '替换所选规则' : '新建保存到预设';
+    $('#st-save-btn').textContent = st.editId ? '替换所选美化正则' : '保存美化正则到预设';
     $('#st-save-new-btn').hidden = !st.editId;
     if ($('#st-del-btn')) $('#st-del-btn').hidden = !st.editId;
+    renderEntrySyncList();
   }
 
   async function updatePreview() {
@@ -1051,27 +1651,22 @@ export function statusStudio(w, deps) {
   }
 
   root.onclick = (e) => {
+    const impBtn = e.target.closest('[data-st-imp-idx]');
+    if (impBtn) {
+      const r = importedCandidates[+impBtn.dataset.stImpIdx];
+      if (r) {
+        importRegexRuleObject(r);
+        importedCandidates = [];
+        renderImportPicker();
+        toast(`已导入「${r.scriptName || '状态栏美化'}」（未改动你的预设条目）`);
+      }
+      return;
+    }
     const pre = e.target.closest('[data-st-preset]');
     if (pre) {
       const found = STATUS_PRESETS.find((x) => x.id === pre.dataset.stPreset);
       if (found) {
-        st.presetId = found.id;
-        Object.assign(st, {
-          bg: found.bg,
-          fg: found.fg,
-          accent: found.accent,
-          border: found.border,
-          radius: found.radius,
-          pad: found.pad,
-          shadow: found.shadow,
-          font: found.font,
-          size: found.size,
-          align: found.align,
-          lh: found.lh,
-          header: found.header,
-          headerIcon: found.headerIcon,
-          headerText: found.headerText,
-        });
+        applyPresetValues(found);
         renderUI();
         updatePreview();
       }
@@ -1083,6 +1678,7 @@ export function statusStudio(w, deps) {
       st.bg = bg;
       st.fg = fg;
       st.accent = ac;
+      st.customHtmlMode = false;
       renderUI();
       updatePreview();
       return;
@@ -1102,20 +1698,96 @@ export function statusStudio(w, deps) {
     const cmd = e.target.closest('[data-st]')?.dataset.st;
     if (!cmd) return;
     try {
-      if (cmd === 'saveScheme') {
+      if (cmd === 'closeImpPick') {
+        importedCandidates = [];
+        renderImportPicker();
+      } else if (cmd === 'importFile') {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json,.txt,.html';
+        inp.onchange = () => {
+          const file = inp.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              parseImportedPayload(String(reader.result || ''));
+            } catch (err) {
+              warn(err);
+            }
+          };
+          reader.readAsText(file);
+        };
+        inp.click();
+      } else if (cmd === 'importPaste') {
+        parseImportedPayload($('#st-import-paste')?.value || '');
+        if ($('#st-import-paste')) $('#st-import-paste').value = '';
+      } else if (cmd === 'exportScheme') {
+        syncStFromDom();
+        const nm = (st.name || st.tagName || 'status-scheme').trim();
+        download(nm + '-scheme.json', JSON.stringify({ type: 'jiaomo-status-scheme', name: nm, data: { ...clone(st), editId: '' } }, null, 2));
+        toast(`已导出校墨状态栏方案「${nm}」`);
+      } else if (cmd === 'uploadBg') {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        inp.onchange = () => {
+          const file = inp.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 720;
+              const scale = Math.min(1, maxW / img.width);
+              const cv = document.createElement('canvas');
+              cv.width = Math.round(img.width * scale);
+              cv.height = Math.round(img.height * scale);
+              cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+              let out = cv.toDataURL('image/webp', 0.78);
+              if (!out.startsWith('data:image/webp')) out = cv.toDataURL('image/jpeg', 0.78);
+              st.bgImg = out;
+              st.customHtmlMode = false;
+              renderUI();
+              updatePreview();
+              toast('已设置状态栏背景图');
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        };
+        inp.click();
+      } else if (cmd === 'clearBg') {
+        st.bgImg = '';
+        if ($('#st-bg-url')) $('#st-bg-url').value = '';
+        updatePreview();
+        toast('已清除背景图');
+      } else if (cmd === 'saveScheme') {
         if (!schemes) return;
+        syncStFromDom();
         const inp = $('#st-scheme-name');
         const nm = (inp?.value || '').trim() || (st.name || '').trim() || '状态栏方案 · ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-        const snap = { ...st, editId: '' };
+        const snap = { ...clone(st), editId: '' };
         const saved = schemes.save(nm, snap);
         if (inp) inp.value = '';
         renderStSchemes(saved.id);
         toast(`已保存状态栏方案「${saved.name}」`);
+      } else if (cmd === 'updateScheme') {
+        if (!schemes) return;
+        syncStFromDom();
+        const id = $('#st-scheme-pick')?.value;
+        const item = schemes.list().find((x) => x.id === id);
+        if (!item) return toast('请先选择一个要更新的方案');
+        const saved = schemes.save(item.name, { ...clone(st), editId: '' });
+        renderStSchemes(saved.id);
+        toast(`已用当前全部更改更新方案「${item.name}」`);
       } else if (cmd === 'applyScheme') {
         const id = $('#st-scheme-pick')?.value;
         const item = (schemes?.list?.() || []).find((x) => x.id === id);
         if (!item) return toast('请先选择一个已保存的状态栏方案');
-        Object.assign(st, clone(item.data), { editId: st.editId });
+        const keepEditId = st.editId;
+        Object.assign(st, { lineStyles: defaultLineStyles() }, clone(item.data), { editId: keepEditId });
+        if (!Array.isArray(st.lineStyles) || st.lineStyles.length < 4) st.lineStyles = defaultLineStyles();
         renderUI();
         $('#st-sample').value = currentSampleText('auto');
         updatePreview();
@@ -1132,39 +1804,125 @@ export function statusStudio(w, deps) {
       } else if (cmd === 'delRule') {
         if (!st.editId) return;
         const btn = e.target.closest('[data-st]');
-        if (!confirmTwoStep(btn, st.editId, '确认删除？', '删除此规则', '再次点击从当前预设草稿删除此状态栏规则', toast)) return;
+        if (!confirmTwoStep(btn, st.editId, '确认删除？', '删除此正则', '再次点击从当前预设草稿删除此状态栏正则', toast)) return;
         const delId = st.editId;
-        transact('删除状态栏美化', (data) => {
-          const arr = ensureRegexArray(data);
-          const idx = arr.findIndex((x) => x.id === delId);
-          if (idx >= 0) arr.splice(idx, 1);
-        }, w, true);
+        transact(
+          '删除状态栏美化',
+          (data) => {
+            const arr = ensureRegexArray(data);
+            const idx = arr.findIndex((x) => x.id === delId);
+            if (idx >= 0) arr.splice(idx, 1);
+          },
+          w,
+          true,
+        );
         st.editId = '';
         st.name = '';
         renderUI();
         updatePreview();
-        toast('已从预设草稿删除该状态栏规则');
+        toast('已从预设草稿删除该状态栏正则');
+      } else if (cmd === 'syncReplace' || cmd === 'syncAppend') {
+        const targetId = $('#st-sync-entry')?.value;
+        if (!targetId) return toast('请先选择目标条目');
+        const tn = (st.tagName || '').trim().replace(/^<|>$/g, '');
+        if (!tn) return toast('请先填写状态栏标签名');
+        const block = ($('#st-sample')?.value || '').trim();
+        if (!block) return toast('请先在上方编辑框填写状态栏模板内容');
+        const s = escRegex(tn);
+        const reBlock = new RegExp(`<${s}(?:\\s[^<>]*?)?>[\\s\\S]*?<\\/${s}\\s*>`, 'i');
+        const targetPrompt = (w.data?.prompts || []).find((p) => p.identifier === targetId);
+        if (!targetPrompt) return toast('未找到所选条目');
+        if (cmd === 'syncReplace' && !reBlock.test(textOf(targetPrompt))) {
+          return toast(`条目「${targetPrompt.name}」里尚未找到 <${tn}>...</${tn}>，如需新增请点「在条目末尾插入」`);
+        }
+        transact(
+          cmd === 'syncReplace' ? `精准替换状态栏标签 · ${targetPrompt.name}` : `插入状态栏标签 · ${targetPrompt.name}`,
+          (data) => {
+            const p = (data.prompts || []).find((x) => x.identifier === targetId);
+            if (!p) return;
+            const cur = String(p.content || '');
+            p.content = cmd === 'syncReplace' ? cur.replace(reBlock, block) : (cur ? cur.replace(/\s*$/, '') + '\n\n' : '') + block;
+          },
+          w,
+          true,
+        );
+        toast(
+          cmd === 'syncReplace'
+            ? `已精准替换「${targetPrompt.name}」中的 <${tn}> 标签块（条目其他规则原样保留）`
+            : `已在「${targetPrompt.name}」末尾插入 <${tn}> 标签块（原有规则未改动）`,
+        );
+      } else if (cmd === 'createEntry') {
+        const tn = (st.tagName || '').trim().replace(/^<|>$/g, '');
+        if (!tn) return toast('请先填写状态栏标签名');
+        const block = ($('#st-sample')?.value || '').trim() || currentSampleText('auto');
+        const entryName = ($('#st-new-entry-name')?.value || '').trim() || `状态栏 · <${tn}>`;
+        const pos = $('#st-new-entry-pos')?.value || '__end__';
+        const newId = 'jm_status_' + uid();
+        const content = `每次回复末尾请严格按照以下格式输出状态栏，并包裹在 <${tn}> 与 </${tn}> 标签内：\n\n${block}`;
+        transact(
+          `新建状态栏条目 · ${entryName}`,
+          (data) => {
+            data.prompts.push({
+              identifier: newId,
+              name: entryName,
+              system_prompt: false,
+              enabled: true,
+              marker: false,
+              role: 'system',
+              content,
+              injection_position: 0,
+              injection_depth: 4,
+              forbid_overrides: false,
+            });
+            const grp = data.prompt_order?.[w.g]?.order;
+            if (Array.isArray(grp)) {
+              const item = { identifier: newId, enabled: true };
+              if (pos === '__start__') grp.unshift(item);
+              else if (pos === '__end__') grp.push(item);
+              else {
+                const idx = grp.findIndex((x) => x.identifier === pos);
+                if (idx >= 0) grp.splice(idx + 1, 0, item);
+                else grp.push(item);
+              }
+            }
+          },
+          w,
+          true,
+        );
+        if ($('#st-new-entry-name')) $('#st-new-entry-name').value = '';
+        renderEntrySyncList();
+        toast(`已新建状态栏条目「${entryName}」并插入预设草稿`);
       } else if (cmd === 'copyHtml') {
+        syncStFromDom();
         copy(buildRule().replaceString);
       } else if (cmd === 'copyJson') {
+        syncStFromDom();
         copy(JSON.stringify(buildRule(), null, 2));
       } else if (cmd === 'exportOne') {
+        syncStFromDom();
         const r = buildRule();
         download((r.scriptName || 'status-beauty') + '.json', JSON.stringify(r, null, 2));
-        toast('已导出状态栏美化正则 .json');
+        toast('已导出标准酒馆状态栏美化正则 .json');
       } else if (cmd === 'save' || cmd === 'saveAsNew') {
+        syncStFromDom();
         const forceNew = cmd === 'saveAsNew';
         const rule = buildRule(forceNew);
-        transact(forceNew || !st.editId ? '新建状态栏美化' : '替换状态栏美化', (data) => {
-          const arr = ensureRegexArray(data);
-          const idx = arr.findIndex((x) => x.id === rule.id);
-          if (idx < 0) arr.push(rule);
-          else arr[idx] = rule;
-        }, w, true);
+        const wasEdit = !!st.editId && !forceNew;
+        transact(
+          wasEdit ? '替换状态栏美化正则' : '新建状态栏美化正则',
+          (data) => {
+            const arr = ensureRegexArray(data);
+            const idx = arr.findIndex((x) => x.id === rule.id);
+            if (idx < 0) arr.push(rule);
+            else arr[idx] = rule;
+          },
+          w,
+          true,
+        );
         st.editId = rule.id;
         st.name = rule.scriptName;
         renderUI();
-        toast(forceNew ? '已另存为新的美化规则' : st.editId ? '已替换预设草稿中的对应规则' : '已保存到预设草稿');
+        toast(wasEdit ? '已替换预设草稿中的美化正则（未改动条目正文）' : '已将美化正则保存到预设草稿（点右上角「保存与导出」写入酒馆）');
       }
     } catch (err) {
       warn(err);
@@ -1192,20 +1950,40 @@ export function statusStudio(w, deps) {
       st.tagName = el.value;
       $('#st-tag-name').value = el.value;
       $('#st-sample').value = currentSampleText('auto');
+      renderEntrySyncList();
+      updatePreview();
+      return;
+    }
+    if (el.id === 'st-custom-mode') {
+      st.customHtmlMode = el.checked;
+      renderUI();
       updatePreview();
       return;
     }
     if (el.id === 'st-border') st.border = el.value;
     else if (el.id === 'st-shadow') st.shadow = el.value;
+    else if (el.id === 'st-box-align') st.boxAlign = el.value;
     else if (el.id === 'st-font') st.font = el.value;
     else if (el.id === 'st-align') st.align = el.value;
     else if (el.id === 'st-lh') st.lh = el.value;
+    else if (el.id === 'st-orn') st.orn = el.value;
+    else if (el.id === 'st-bold') st.bold = el.checked;
+    else if (el.id === 'st-italic') st.italic = el.checked;
+    else if (el.id === 'st-glowtxt') st.glowText = el.checked;
     else if (el.id === 'st-header') {
       st.header = el.checked;
       $('#st-header-row').hidden = !st.header;
+    } else if (el.id === 'st-layout-mode') st.layoutMode = el.value;
+    else if (el.id === 'st-line-div') st.lineDivider = el.value;
+    else if (el.id === 'st-first-acc') st.firstLineAccent = el.checked;
+    else if (el.id === 'st-perline-on') {
+      st.perLineOn = el.checked;
+      $('#st-perline-tag').textContent = st.perLineOn ? '已开启 ▾' : '可选 ▾';
     } else if (el.id === 'st-fold') {
       st.foldMode = el.value;
       $('#st-ftitle').hidden = st.foldMode === 'none';
+    } else if (/^st-l[aczb]-(\d)$/.test(el.id) || /^st-lsz-(\d)$/.test(el.id)) {
+      syncStFromDom();
     }
     updatePreview();
   };
@@ -1215,11 +1993,28 @@ export function statusStudio(w, deps) {
     if (el.id === 'st-tag-name') {
       st.tagName = el.value;
       $('#st-sample').value = currentSampleText('auto');
+      renderEntrySyncList();
     } else if (el.id === 'st-rule-name') st.name = el.value;
     else if (el.id === 'st-bg') st.bg = el.value;
     else if (el.id === 'st-fg') st.fg = el.value;
     else if (el.id === 'st-accent') st.accent = el.value;
-    else if (el.id === 'st-radius') {
+    else if (el.id === 'st-bg-alpha') {
+      st.bgAlpha = +el.value / 100;
+      $('#st-bg-alpha-v').textContent = el.value + '%';
+    } else if (el.id === 'st-fg-alpha') {
+      st.textAlpha = +el.value / 100;
+      $('#st-fg-alpha-v').textContent = el.value + '%';
+    } else if (el.id === 'st-bg-url') st.bgImg = el.value.trim();
+    else if (el.id === 'st-bg-dim') {
+      st.bgDim = +el.value / 100;
+      $('#st-bg-dim-v').textContent = el.value + '%';
+    } else if (el.id === 'st-width') {
+      st.widthPct = +el.value;
+      $('#st-width-v').textContent = st.widthPct + '%';
+    } else if (el.id === 'st-minh') {
+      st.minHeight = +el.value;
+      $('#st-minh-v').textContent = st.minHeight > 0 ? st.minHeight + 'px' : '自动';
+    } else if (el.id === 'st-radius') {
       st.radius = +el.value;
       $('#st-radius-v').textContent = st.radius + 'px';
     } else if (el.id === 'st-pad') {
@@ -1228,22 +2023,20 @@ export function statusStudio(w, deps) {
     } else if (el.id === 'st-size') {
       st.size = +el.value;
       $('#st-size-v').textContent = st.size + 'px';
+    } else if (el.id === 'st-ls') {
+      st.letterSpacing = +el.value;
+      $('#st-ls-v').textContent = st.letterSpacing + 'px';
+    } else if (el.id === 'st-line-gap') {
+      st.lineGap = +el.value;
+      $('#st-line-gap-v').textContent = st.lineGap + 'px';
     } else if (el.id === 'st-hicon') st.headerIcon = el.value;
     else if (el.id === 'st-htext') st.headerText = el.value;
     else if (el.id === 'st-ftitle') st.foldTitle = el.value;
+    else if (el.id === 'st-custom-html') st.customHtml = el.value;
+    else if (/^st-lc-(\d)$/.test(el.id)) syncStFromDom();
     updatePreview();
   };
 
-  function renderStSchemes(selectId = '') {
-    const sel = $('#st-scheme-pick');
-    const cnt = $('#st-scheme-count');
-    if (!sel) return;
-    const list = schemes?.list?.() || [];
-    if (cnt) cnt.textContent = list.length ? `已存 ${list.length} 套` : '跨预设复用';
-    sel.innerHTML = list.length
-      ? list.map((x) => `<option value="${esc(x.id)}" ${selectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
-      : '<option value="">暂无已存方案</option>';
-  }
   renderStSchemes();
   renderUI();
   $('#st-sample').value = currentSampleText('auto');
