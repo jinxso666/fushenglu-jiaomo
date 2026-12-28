@@ -5,7 +5,29 @@ export function mountLook(config, previewRoot) {
   const root = previewRoot || window.parent.document;
   const doc = previewRoot ? root.ownerDocument : root;
   const items = new Map(config.rows.map((r) => [r.id, r]));
-  const folds = new Set(config.rows.filter((r) => r.fold && r.group).map((r) => r.group));
+  const foldKey = 'jiaomo.folds.' + (config.scope || 'default');
+  const foldState = {};
+  if (!previewRoot) {
+    try {
+      const saved = JSON.parse(doc.defaultView.localStorage.getItem(foldKey));
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) Object.assign(foldState, saved);
+    } catch {}
+  }
+  const folds = new Set();
+  for (const r of config.rows) {
+    if (!r.group) continue;
+    if (Object.prototype.hasOwnProperty.call(foldState, r.group)) {
+      if (foldState[r.group]) folds.add(r.group);
+    } else if (r.fold) {
+      folds.add(r.group);
+    }
+  }
+  const persistFolds = (g, isClosed) => {
+    foldState[g] = !!isClosed;
+    if (!previewRoot) {
+      try { doc.defaultView.localStorage.setItem(foldKey, JSON.stringify(foldState)); } catch {}
+    }
+  };
   const node = (tag, cls, text) => {
     const el = doc.createElement(tag);
     el.className = cls;
@@ -25,7 +47,7 @@ export function mountLook(config, previewRoot) {
     'style',
     'jm120-style',
     `
-    #completion_prompt_manager_list li{border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
+    #completion_prompt_manager_list li{width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:hidden!important;border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
     .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .6em;line-height:1.45;border-radius:7px;white-space:normal;overflow-wrap:anywhere;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
     .jm120-g{width:100%;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;font-weight:600;letter-spacing:.03em;margin:.34em 0 .18em;padding:.38em .68em!important;border-radius:8px;color:var(--jm120-gtint,inherit);background:transparent;border:0;box-sizing:border-box!important}
     .jm120-g .jm120-garr{font-size:.82em;opacity:.68;flex:none;transition:transform .16s ease}
@@ -93,19 +115,30 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list li.jm120-sep-fold [data-pm-name]{gap:5px!important}
     #completion_prompt_manager_list li.jm120-sep-fold .jm120-garr{font-size:.82em;opacity:.72;flex:none}
     #completion_prompt_manager_list li.jm120-sep-fold .jm120-gcnt{font-size:.74em;font-weight:500;opacity:.55;padding:0 5px;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent);flex:none}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep):not(.jm120-hide){display:grid!important;grid-template-columns:2.8em minmax(0,1fr) minmax(0,auto) minmax(0,1fr) 2.8em!important;align-items:center!important;column-gap:4px!important}
+    #completion_prompt_manager_list li:not(.jm120-sep) .jm120-c-title{min-width:0!important;overflow:hidden!important}
+    #completion_prompt_manager_list li:not(.jm120-sep) .jm120-c-title>a,#completion_prompt_manager_list li:not(.jm120-sep) .jm120-c-title>span{min-width:0!important;max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;display:inline-block!important;vertical-align:middle!important}
+    #completion_prompt_manager_list li:not(.jm120-sep) .jm120-c-ctrl{min-width:0!important;flex-shrink:0!important;white-space:nowrap!important;gap:3px!important}
+    #completion_prompt_manager_list li:not(.jm120-sep) .jm120-c-tok{min-width:0!important;font-size:.72em!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep):not(.jm120-hide){display:grid!important;grid-template-columns:1.3em minmax(3.8em,1fr) minmax(0,auto) minmax(3.8em,1fr) 2.2em!important;align-items:center!important;column-gap:2px!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-title,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-title{grid-column:3!important;grid-row:1!important;justify-self:center!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;width:auto!important;max-width:100%!important;min-width:0!important;margin:0!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-drag{grid-column:1!important;grid-row:1!important;justify-self:start!important}
-    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-ctrl{grid-column:4!important;grid-row:1!important;justify-self:end!important;display:inline-flex!important;align-items:center!important;gap:5px!important}
+    #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-ctrl{grid-column:4!important;grid-row:1!important;justify-self:end!important;display:inline-flex!important;align-items:center!important;gap:3px!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-c-tok{grid-column:5!important;grid-row:1!important;justify-self:end!important;text-align:right!important}
     #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-tok{grid-column:1!important;grid-row:1!important;justify-self:start!important;text-align:left!important}
-    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-ctrl{grid-column:2!important;grid-row:1!important;justify-self:start!important;display:inline-flex!important;align-items:center!important;flex-direction:row-reverse!important;gap:5px!important}
-    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-drag{grid-column:5!important;grid-row:1!important;justify-self:end!important;margin-right:0!important;margin-left:4px!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-ctrl{grid-column:2!important;grid-row:1!important;justify-self:start!important;display:inline-flex!important;align-items:center!important;flex-direction:row-reverse!important;gap:3px!important}
+    #completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-c-drag{grid-column:5!important;grid-row:1!important;justify-self:end!important;margin-right:0!important;margin-left:2px!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-note,#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) .jm120-note{grid-column:1/-1!important}
     #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep):not(.jm120-hide){flex-direction:row-reverse!important}
-    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-ctrl{flex-direction:row-reverse!important;display:inline-flex!important;align-items:center!important;gap:5px!important}
+    #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-ctrl{flex-direction:row-reverse!important;display:inline-flex!important;align-items:center!important;gap:3px!important}
     #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-title{flex:1 1 auto!important;min-width:0!important;text-align:right!important;justify-content:flex-end!important;display:flex!important;align-items:center!important}
     #completion_prompt_manager_list[data-jm-layout="flip"] li:not(.jm120-sep) .jm120-c-drag{margin-right:0!important;margin-left:4px!important}
+    #completion_prompt_manager_list li.jm120-gm-indent{margin-left:10px!important;width:calc(100% - 10px)!important;padding-left:6px!important;border-left:1.5px solid color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 34%,transparent)!important;border-radius:0 6px 6px 0!important}
+    #completion_prompt_manager_list li.jm120-gm-paper{margin-inline:5px!important;width:calc(100% - 10px)!important;margin-bottom:0!important;border-radius:0!important;background:color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 7%,transparent)!important;border-left:1px solid color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 22%,transparent)!important;border-right:1px solid color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 22%,transparent)!important}
+    #completion_prompt_manager_list li.jm120-gm-paper.jm120-gm-first{border-top:1px solid color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 22%,transparent)!important;border-radius:8px 8px 0 0!important;margin-top:2px!important}
+    #completion_prompt_manager_list li.jm120-gm-paper.jm120-gm-last{border-bottom:1px solid color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 22%,transparent)!important;border-radius:0 0 8px 8px!important;margin-bottom:4px!important}
+    #completion_prompt_manager_list li.jm120-gm-paper.jm120-gm-first.jm120-gm-last{border-radius:8px!important}
+    #completion_prompt_manager_list li.jm120-gm-gilt{margin-left:8px!important;width:calc(100% - 8px)!important;padding-left:6px!important;box-shadow:inset 2.5px 0 0 color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,#c9a25e)) 68%,transparent),inset 12px 0 16px -10px color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,#c9a25e)) 24%,transparent)!important;border-radius:4px 7px 7px 4px!important}
+    #completion_prompt_manager_list li.jm120-gm-float{margin-inline:8px!important;width:calc(100% - 16px)!important;margin-bottom:3px!important;border-radius:8px!important;background:color-mix(in srgb,var(--jm120-gaccent,var(--jm120-fg,currentColor)) 5%,transparent)!important}
     #completion_prompt_manager_list.jm120-has-bg{position:relative;background-image:linear-gradient(rgba(10,10,12,var(--jm120-dim,.45)),rgba(10,10,12,var(--jm120-dim,.45))),var(--jm120-canvas)!important;background-size:cover!important;background-position:center top!important;background-attachment:local!important;border-radius:12px!important;padding:10px 8px!important;overflow:hidden}
     #completion_prompt_manager_list.jm120-has-bg li{text-shadow:0 1px 4px rgba(0,0,0,.55)}
     #completion_prompt_manager_list[data-jm-txta] li [data-pm-name],#completion_prompt_manager_list li.jm120-txta [data-pm-name]{opacity:var(--jm120-row-txta,var(--jm120-txta,1))!important;transition:opacity .16s ease}
@@ -413,8 +446,10 @@ export function mountLook(config, previewRoot) {
           if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
           ev.preventDefault();
           ev.stopPropagation();
-          if (folds.has(boundGrp.group)) folds.delete(boundGrp.group);
-          else folds.add(boundGrp.group);
+          const nowClosed = !folds.has(boundGrp.group);
+          if (nowClosed) folds.add(boundGrp.group);
+          else folds.delete(boundGrp.group);
+          persistFolds(boundGrp.group, nowClosed);
           draw();
         };
         li.addEventListener('click', onFoldClick, true);
@@ -435,6 +470,7 @@ export function mountLook(config, previewRoot) {
           btn(gCls, '', () => {
             if (closed) folds.delete(r.group);
             else folds.add(r.group);
+            persistFolds(r.group, !closed);
             draw();
           }),
         );
@@ -453,6 +489,12 @@ export function mountLook(config, previewRoot) {
       if (r.group && folds.has(r.group)) {
         add(li, 'hide');
         continue;
+      }
+      if (r.group && r.gStyle && ['indent', 'paper', 'gilt', 'float'].includes(r.gStyle)) {
+        add(li, 'gm-' + r.gStyle);
+        const headRow = r.gHead ? items.get(r.gHead) : null;
+        const gAcc = r.tint || headRow?.fg || headRow?.bg || '';
+        if (gAcc) prop('gaccent', gAcc);
       }
       if (config.tight) add(li, 'tight');
       if (r.divider) add(li, 'div');
@@ -515,6 +557,35 @@ export function mountLook(config, previewRoot) {
       }
       if (r.note) li.append(owned(node('small', 'jm120-note', r.note)));
       for(const a of r.explain||[])li.append(owned(node('small','jm120-note',(a.quote?'「'+a.quote+'」 · ':'')+a.text)));
+    }
+    let prevG = null, prevLi = null;
+    for (const li of rows) {
+      if (li.classList.contains('jm120-hide')) continue;
+      const r = get(li);
+      const curG = r.group && r.gStyle === 'paper' ? r.group : null;
+      if (curG) {
+        if (curG !== prevG) {
+          li.classList.add('jm120-gm-first');
+          clean.push(() => li.classList.remove('jm120-gm-first'));
+          if (prevLi) {
+            const p = prevLi;
+            p.classList.add('jm120-gm-last');
+            clean.push(() => p.classList.remove('jm120-gm-last'));
+          }
+        }
+        prevLi = li;
+      } else if (prevLi) {
+        const p = prevLi;
+        p.classList.add('jm120-gm-last');
+        clean.push(() => p.classList.remove('jm120-gm-last'));
+        prevLi = null;
+      }
+      prevG = curG;
+    }
+    if (prevLi) {
+      const p = prevLi;
+      p.classList.add('jm120-gm-last');
+      clean.push(() => p.classList.remove('jm120-gm-last'));
     }
     if(menu && !choosing && !menu.querySelector('[aria-pressed]'))menu.append(node('small','','还没有可用开关，点上方管理添加。'));
     if (observer)
@@ -978,9 +1049,10 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
    <div class="lk-help" id="lk-hint"></div></section>
    <section class="lk-right">
    <div class="lk-rtabs" role="tablist" aria-label="美化配置分区">
-     <button type="button" data-rtab="global" class="on" role="tab">① 整体定调</button>
-     <button type="button" data-rtab="entry" role="tab">② 条目精修</button>
-     <button type="button" data-rtab="org" role="tab">③ 分组与规则</button>
+     <button type="button" data-rtab="global" class="on" role="tab">① 整体风格</button>
+     <button type="button" data-rtab="entry" role="tab">② 条目外观</button>
+     <button type="button" data-rtab="cat" role="tab">③ 标题与归类</button>
+     <button type="button" data-rtab="rules" role="tab">④ 开关与联动</button>
    </div>
    <div class="lk-rp" data-rp="global">
      <div class="lk-line"><b>基础风格</b><div class="lk-styles">${[['minimal','极简'],['float','悬空画卷'],['ink','水墨'],['gilt','暗金'],['glass','玻璃'],['wash','淡彩'],['neon','霓虹']].map(([k,t]) => `<button type="button" data-look-style="${k}" class="${(look.style||'minimal')===k?'on':''}">${t}</button>`).join('')}</div></div>
@@ -1033,19 +1105,22 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
      <div class="lk-head"><strong id="lk-name"></strong>${act('reset', '清除所选样式')}</div>
      <div class="lk-scope-bar">
        <button type="button" data-look="allNormal" title="一键勾选全部普通条目（不含标题条与隐藏项）">选全部普通条目</button>
-       <button type="button" data-look="allHeadings" title="一键勾选全部标题条">选全部标题条</button>
        <button type="button" data-look="hideXmlTags" title="把 <char>、</logic> 这类尖括号标记条目一键设为隐藏">一键隐藏 &lt;标签&gt;</button>
      </div>
      <div id="lk-edit"></div>
    </div>
-   <div class="lk-rp" data-rp="org" hidden>
-     <details class="lk-fold lk-bg-fold" data-gfold="groupsCenter" open><summary><span>分组折叠管理</span><small id="lk-gc-count">点击配置 ▾</small></summary>
-       <div class="lk-fold-body" id="lk-gc"></div>
-     </details>
-     <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter"><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
+   <div class="lk-rp" data-rp="cat" hidden>
+     <div class="lk-box" id="lk-hc"></div>
+     <div class="lk-box">
+       <div class="lk-box-head"><b>归类分组（按标题折叠与装帧）</b><small id="lk-gc-count">未建立</small></div>
+       <div id="lk-gc"></div>
+     </div>
+   </div>
+   <div class="lk-rp" data-rp="rules" hidden>
+     <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter" open><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
        <div class="lk-fold-body" id="lk-rc"></div>
      </details>
-     <details class="lk-fold lk-bg-fold" data-gfold="quickList"><summary><span>聊天框常用开关</span><small id="lk-quick-count">0 条 ▾</small></summary>
+     <details class="lk-fold lk-bg-fold" data-gfold="quickList" open><summary><span>聊天框常用开关</span><small id="lk-quick-count">0 条 ▾</small></summary>
        <div class="lk-fold-body">
          <div class="lk-checks">${flag('float', '在酒馆聊天框旁显示常用开关', look.float)}</div>
          <div class="lk-off-chips" id="lk-quick-chips"></div>
@@ -1253,54 +1328,35 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const curSize = mixed('size') ? '' : (r.size || '');
     const curFrame = mixed('frame') ? '' : (r.frame || '');
     const curOrn = mixed('orn') ? '' : (r.orn || '');
-    const curHStyle = mixed('hStyle') ? '' : (r.hStyle || '');
-    const curHAlign = mixed('hAlign') ? '' : (r.hAlign || '');
     const isHeadingSel = set.some((x) => x.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(x.id) || '').trim()));
-    const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider || (typeof x.bgAlpha === 'number' && x.bgAlpha < 1) || (typeof x.textAlpha === 'number' && x.textAlpha < 1));
-    const curBgA = mixed('bgAlpha') ? 100 : Math.round((typeof r.bgAlpha === 'number' ? r.bgAlpha : 1) * 100);
-    const curTxtA = mixed('textAlpha') ? 100 : Math.round((typeof r.textAlpha === 'number' ? r.textAlpha : 1) * 100);
-    const hasGroup = set.some((x) => x.group);
-    const allGroups = [...new Set(rows.map((u) => u.group).filter(Boolean))];
-    const pickSelect = (prop, label, opts, cur) =>
-      `<select class="lk-pick-existing" data-pick-for="${prop}" aria-label="${label}"><option value="">${opts.length ? label + '（' + opts.length + '）' : '暂无已有分组'}</option>${opts.map((n) => `<option value="${esc(n)}" ${cur === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
-    area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
-   ${set.length === 1 ? `<div class="lk-rename-row"><input id="lk-realname" value="${esc(names.get(r.id) || '')}" placeholder="条目原名"><button type="button" data-look="applyRealName" title="直接修改预设中的条目正式名称">改原名</button></div>` : ''}
-   <div class="lk-checks">${check('bold', '加粗')}${check('heading', '设为标题条')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入常用开关')}</div>
-   <details class="lk-fold" data-fold="heading" ${openFolds.has('heading') || isHeadingSel ? 'open' : ''}><summary><span>标题条样式与排列</span><small>${isHeadingSel ? '标题条' : '设为标题后生效'} ▾</small></summary>
-     <div class="lk-fold-body">
-       <div class="lk-pair">
-         <select data-prop="hStyle" aria-label="标题样式">
-           <option value="" ${curHStyle === '' ? 'selected' : ''}>样式：细线横幅</option>
-           <option value="orn" ${curHStyle === 'orn' ? 'selected' : ''}>古风星纹 ✦</option>
-           <option value="pill" ${curHStyle === 'pill' ? 'selected' : ''}>圆角徽章</option>
-           <option value="ribbon" ${curHStyle === 'ribbon' ? 'selected' : ''}>丝带眉标</option>
-           <option value="underline" ${curHStyle === 'underline' ? 'selected' : ''}>底线书签</option>
-         </select>
-         <select data-prop="hAlign" aria-label="标题排列">
-           <option value="" ${curHAlign === '' ? 'selected' : ''}>排列：居中</option>
-           <option value="left" ${curHAlign === 'left' ? 'selected' : ''}>靠左对齐</option>
-           <option value="right" ${curHAlign === 'right' ? 'selected' : ''}>靠右对齐</option>
-         </select>
+    const hasTypo = set.some((x) => x.font || x.size || x.frame || x.orn || x.italic || x.glow || x.divider);
+    area.innerHTML = `<div class="lk-box">
+     <div class="lk-box-head"><b>名称与图标</b><small>${set.length === 1 ? '回车可确认改原名' : '批量设置图标'}</small></div>
+     <div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
+     ${set.length === 1 ? `<div class="lk-rename-row"><input id="lk-realname" value="${esc(names.get(r.id) || '')}" placeholder="条目原名"><button type="button" data-look="applyRealName" title="直接修改预设中的条目正式名称">改原名</button></div>` : ''}
+     <details class="lk-fold lk-subfold" data-fold="icons" ${openFolds.has('icons') ? 'open' : ''}><summary><span>可爱图标与自制贴图</span><small>${set.some((x) => x.iconImg) ? '已上传贴图' : set.some((x) => x.icon) ? esc(r.icon || '已设') : '48个 + 自制'} ▾</small></summary>
+       <div class="lk-fold-body">
+         <div class="lk-upload-row">
+           <button type="button" data-look="uploadIcon" class="soft">＋ 上传自制小图标</button>
+           ${set.some((x) => x.iconImg) ? `<img class="lk-ico-prev" src="${esc(r.iconImg || set.find((x) => x.iconImg)?.iconImg || '')}" alt=""><button type="button" data-clear="iconImg">清除贴图</button>` : '<small>支持 PNG/JPG/WebP/SVG，自动压成迷你图标</small>'}
+         </div>
+         ${iconGroups.map(([gname, arr]) => `<div class="lk-ico-group"><small>${gname}</small><div class="lk-icons">${arr.map((ic) => `<button type="button" data-qicon="${esc(ic)}" title="使用图标 ${ic}">${ic}</button>`).join('')}</div></div>`).join('')}
+         <div class="lk-upload-row"><button type="button" data-clear="icon">清空文字图标</button></div>
        </div>
-       <div class="lk-upload-row"><button type="button" data-look="applyAllHeadings" class="soft" title="将当前标题条的样式、排列、颜色与字形一键同步到所有标题条">一键套用到全部标题条</button><button type="button" data-look="allHeadings">选中全部标题条</button></div>
-       <div class="lk-help">勾选上方「设为标题条」即可把任意条目变成纯视觉标题横幅（左侧列表会标「标」），可配合下方「分组折叠」收拢同区条目。</div>
-     </div>
-   </details>
-   <div class="lk-pair">${color('fg', '文字', '#4aa88c')}${color('bg', '底色', '#4aa88c')}</div>
-   <details class="lk-fold" data-fold="palette" ${openFolds.has('palette') ? 'open' : ''}><summary><span>精选配色</span><small>12 色 ▾</small></summary>
-     <div class="lk-fold-body"><div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}26;border-color:${fg}70"><span style="background:${fg}"></span>${name}</button>`).join('')}</div></div>
-   </details>
-   <details class="lk-fold" data-fold="icons" ${openFolds.has('icons') ? 'open' : ''}><summary><span>可爱图标与自制贴图</span><small>${set.some((x) => x.iconImg) ? '已上传贴图' : set.some((x) => x.icon) ? esc(r.icon || '已设') : '48个 + 自制'} ▾</small></summary>
-     <div class="lk-fold-body">
-       <div class="lk-upload-row">
-         <button type="button" data-look="uploadIcon" class="soft">＋ 上传自制小图标</button>
-         ${set.some((x) => x.iconImg) ? `<img class="lk-ico-prev" src="${esc(r.iconImg || set.find((x) => x.iconImg)?.iconImg || '')}" alt=""><button type="button" data-clear="iconImg">清除贴图</button>` : '<small>支持 PNG/JPG/WebP/SVG，自动压成迷你图标</small>'}
-       </div>
-       ${iconGroups.map(([gname, arr]) => `<div class="lk-ico-group"><small>${gname}</small><div class="lk-icons">${arr.map((ic) => `<button type="button" data-qicon="${esc(ic)}" title="使用图标 ${ic}">${ic}</button>`).join('')}</div></div>`).join('')}
-       <div class="lk-upload-row"><button type="button" data-clear="icon">清空文字图标</button></div>
-     </div>
-   </details>
-   <details class="lk-fold" data-fold="typo" ${openFolds.has('typo') ? 'open' : ''}><summary><span>字形、边框与透明度</span><small>${hasTypo ? '已设' : '字体/边框/透明度'} ▾</small></summary>
+     </details>
+   </div>
+   <div class="lk-box">
+     <div class="lk-box-head"><b>基础状态</b>${isHeadingSel ? '<button type="button" class="lk-jump-btn" data-rtab="cat">去调标题样式与归类 →</button>' : '<small>设为标题后可到「③ 标题与归类」统一编排</small>'}</div>
+     <div class="lk-checks">${check('bold', '加粗')}${check('heading', '设为标题条')}${check('hidden', '在酒馆隐藏')}</div>
+   </div>
+   <div class="lk-box">
+     <div class="lk-box-head"><b>配色</b><small>文字与底色</small></div>
+     <div class="lk-pair">${color('fg', '文字', '#4aa88c')}${color('bg', '底色', '#4aa88c')}</div>
+     <details class="lk-fold lk-subfold" data-fold="palette" ${openFolds.has('palette') ? 'open' : ''}><summary><span>精选配色</span><small>12 色 ▾</small></summary>
+       <div class="lk-fold-body"><div class="lk-palette">${palette.map(([name, fg, bg], i) => `<button type="button" data-palette="${i}" style="background:${bg}26;border-color:${fg}70"><span style="background:${fg}"></span>${name}</button>`).join('')}</div></div>
+     </details>
+   </div>
+   <details class="lk-fold" data-fold="typo" ${openFolds.has('typo') ? 'open' : ''}><summary><span>字形、边框与饰纹</span><small>${hasTypo ? '已设' : '字体/字号/边框/饰纹'} ▾</small></summary>
      <div class="lk-fold-body">
        <div class="lk-pair">
          <select data-prop="font" aria-label="字体风格">
@@ -1338,12 +1394,9 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
          </select>
        </div>
        <div class="lk-checks">${check('italic', '斜体')}${check('glow', '微光字')}${check('divider', '上分隔线')}</div>
-       <label class="lk-range"><span>底色透明</span><input type="range" id="lk-row-bga" min="0" max="100" value="${curBgA}"><small id="lk-row-bga-val">${mixed('bgAlpha') ? '混合' : curBgA + '%'}</small><button type="button" data-clear="bgAlpha" title="跟随全局底色透明度">重置</button></label>
-       <label class="lk-range"><span>文字透明</span><input type="range" id="lk-row-txta" min="20" max="100" value="${curTxtA}"><small id="lk-row-txta-val">${mixed('textAlpha') ? '混合' : curTxtA + '%'}</small><button type="button" data-clear="textAlpha" title="跟随全局文字透明度">重置</button></label>
      </div>
    </details>
-
-   <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。</div>`;
+   <div class="lk-help">透明度请在「① 整体风格」统一调节；使用说明请在正文前点「加批注」添加。</div>`;
     for (const det of area.querySelectorAll('details[data-fold]')) {
       det.addEventListener('toggle', () => {
         if (det.open) openFolds.add(det.dataset.fold);
@@ -1352,47 +1405,76 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
-  let gcName = '';
   let gcHead = '';
   let gcSearch = '';
-  let gcStyle = 'plain';
-  let gcAlign = '';
+  let gcStyle = 'indent';
   let gcFold = false;
   let gcTint = '';
-  let gcBg = '';
   const gcSel = new Set();
   const isHeadingEntry = (r) => !!r.heading || /^[—\-=─━_]{2,}.+[—\-=─━_]{2,}$/.test((names.get(r.id) || '').trim());
+  const cleanHeadName = (id) => (rowLabel(id).replace(/^[—\-=─━_\s]+|[—\-=─━_\s]+$/g, '').trim() || rowLabel(id)).slice(0, 40);
   const gStyleLabels = {
-    plain: '不美化(朴素)',
-    line: '双线横幅',
-    pill: '胶囊徽章',
-    ribbon: '色带丝带',
-    card: '雅致卡片',
-    orn: '星芒花饰',
+    plain: ['素雅无框', '保持条目原样，仅点击标题收起/展开'],
+    indent: ['墨韵缩进', '叠加在原样式之上：轻缩进 + 左侧细竖线，层次分明'],
+    paper: ['宣纸微匣', '叠加在原样式之上：柔和半透明卡匣包住整组'],
+    gilt: ['鎏金卷边', '叠加在原样式之上：左侧柔光卷边，适配深色/古风'],
+    float: ['星尘轻浮', '叠加在原样式之上：轻盈内收与柔和留白'],
   };
-  function loadGroupStyleToEditor(gname) {
-    const sample = rows.find((x) => x.group === gname);
-    if (!sample) return;
-    gcHead = sample.gHead || '';
-    gcStyle = sample.gStyle || 'plain';
-    gcAlign = sample.gAlign || '';
+  function renderHeadingCenter() {
+    const host = $('#lk-hc');
+    if (!host) return;
+    const headings = rows.filter((r) => !r.hidden && isHeadingEntry(r));
+    const sample = headings[0] || {};
+    const curHS = sample.hStyle || '';
+    const curHA = sample.hAlign || '';
+    host.innerHTML =
+      `<div class="lk-box-head"><b>标题条统一样式</b><small>共 ${headings.length} 个标题条</small></div>` +
+      (headings.length
+        ? `<div class="lk-pair">
+             <select id="hc-style" aria-label="标题样式">
+               <option value="" ${curHS === '' ? 'selected' : ''}>样式：细线横幅</option>
+               <option value="orn" ${curHS === 'orn' ? 'selected' : ''}>古风星纹 ✦</option>
+               <option value="pill" ${curHS === 'pill' ? 'selected' : ''}>圆角徽章</option>
+               <option value="ribbon" ${curHS === 'ribbon' ? 'selected' : ''}>丝带眉标</option>
+               <option value="underline" ${curHS === 'underline' ? 'selected' : ''}>底线书签</option>
+             </select>
+             <select id="hc-align" aria-label="标题排列">
+               <option value="" ${curHA === '' ? 'selected' : ''}>排列：居中</option>
+               <option value="left" ${curHA === 'left' ? 'selected' : ''}>靠左对齐</option>
+               <option value="right" ${curHA === 'right' ? 'selected' : ''}>靠右对齐</option>
+             </select>
+           </div>
+           <div class="lk-upload-row">
+             <button type="button" data-look="applyAllHeadingStyle" class="soft" title="将上方样式与排列一键套用到所有标题条">应用到全部标题条</button>
+             <button type="button" data-look="selectHeadingsForLook" title="选中全部标题条并跳到「② 条目外观」统一改文字色、底色与字形">选中全部标题条去改色/字形</button>
+           </div>`
+        : `<div class="lk-help">还没有标题条。请先在左侧选中某条（如分割线），在「② 条目外观」勾选「设为标题条」，即可在此统一美化并建立归类分组。</div>`);
+  }
+  function loadGroupStyleByHead(hid) {
+    const sample = rows.find((x) => x.gHead === hid);
+    if (!sample) {
+      gcStyle = 'indent';
+      gcFold = false;
+      gcTint = '';
+      return;
+    }
+    gcStyle = gStyleLabels[sample.gStyle] ? sample.gStyle : 'indent';
     gcFold = !!sample.fold;
     gcTint = sample.tint || '';
-    gcBg = sample.gBg || '';
   }
   function renderGcList() {
     const listEl = $('#gc-list');
     if (!listEl) return;
-    const matched = rows.filter((r) => matchRow(r, gcSearch));
+    const matched = rows.filter((r) => !isHeadingEntry(r) && !r.hidden && matchRow(r, gcSearch));
     listEl.innerHTML = matched.length
       ? matched
           .map((r) => {
             const on = gcSel.has(r.id);
-            const gb = r.group ? `<small class="lk-tag-g">组:${esc(r.group)}</small>` : '';
+            const gb = r.group ? `<small class="lk-tag-g">${esc(r.group)}</small>` : '';
             return `<label class="lk-pick-row ${on ? 'on' : ''}" data-gc-id="${esc(r.id)}"><input type="checkbox" ${on ? 'checked' : ''}><span>${esc(rowLabel(r.id))}</span>${gb}</label>`;
           })
           .join('')
-      : '<div class="lk-help">没有匹配的条目</div>';
+      : '<div class="lk-help">没有匹配的非标题条目</div>';
   }
   function renderGcChips() {
     const chipsEl = $('#gc-chips');
@@ -1401,102 +1483,102 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       ? [...gcSel]
           .map((id) => `<button type="button" class="lk-gchip" data-gc-unpick="${esc(id)}" title="取消勾选">${esc(rowLabel(id))} ×</button>`)
           .join('')
-      : '<small class="lk-pick-empty">暂未勾选条目（可在下方搜索多选，或点「带入左侧」）</small>';
+      : '<small class="lk-pick-empty">暂未勾选非标题条目（可点「一键勾标题下方」或在下方搜索多选）</small>';
     updateGcSubmit();
   }
   function updateGcSubmit() {
     const btnEl = $('#gc-submit');
     if (!btnEl) return;
-    const nm = gcName.trim();
-    const exists = nm && rows.some((r) => r.group === nm);
-    if (!nm) {
+    if (!gcHead) {
       btnEl.disabled = true;
-      btnEl.textContent = '请先输入或点选分组名';
-    } else if (gcSel.size) {
+      btnEl.textContent = '请先下拉选定一个标题条';
+      return;
+    }
+    const nm = cleanHeadName(gcHead);
+    const hasMembers = rows.some((r) => r.gHead === gcHead);
+    if (gcSel.size) {
       btnEl.disabled = false;
-      btnEl.textContent = `添加到分组「${nm}」（已选 ${gcSel.size} 条）`;
-    } else if (exists) {
+      btnEl.textContent = `归入标题「${nm}」（已选 ${gcSel.size} 条）`;
+    } else if (hasMembers) {
       btnEl.disabled = false;
-      btnEl.textContent = `保存分组「${nm}」的样式与折叠设置`;
+      btnEl.textContent = `更新「${nm}」的装帧与初始折叠状态`;
     } else {
       btnEl.disabled = true;
-      btnEl.textContent = `请勾选要加入「${nm}」的条目`;
+      btnEl.textContent = `请勾选要归入「${nm}」的非标题条目`;
     }
   }
   function renderGroupsCenter() {
+    renderHeadingCenter();
     const host = $('#lk-gc');
     if (!host) return;
+    const headingRows = rows.filter((r) => !r.hidden && isHeadingEntry(r));
+    if (gcHead && !headingRows.some((h) => h.id === gcHead)) gcHead = '';
+    if (!gcHead && headingRows.length) {
+      gcHead = headingRows[0].id;
+      loadGroupStyleByHead(gcHead);
+    }
     const groupMap = new Map();
     for (const r of rows) {
-      if (r.group) (groupMap.get(r.group) || groupMap.set(r.group, []).get(r.group)).push(r);
+      if (r.group && !isHeadingEntry(r)) {
+        const key = r.gHead || ('__legacy:' + r.group);
+        const rec = groupMap.get(key) || { key, gHead: r.gHead || '', name: r.group, list: [] };
+        rec.list.push(r);
+        groupMap.set(key, rec);
+      }
     }
     const cnt = $('#lk-gc-count');
-    if (cnt) cnt.textContent = (groupMap.size ? '已建 ' + groupMap.size + ' 个分组' : '点击配置') + ' ▾';
-    const existingNames = [...groupMap.keys()];
-    const headingRows = rows.filter((r) => !r.hidden && isHeadingEntry(r));
+    if (cnt) cnt.textContent = groupMap.size ? '已归类 ' + groupMap.size + ' 组' : '未建立';
+    if (!headingRows.length) {
+      host.innerHTML = '<div class="lk-help">归类分组基于已有标题条建立，点击标题即可持久收缩或展开同属性条目。请先在上方建立至少一个标题条。</div>';
+      return;
+    }
     const styleBtns = Object.entries(gStyleLabels)
-      .map(([k, t]) => `<button type="button" data-gc-style="${k}" class="${gcStyle === k ? 'on' : ''}">${t}</button>`)
+      .map(([k, [t, tip]]) => `<button type="button" data-gc-style="${k}" class="${gcStyle === k ? 'on' : ''}" title="${esc(tip)}">${t}</button>`)
       .join('');
-    const headChipsHtml = headingRows.length
-      ? `<div class="lk-off-chips lk-existing-groups"><small>直接用已有标题条做分组：</small>${headingRows.map((h) => `<button type="button" class="lk-gchip ${gcHead === h.id ? 'on' : ''}" data-gc-head="${esc(h.id)}" title="直接把这个标题条变成可点击折叠的分组头，无需重输组名">${esc(rowLabel(h.id))}</button>`).join('')}</div>`
-      : '';
-    const autoUnderBtn = gcHead
-      ? `<button type="button" data-gc-under="${esc(gcHead)}" class="soft" title="自动勾选此标题条下方到下一个标题条之间的全部条目">一键勾该标题下方条目</button>`
-      : '';
     const builderHtml =
-      headChipsHtml +
-      `<div class="lk-gbuilder-row"><input id="gc-name" placeholder="点上方已有标题条，或输入新分组名" maxlength="40" value="${esc(gcName)}">${autoUnderBtn}</div>` +
-      (existingNames.length
-        ? `<div class="lk-off-chips lk-existing-groups"><small>已有分组：</small>${existingNames.map((n) => `<button type="button" class="lk-gchip ${gcName === n ? 'on' : ''}" data-gc-use="${esc(n)}">${esc(n)} (${groupMap.get(n).length})</button>`).join('')}</div>`
-        : '') +
-      `<div class="lk-pick-box">
-        <div class="lk-pick-bar">
-          <b>选择要加入分组的条目（可多选）</b>
-          <input type="search" id="gc-search" placeholder="搜索条目名称/别名/分组…" value="${esc(gcSearch)}" autocomplete="off">
-          <button type="button" data-gc-import="1" title="将左侧已勾选的条目直接带入">带入左侧(${ids.size})</button>
-          <button type="button" data-gc-clear="1">清空</button>
-        </div>
-        <div class="lk-off-chips" id="gc-chips"></div>
-        <div class="lk-pick-list" id="gc-list"></div>
-      </div>` +
-      (gcHead
-        ? `<div class="lk-help">已绑定标题条：点击该标题条本身即可收缩/展开组内条目（直接沿用标题条样式，不会多出重复横幅）。</div>`
-        : `<div class="lk-sublabel">分组专属美化（可选「不美化」保持纯朴折叠条）</div>
-       <div class="lk-styles">${styleBtns}</div>`) + `
-       <div class="lk-pair">
-         <label class="lk-check"><input type="checkbox" id="gc-fold" ${gcFold ? 'checked' : ''}><span>默认折叠</span></label>
-         <select id="gc-align" aria-label="分组标题对齐">
-           <option value="" ${!gcAlign ? 'selected' : ''}>对齐：随预设</option>
-           <option value="center" ${gcAlign === 'center' ? 'selected' : ''}>居中</option>
-           <option value="left" ${gcAlign === 'left' ? 'selected' : ''}>靠左</option>
-           <option value="right" ${gcAlign === 'right' ? 'selected' : ''}>靠右</option>
+      `<div class="lk-help">纯视觉整理与折叠，与互斥/联动无关。点击标题条即可收缩或展开，状态会持久记住直到再次点击。</div>` +
+      `<div class="lk-gbuilder-row">
+         <select id="gc-head-select" aria-label="选择作为归类分组头的标题条">
+           ${headingRows.map((h) => `<option value="${esc(h.id)}" ${gcHead === h.id ? 'selected' : ''}>标题：${esc(cleanHeadName(h.id))}</option>`).join('')}
          </select>
-       </div>
-       <div class="lk-colors">
-         <label class="lk-color"><input type="color" id="gc-tint" value="${gcTint || '#529d85'}"><span>组名色</span><button type="button" data-gc-clrcolor="tint">${gcTint ? '×' : '默认'}</button></label>
-         <label class="lk-color"><input type="color" id="gc-bg" value="${gcBg || '#529d85'}"><span>组底色</span><button type="button" data-gc-clrcolor="gBg">${gcBg ? '×' : '默认'}</button></label>
+         <button type="button" data-gc-under="${esc(gcHead)}" class="soft" title="自动勾选此标题条下方到下一个标题条之间的全部非标题条目">一键勾标题下方</button>
+       </div>` +
+      `<div class="lk-pick-box">
+         <div class="lk-pick-bar">
+           <b>选择要归入的非标题条目</b>
+           <input type="search" id="gc-search" placeholder="搜索非标题条目…" value="${esc(gcSearch)}" autocomplete="off">
+           <button type="button" data-gc-import="1" title="将左侧已勾选的非标题条目带入">带入左侧(${ids.size})</button>
+           <button type="button" data-gc-clear="1">清空</button>
+         </div>
+         <div class="lk-off-chips" id="gc-chips"></div>
+         <div class="lk-pick-list" id="gc-list"></div>
+       </div>` +
+      `<div class="lk-sublabel">归类装帧美化（叠加在原条目美化之上，保留原字体/配色/饰纹）</div>
+       <div class="lk-styles">${styleBtns}</div>
+       <div class="lk-pair">
+         <label class="lk-check"><input type="checkbox" id="gc-fold" ${gcFold ? 'checked' : ''}><span>初始默认收起</span></label>
+         <label class="lk-color"><input type="color" id="gc-tint" value="${gcTint || '#529d85'}"><span>装帧色</span><button type="button" data-gc-clrcolor="tint">${gcTint ? '×' : '随标题'}</button></label>
        </div>
        <div class="lk-rc-submit-row"><button type="button" id="gc-submit" data-look="gcApply" class="soft"></button></div>`;
 
-    const cards = [...groupMap.entries()]
-      .map(([gname, list]) => {
-        const sample = list[0] || {};
-        const stLabel = gStyleLabels[sample.gStyle || 'plain'] || '不美化(朴素)';
-        const meta = `${list.length} 条 · ${stLabel}${sample.fold ? ' · 默认折叠' : ''}`;
+    const cards = [...groupMap.values()]
+      .map((rec) => {
+        const sample = rec.list[0] || {};
+        const stInfo = gStyleLabels[sample.gStyle] || gStyleLabels.plain;
+        const meta = `${rec.list.length} 条 · ${stInfo[0]}${sample.fold ? ' · 初始收起' : ''}`;
         return (
-          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-g">分组</span><b>${esc(gname)}</b><small>${esc(meta)}</small><i></i>` +
-          `<button type="button" data-gc-add="${esc(gname)}" title="继续往该分组加条目">＋加人</button>` +
-          `<button type="button" data-gc-edit="${esc(gname)}" title="修改该分组的美化与默认折叠">改美化</button>` +
-          `<button type="button" data-gc-sel="${esc(gname)}" title="在左侧勾选组内全部条目">选中</button>` +
-          `<button type="button" data-gc-del="${esc(gname)}" title="解散该分组（保留条目本身）">解散</button></div>` +
-          `<div class="lk-off-chips">${list.map((r) => `<button type="button" class="lk-gchip" data-gc-rem="${esc(r.id)}" title="从此分组移出">${esc(rowLabel(r.id))} ×</button>`).join('')}</div></div>`
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-g">归类</span><b>${esc(rec.name)}</b><small>${esc(meta)}</small><i></i>` +
+          (rec.gHead ? `<button type="button" data-gc-edit-head="${esc(rec.gHead)}" title="切换上方到此标题继续增减成员或改装帧">编辑</button>` : '') +
+          `<button type="button" data-gc-sel="${esc(rec.name)}" title="在左侧勾选组内全部成员">选中</button>` +
+          `<button type="button" data-gc-del="${esc(rec.name)}" title="解散此归类分组（保留条目本身）">解散</button></div>` +
+          `<div class="lk-off-chips">${rec.list.map((r) => `<button type="button" class="lk-gchip" data-gc-rem="${esc(r.id)}" title="移出此归类">${esc(rowLabel(r.id))} ×</button>`).join('')}</div></div>`
         );
       })
       .join('');
 
     const summaryBar = groupMap.size
-      ? `<div class="lk-rc-summary"><b>已创建的分组</b><small>共 ${groupMap.size} 个分组（在中间预览或酒馆中点组名即可展开/收起）</small></div>`
-      : '<div class="lk-help">还没有分组。在上方输入组名并勾选条目，即可创建可收缩展开的分组，并可选择专属美化或不美化。</div>';
+      ? `<div class="lk-rc-summary"><b>已建立的归类分组</b><small>共 ${groupMap.size} 组（在中间预览或酒馆点标题条即可收缩/展开）</small></div>`
+      : '';
 
     host.innerHTML = `<div class="lk-gbuilder">${builderHtml}</div>` + summaryBar + cards;
     renderGcChips();
@@ -1934,16 +2016,6 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       refresh();
       return;
     }
-    const gcHeadBtn = e.target.closest('[data-gc-head]');
-    if (gcHeadBtn) {
-      const hid = gcHeadBtn.dataset.gcHead;
-      gcHead = hid;
-      gcName = rowLabel(hid).replace(/^[—\-=─━_\s]+|[—\-=─━_\s]+$/g, '').trim() || rowLabel(hid);
-      loadGroupStyleToEditor(gcName);
-      gcHead = hid;
-      renderGroupsCenter();
-      return;
-    }
     const gcUnderBtn = e.target.closest('[data-gc-under]');
     if (gcUnderBtn) {
       const hid = gcUnderBtn.dataset.gcUnder;
@@ -1959,13 +2031,6 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       }
       return;
     }
-    const gcUse = e.target.closest('[data-gc-use]');
-    if (gcUse) {
-      gcName = gcUse.dataset.gcUse;
-      loadGroupStyleToEditor(gcName);
-      renderGroupsCenter();
-      return;
-    }
     const gcStyleBtn = e.target.closest('[data-gc-style]');
     if (gcStyleBtn) {
       gcStyle = gcStyleBtn.dataset.gcStyle;
@@ -1974,13 +2039,15 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
     const gcClrCol = e.target.closest('[data-gc-clrcolor]');
     if (gcClrCol) {
-      if (gcClrCol.dataset.gcClrcolor === 'tint') gcTint = '';
-      else gcBg = '';
+      gcTint = '';
       renderGroupsCenter();
       return;
     }
     if (e.target.closest('[data-gc-import]')) {
-      for (const id of ids) gcSel.add(id);
+      for (const id of ids) {
+        const rr = rows.find((x) => x.id === id);
+        if (rr && !rr.hidden && !isHeadingEntry(rr)) gcSel.add(id);
+      }
       renderGcChips();
       renderGcList();
       return;
@@ -1998,24 +2065,13 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       renderGcList();
       return;
     }
-    const gcAdd = e.target.closest('[data-gc-add]');
-    if (gcAdd) {
-      gcName = gcAdd.dataset.gcAdd;
-      loadGroupStyleToEditor(gcName);
+    const gcEditHead = e.target.closest('[data-gc-edit-head]');
+    if (gcEditHead) {
+      gcHead = gcEditHead.dataset.gcEditHead;
+      loadGroupStyleByHead(gcHead);
       renderGroupsCenter();
-      const inp = $('#gc-search');
-      scrollBox(inp?.closest('.look section'), inp, false, true);
-      inp?.focus({ preventScroll: true });
-      return;
-    }
-    const gcEdit = e.target.closest('[data-gc-edit]');
-    if (gcEdit) {
-      gcName = gcEdit.dataset.gcEdit;
-      loadGroupStyleToEditor(gcName);
-      renderGroupsCenter();
-      const inp = $('#gc-name');
-      scrollBox(inp?.closest('.look section'), inp, false, true);
-      inp?.focus({ preventScroll: true });
+      const selEl = $('#gc-head-select');
+      scrollBox(selEl?.closest('.look section'), selEl, false, true);
       return;
     }
     const gcSelBtn = e.target.closest('[data-gc-sel]');
@@ -2261,19 +2317,24 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       scrollPreviewTo([...ids][0]);
       return;
     }
-    if (a === 'applyAllHeadings') {
-      const src = picked()[0];
-      if (!src) return;
-      const copyKeys = ['hStyle', 'hAlign', 'fg', 'bg', 'font', 'size', 'bold', 'italic', 'glow', 'orn', 'bgAlpha', 'textAlpha'];
+    if (a === 'applyAllHeadingStyle') {
+      const hs = $('#hc-style')?.value || '';
+      const ha = $('#hc-align')?.value || '';
       for (const r of rows) {
         if (!isHeadingRow(r)) continue;
         r.heading = true;
-        for (const k of copyKeys) {
-          if (src[k] !== undefined && src[k] !== '') r[k] = src[k];
-          else delete r[k];
-        }
+        if (hs) r.hStyle = hs; else delete r.hStyle;
+        if (ha) r.hAlign = ha; else delete r.hAlign;
       }
       refresh();
+      return;
+    }
+    if (a === 'selectHeadingsForLook') {
+      ids.clear();
+      for (const r of rows) if (!r.hidden && isHeadingRow(r)) ids.add(r.id);
+      setRightTab('entry');
+      refresh();
+      scrollPreviewTo([...ids][0]);
       return;
     }
     if (a === 'swipe') {
@@ -2305,27 +2366,25 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       return;
     }
     if (a === 'gcApply') {
-      const nm = gcName.trim().slice(0, 40);
-      if (!nm) return;
+      if (!gcHead) return;
+      const nm = cleanHeadName(gcHead);
       const targets = new Set(gcSel);
-      for (const r of rows) if (r.group === nm) targets.add(r.id);
+      for (const r of rows) if (r.gHead === gcHead) targets.add(r.id);
       if (!targets.size) return;
-      let firstId = '';
       for (const r of rows) {
         if (!targets.has(r.id)) continue;
-        if (!firstId) firstId = r.id;
-        if (gcHead && r.id === gcHead) continue;
+        if (r.id === gcHead || isHeadingEntry(r)) continue;
         r.group = nm;
-        if (gcHead) r.gHead = gcHead; else delete r.gHead;
+        r.gHead = gcHead;
         r.gStyle = gcStyle || 'plain';
-        if (gcAlign) r.gAlign = gcAlign; else delete r.gAlign;
+        delete r.gAlign;
+        delete r.gBg;
         if (gcFold) r.fold = true; else delete r.fold;
         if (gcTint) r.tint = gcTint; else delete r.tint;
-        if (gcBg) r.gBg = gcBg; else delete r.gBg;
       }
       gcSel.clear();
       refresh();
-      if (firstId) scrollPreviewTo(firstId);
+      scrollPreviewTo(gcHead);
       return;
     }
     if (a === 'rbApply') {
@@ -2483,12 +2542,28 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       renderGcChips();
       return;
     }
-    if (e.target.id === 'gc-fold') {
-      gcFold = e.target.checked;
+    if (e.target.id === 'gc-head-select') {
+      gcHead = e.target.value;
+      gcSel.clear();
+      loadGroupStyleByHead(gcHead);
+      renderGroupsCenter();
+      scrollPreviewTo(gcHead);
       return;
     }
-    if (e.target.id === 'gc-align') {
-      gcAlign = e.target.value;
+    if (e.target.id === 'hc-style' || e.target.id === 'hc-align') {
+      const hs = $('#hc-style')?.value || '';
+      const ha = $('#hc-align')?.value || '';
+      for (const r of rows) {
+        if (!isHeadingEntry(r)) continue;
+        r.heading = true;
+        if (hs) r.hStyle = hs; else delete r.hStyle;
+        if (ha) r.hAlign = ha; else delete r.hAlign;
+      }
+      preview();
+      return;
+    }
+    if (e.target.id === 'gc-fold') {
+      gcFold = e.target.checked;
       return;
     }
     const pickRow = e.target.closest?.('.lk-pick-row');
@@ -2512,12 +2587,6 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       renderQuickPicker();
       return;
     }
-    if (el.id === 'gc-name') {
-      gcName = el.value;
-      if (gcHead && rowLabel(gcHead).replace(/^[—\-=─━_\s]+|[—\-=─━_\s]+$/g, '').trim() !== gcName.trim()) gcHead = '';
-      updateGcSubmit();
-      return;
-    }
     if (el.id === 'gc-search') {
       gcSearch = el.value;
       renderGcList();
@@ -2525,12 +2594,6 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
     if (el.id === 'gc-tint') {
       gcTint = el.value;
-      const b = el.parentElement?.querySelector('button');
-      if (b) b.textContent = '×';
-      return;
-    }
-    if (el.id === 'gc-bg') {
-      gcBg = el.value;
       const b = el.parentElement?.querySelector('button');
       if (b) b.textContent = '×';
       return;

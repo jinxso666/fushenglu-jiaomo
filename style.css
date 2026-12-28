@@ -3399,16 +3399,16 @@ input.inline-rename {
   top: -16px;
   z-index: 6;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   padding: 8px 0 10px;
   margin: -8px 0 8px;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 .lk-rtabs button {
-  padding: 7px 6px;
-  font-size: 12.5px;
+  padding: 6px 3px;
+  font-size: 11.5px;
   font-weight: 600;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -3453,4 +3453,49 @@ input.inline-rename {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.lk-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 55%, var(--paper));
+}
+.lk-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.lk-box-head b {
+  font-size: 13px;
+  color: var(--fg);
+}
+.lk-box-head small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lk-subfold {
+  margin: 0 !important;
+  border-radius: 8px;
+}
+.lk-jump-btn {
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--main) 45%, transparent);
+  background: color-mix(in srgb, var(--main) 10%, transparent);
+  color: var(--main);
+  cursor: pointer;
+}
+.lk-jump-btn:hover {
+  background: var(--main);
+  color: var(--on);
+}
+#gc-head-select {
+  flex: 1 1 auto;
+  min-width: 0;
 }
