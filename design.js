@@ -27,7 +27,27 @@ export function mountLook(config, previewRoot) {
     `
     #completion_prompt_manager_list li{border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
     .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .6em;line-height:1.45;border-radius:7px;white-space:normal;overflow-wrap:anywhere;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
-    .jm120-g{width:100%;font-weight:600;letter-spacing:.03em;margin:.3em 0;background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid color-mix(in srgb,currentColor 9%,transparent)}
+    .jm120-g{width:100%;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;font-weight:600;letter-spacing:.03em;margin:.34em 0 .18em;padding:.38em .68em!important;border-radius:8px;color:var(--jm120-gtint,inherit);background:transparent;border:0;box-sizing:border-box!important}
+    .jm120-g .jm120-garr{font-size:.82em;opacity:.68;flex:none;transition:transform .16s ease}
+    .jm120-g .jm120-gtxt{min-width:0;overflow-wrap:anywhere}
+    .jm120-g .jm120-gcnt{font-size:.74em;font-weight:500;opacity:.52;padding:0 5px;border-radius:999px;background:color-mix(in srgb,currentColor 8%,transparent);flex:none}
+    #completion_prompt_manager_list[data-jm-center="1"] .jm120-g:not(.jm120-ga-left):not(.jm120-ga-right),.jm120-g.jm120-ga-center{justify-content:center!important;text-align:center!important}
+    .jm120-g.jm120-ga-left{justify-content:flex-start!important;text-align:left!important}
+    .jm120-g.jm120-ga-right{justify-content:flex-end!important;text-align:right!important}
+    .jm120-g.jm120-gs-plain{background:transparent!important;border:0!important;padding:.3em .45em!important}
+    .jm120-g.jm120-gs-plain:hover{background:color-mix(in srgb,currentColor 6%,transparent)!important}
+    .jm120-g.jm120-gs-line{background:transparent!important;border:0!important;padding:.38em .2em!important;gap:8px!important}
+    .jm120-g.jm120-gs-line::before,.jm120-g.jm120-gs-line::after{content:"";flex:1 1 12px;height:1px;background:color-mix(in srgb,var(--jm120-gtint,var(--jm120-gbg,currentColor)) 30%,transparent)}
+    .jm120-g.jm120-gs-line.jm120-ga-left::before{display:none!important}
+    .jm120-g.jm120-gs-line.jm120-ga-right::after{display:none!important}
+    .jm120-g.jm120-gs-pill{width:fit-content!important;max-width:100%!important;margin-inline:auto!important;padding:.24em .95em!important;border-radius:999px!important;border:1px solid color-mix(in srgb,var(--jm120-gtint,var(--jm120-gbg,currentColor)) 36%,transparent)!important;background:color-mix(in srgb,var(--jm120-gbg,var(--jm120-gtint,currentColor)) 14%,transparent)!important}
+    .jm120-g.jm120-gs-pill.jm120-ga-left{margin-left:0!important;margin-right:auto!important}
+    .jm120-g.jm120-gs-pill.jm120-ga-right{margin-left:auto!important;margin-right:0!important}
+    .jm120-g.jm120-gs-ribbon{border-radius:6px!important;border:0!important;border-left:3.5px solid color-mix(in srgb,var(--jm120-gtint,var(--jm120-gbg,currentColor)) 78%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-gbg,var(--jm120-gtint,currentColor)) 18%,transparent) 0%,transparent 92%)!important}
+    .jm120-g.jm120-gs-card{border-radius:9px!important;border:1px solid color-mix(in srgb,var(--jm120-gtint,var(--jm120-gbg,currentColor)) 28%,transparent)!important;background:color-mix(in srgb,var(--jm120-gbg,var(--jm120-gtint,currentColor)) 11%,transparent)!important;box-shadow:0 1px 6px color-mix(in srgb,var(--jm120-gbg,currentColor) 8%,transparent)!important}
+    .jm120-g.jm120-gs-orn{background:transparent!important;border:0!important}
+    .jm120-g.jm120-gs-orn .jm120-gtxt::before{content:"✦";opacity:.65;margin-right:.32em}
+    .jm120-g.jm120-gs-orn .jm120-gtxt::after{content:"✦";opacity:.65;margin-left:.32em}
     .jm120-tool{font-size:.86em;opacity:.82}
     .jm120-g:hover,.jm120-tool:hover,.jm120-pop button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #completion_prompt_manager_list .jm120-hide{display:none!important}
@@ -68,7 +88,7 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list[data-jm-style="float"] li{border:0!important;background:transparent!important;box-shadow:none!important;padding-block:.34em!important;margin-bottom:2px!important}
     #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
-    #completion_prompt_manager_list[data-jm-style="float"] .jm120-g{border:0!important;background:transparent!important;text-align:center!important;opacity:.85}
+    #completion_prompt_manager_list[data-jm-style="float"] .jm120-g.jm120-gs-plain{border:0!important;background:transparent!important;opacity:.88}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep):not(.jm120-hide),#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep):not(.jm120-hide){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)!important;align-items:center!important;column-gap:6px!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) [data-pm-name],#completion_prompt_manager_list[data-jm-layout="flipCenter"] li:not(.jm120-sep) [data-pm-name]{grid-column:2!important;grid-row:1!important;justify-self:center!important;text-align:center!important;justify-content:center!important;display:inline-flex!important;align-items:center!important;min-width:0!important}
     #completion_prompt_manager_list[data-jm-layout="center"] li:not(.jm120-sep) .jm120-left-ico{grid-column:1!important;grid-row:1!important;justify-self:start!important}
@@ -367,15 +387,31 @@ export function mountLook(config, previewRoot) {
       }
       if (r.group && r.group !== previous) {
         const closed = folds.has(r.group);
+        let blockCount = 0;
+        const startIdx = rows.indexOf(li);
+        for (let j = startIdx; j < rows.length; j++) {
+          const rj = get(rows[j]);
+          if (rj.hidden) continue;
+          if (rj.group !== r.group) break;
+          blockCount++;
+        }
+        const gCls = 'jm120-g jm120-gs-' + (r.gStyle || 'plain') + (r.gAlign ? ' jm120-ga-' + r.gAlign : '');
         const header = owned(
-          btn('jm120-g', (closed ? '▸  ' : '▾  ') + r.group, () => {
+          btn(gCls, '', () => {
             if (closed) folds.delete(r.group);
             else folds.add(r.group);
             draw();
           }),
         );
+        header.append(
+          node('span', 'jm120-garr', closed ? '▸' : '▾'),
+          node('span', 'jm120-gtxt', r.group),
+          node('small', 'jm120-gcnt', String(blockCount)),
+        );
         header.setAttribute('aria-expanded', String(!closed));
-        if (r.tint) header.style.color = r.tint;
+        header.title = closed ? '点击展开分组「' + r.group + '」' : '点击收起分组「' + r.group + '」';
+        if (r.tint) header.style.setProperty('--jm120-gtint', r.tint);
+        if (r.gBg) header.style.setProperty('--jm120-gbg', r.gBg);
         li.before(header);
       }
       previous = r.group;
@@ -637,7 +673,7 @@ export function mountLook(config, previewRoot) {
 const marker = '// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ';
 const sections = {
   style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider', 'bgAlpha', 'textAlpha', 'heading', 'hStyle', 'hAlign'],
-  group: ['group', 'fold', 'tint'],
+  group: ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign'],
   hide: ['hidden'],
   notes: ['note'],
   quick: ['quick'],
@@ -649,7 +685,7 @@ function safeRow(raw) {
   const out = {};
   for (const k of Object.values(sections).flat()) {
     const v = raw?.[k];
-    if (['fg', 'bg', 'tint'].includes(k)) {
+    if (['fg', 'bg', 'tint', 'gBg'].includes(k)) {
       if (/^#[a-f0-9]{6}$/i.test(String(v))) out[k] = String(v);
     } else if (['bold', 'italic', 'glow', 'divider', 'fold', 'hidden', 'quick', 'heading'].includes(k)) {
       if (v === true) out[k] = true;
@@ -674,6 +710,9 @@ function safeRow(raw) {
   if (!out.group) {
     delete out.fold;
     delete out.tint;
+    delete out.gBg;
+    delete out.gStyle;
+    delete out.gAlign;
   }
   return out;
 }
@@ -926,6 +965,9 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
        <label class="lk-range"><span>遮罩暗度</span><input type="range" id="look-bgDim" min="0" max="85" value="${Math.round((look.bgDim ?? 0.45) * 100)}"><small id="look-bgDimVal">${Math.round((look.bgDim ?? 0.45) * 100)}%</small></label>
      </div>
    </details>
+   <details class="lk-fold lk-bg-fold" data-gfold="groupsCenter"><summary><span>分组折叠管理</span><small id="lk-gc-count">点击配置 ▾</small></summary>
+     <div class="lk-fold-body" id="lk-gc"></div>
+   </details>
    <details class="lk-fold lk-bg-fold" data-gfold="rulesCenter"><summary><span>开关联动与互斥</span><small id="lk-rc-count">点击配置 ▾</small></summary>
      <div class="lk-fold-body" id="lk-rc"></div>
    </details>
@@ -1122,7 +1164,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const hasGroup = set.some((x) => x.group);
     const allGroups = [...new Set(rows.map((u) => u.group).filter(Boolean))];
     const pickSelect = (prop, label, opts, cur) =>
-      `<select class="lk-pick-existing" data-pick-for="${prop}" aria-label="${label}"><option value="">${opts.length ? label + '（' + opts.length + '）' : '暂无已有' + label}</option>${opts.map((n) => `<option value="${esc(n)}" ${cur === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+      `<select class="lk-pick-existing" data-pick-for="${prop}" aria-label="${label}"><option value="">${opts.length ? label + '（' + opts.length + '）' : '暂无已有分组'}</option>${opts.map((n) => `<option value="${esc(n)}" ${cur === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
     area.innerHTML = `<div class="lk-pair">${text('icon', '图标', 16)}${set.length === 1 ? text('alias', '修改显示名字（仅酒馆显示）') : '<small>单选条目可改显示名字</small>'}</div>
    ${set.length === 1 ? `<div class="lk-rename-row"><input id="lk-realname" value="${esc(names.get(r.id) || '')}" placeholder="条目原名"><button type="button" data-look="applyRealName" title="直接修改预设中的条目正式名称">改原名</button></div>` : ''}
    <div class="lk-checks">${check('bold', '加粗')}${check('heading', '设为标题条')}${check('hidden', '在酒馆隐藏')}${check('quick', '加入常用开关')}</div>
@@ -1202,13 +1244,13 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
        <label class="lk-range"><span>文字透明</span><input type="range" id="lk-row-txta" min="20" max="100" value="${curTxtA}"><small id="lk-row-txta-val">${mixed('textAlpha') ? '混合' : curTxtA + '%'}</small><button type="button" data-clear="textAlpha" title="跟随全局文字透明度">重置</button></label>
      </div>
    </details>
-   <details class="lk-fold" data-fold="group" ${openFolds.has('group') ? 'open' : ''}><summary><span>分组折叠</span><small>${hasGroup ? esc(r.group || '多组') : '展开'} ▾</small></summary>
-     <div class="lk-fold-body">
-       <div class="lk-combo">${text('group', '输入新分组名')}${pickSelect('group', '选已有分组', allGroups, mixed('group') ? '' : r.group)}</div>
-       <datalist id="lk-groups">${allGroups.map((n) => '<option value="' + esc(n) + '"></option>').join('')}</datalist>
-       <div class="lk-pair">${check('fold', '默认折叠')}${color('tint', '组名', '#529d85')}</div>
+   <div class="lk-quick-group">
+     <div class="lk-combo">
+       ${pickSelect('group', '快速归入已有分组', allGroups, mixed('group') ? '' : r.group)}
+       ${hasGroup ? '<button type="button" data-clear="group" title="把已选条目移出分组">移出分组</button>' : ''}
+       <button type="button" data-look="openGroupsCenter" class="soft">＋ 新建/管理分组</button>
      </div>
-   </details>
+   </div>
    <div class="lk-help">使用说明请在正文前点「加批注」添加，随预设独立分享。</div>`;
     for (const det of area.querySelectorAll('details[data-fold]')) {
       det.addEventListener('toggle', () => {
@@ -1218,6 +1260,144 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     }
     for (const el of area.querySelectorAll('[type=checkbox]')) el.indeterminate = mixed(el.dataset.prop);
   }
+  let gcName = '';
+  let gcSearch = '';
+  let gcStyle = 'plain';
+  let gcAlign = '';
+  let gcFold = false;
+  let gcTint = '';
+  let gcBg = '';
+  const gcSel = new Set();
+  const gStyleLabels = {
+    plain: '不美化(朴素)',
+    line: '双线横幅',
+    pill: '胶囊徽章',
+    ribbon: '色带丝带',
+    card: '雅致卡片',
+    orn: '星芒花饰',
+  };
+  function loadGroupStyleToEditor(gname) {
+    const sample = rows.find((x) => x.group === gname);
+    if (!sample) return;
+    gcStyle = sample.gStyle || 'plain';
+    gcAlign = sample.gAlign || '';
+    gcFold = !!sample.fold;
+    gcTint = sample.tint || '';
+    gcBg = sample.gBg || '';
+  }
+  function renderGcList() {
+    const listEl = $('#gc-list');
+    if (!listEl) return;
+    const matched = rows.filter((r) => matchRow(r, gcSearch));
+    listEl.innerHTML = matched.length
+      ? matched
+          .map((r) => {
+            const on = gcSel.has(r.id);
+            const gb = r.group ? `<small class="lk-tag-g">组:${esc(r.group)}</small>` : '';
+            return `<label class="lk-pick-row ${on ? 'on' : ''}" data-gc-id="${esc(r.id)}"><input type="checkbox" ${on ? 'checked' : ''}><span>${esc(rowLabel(r.id))}</span>${gb}</label>`;
+          })
+          .join('')
+      : '<div class="lk-help">没有匹配的条目</div>';
+  }
+  function renderGcChips() {
+    const chipsEl = $('#gc-chips');
+    if (!chipsEl) return;
+    chipsEl.innerHTML = gcSel.size
+      ? [...gcSel]
+          .map((id) => `<button type="button" class="lk-gchip" data-gc-unpick="${esc(id)}" title="取消勾选">${esc(rowLabel(id))} ×</button>`)
+          .join('')
+      : '<small class="lk-pick-empty">暂未勾选条目（可在下方搜索多选，或点「带入左侧」）</small>';
+    updateGcSubmit();
+  }
+  function updateGcSubmit() {
+    const btnEl = $('#gc-submit');
+    if (!btnEl) return;
+    const nm = gcName.trim();
+    const exists = nm && rows.some((r) => r.group === nm);
+    if (!nm) {
+      btnEl.disabled = true;
+      btnEl.textContent = '请先输入或点选分组名';
+    } else if (gcSel.size) {
+      btnEl.disabled = false;
+      btnEl.textContent = `添加到分组「${nm}」（已选 ${gcSel.size} 条）`;
+    } else if (exists) {
+      btnEl.disabled = false;
+      btnEl.textContent = `保存分组「${nm}」的样式与折叠设置`;
+    } else {
+      btnEl.disabled = true;
+      btnEl.textContent = `请勾选要加入「${nm}」的条目`;
+    }
+  }
+  function renderGroupsCenter() {
+    const host = $('#lk-gc');
+    if (!host) return;
+    const groupMap = new Map();
+    for (const r of rows) {
+      if (r.group) (groupMap.get(r.group) || groupMap.set(r.group, []).get(r.group)).push(r);
+    }
+    const cnt = $('#lk-gc-count');
+    if (cnt) cnt.textContent = (groupMap.size ? '已建 ' + groupMap.size + ' 个分组' : '点击配置') + ' ▾';
+    const existingNames = [...groupMap.keys()];
+    const styleBtns = Object.entries(gStyleLabels)
+      .map(([k, t]) => `<button type="button" data-gc-style="${k}" class="${gcStyle === k ? 'on' : ''}">${t}</button>`)
+      .join('');
+    const builderHtml =
+      `<div class="lk-gbuilder-row"><input id="gc-name" placeholder="输入新分组名（或点下方已有分组编辑/加人）" maxlength="40" value="${esc(gcName)}"></div>` +
+      (existingNames.length
+        ? `<div class="lk-off-chips lk-existing-groups"><small>已有分组：</small>${existingNames.map((n) => `<button type="button" class="lk-gchip ${gcName === n ? 'on' : ''}" data-gc-use="${esc(n)}">${esc(n)} (${groupMap.get(n).length})</button>`).join('')}</div>`
+        : '') +
+      `<div class="lk-pick-box">
+        <div class="lk-pick-bar">
+          <b>选择要加入分组的条目（可多选）</b>
+          <input type="search" id="gc-search" placeholder="搜索条目名称/别名/分组…" value="${esc(gcSearch)}" autocomplete="off">
+          <button type="button" data-gc-import="1" title="将左侧已勾选的条目直接带入">带入左侧(${ids.size})</button>
+          <button type="button" data-gc-clear="1">清空</button>
+        </div>
+        <div class="lk-off-chips" id="gc-chips"></div>
+        <div class="lk-pick-list" id="gc-list"></div>
+      </div>` +
+      `<div class="lk-sublabel">分组专属美化（可选「不美化」保持纯朴折叠条）</div>
+       <div class="lk-styles">${styleBtns}</div>
+       <div class="lk-pair">
+         <label class="lk-check"><input type="checkbox" id="gc-fold" ${gcFold ? 'checked' : ''}><span>默认折叠</span></label>
+         <select id="gc-align" aria-label="分组标题对齐">
+           <option value="" ${!gcAlign ? 'selected' : ''}>对齐：随预设</option>
+           <option value="center" ${gcAlign === 'center' ? 'selected' : ''}>居中</option>
+           <option value="left" ${gcAlign === 'left' ? 'selected' : ''}>靠左</option>
+           <option value="right" ${gcAlign === 'right' ? 'selected' : ''}>靠右</option>
+         </select>
+       </div>
+       <div class="lk-colors">
+         <label class="lk-color"><input type="color" id="gc-tint" value="${gcTint || '#529d85'}"><span>组名色</span><button type="button" data-gc-clrcolor="tint">${gcTint ? '×' : '默认'}</button></label>
+         <label class="lk-color"><input type="color" id="gc-bg" value="${gcBg || '#529d85'}"><span>组底色</span><button type="button" data-gc-clrcolor="gBg">${gcBg ? '×' : '默认'}</button></label>
+       </div>
+       <div class="lk-rc-submit-row"><button type="button" id="gc-submit" data-look="gcApply" class="soft"></button></div>`;
+
+    const cards = [...groupMap.entries()]
+      .map(([gname, list]) => {
+        const sample = list[0] || {};
+        const stLabel = gStyleLabels[sample.gStyle || 'plain'] || '不美化(朴素)';
+        const meta = `${list.length} 条 · ${stLabel}${sample.fold ? ' · 默认折叠' : ''}`;
+        return (
+          `<div class="lk-gcard"><div class="lk-gcard-head"><span class="lk-tag-g">分组</span><b>${esc(gname)}</b><small>${esc(meta)}</small><i></i>` +
+          `<button type="button" data-gc-add="${esc(gname)}" title="继续往该分组加条目">＋加人</button>` +
+          `<button type="button" data-gc-edit="${esc(gname)}" title="修改该分组的美化与默认折叠">改美化</button>` +
+          `<button type="button" data-gc-sel="${esc(gname)}" title="在左侧勾选组内全部条目">选中</button>` +
+          `<button type="button" data-gc-del="${esc(gname)}" title="解散该分组（保留条目本身）">解散</button></div>` +
+          `<div class="lk-off-chips">${list.map((r) => `<button type="button" class="lk-gchip" data-gc-rem="${esc(r.id)}" title="从此分组移出">${esc(rowLabel(r.id))} ×</button>`).join('')}</div></div>`
+        );
+      })
+      .join('');
+
+    const summaryBar = groupMap.size
+      ? `<div class="lk-rc-summary"><b>已创建的分组</b><small>共 ${groupMap.size} 个分组（在中间预览或酒馆中点组名即可展开/收起）</small></div>`
+      : '<div class="lk-help">还没有分组。在上方输入组名并勾选条目，即可创建可收缩展开的分组，并可选择专属美化或不美化。</div>';
+
+    host.innerHTML = `<div class="lk-gbuilder">${builderHtml}</div>` + summaryBar + cards;
+    renderGcChips();
+    renderGcList();
+  }
+
   let rbMode = 'mutex';
   let rbGroupName = '';
   const rbSelA = new Set();
@@ -1403,6 +1583,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   function refresh() {
     left();
     form();
+    renderGroupsCenter();
     renderRulesCenter();
     preview();
   }
@@ -1415,17 +1596,17 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     for (const r of set) {
       if (k === 'group' && v) {
         const found = rows.find((x) => !ids.has(x.id) && x.group === v);
-        if (found) {
-          r.fold = found.fold;
-          r.tint = found.tint;
-        } else {
-          r.fold = set[0].fold;
-          r.tint = set[0].tint;
+        const srcG = found || set[0];
+        for (const gk of ['fold', 'tint', 'gBg', 'gStyle', 'gAlign']) {
+          if (srcG[gk] !== undefined && srcG[gk] !== '') r[gk] = srcG[gk];
+          else delete r[gk];
         }
+      } else if (k === 'group' && !v) {
+        for (const gk of ['fold', 'tint', 'gBg', 'gStyle', 'gAlign']) delete r[gk];
       }
       r[k] = v;
     }
-    if (['fold', 'tint'].includes(k)) {
+    if (['fold', 'tint', 'gBg', 'gStyle', 'gAlign'].includes(k)) {
       const groups = new Set(set.map((r) => r.group).filter(Boolean));
       for (const r of rows) if (groups.has(r.group)) r[k] = v;
     }
@@ -1435,7 +1616,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   const rowsEl = $('#lk-rows');
   function syncRowVisuals() {
     $('#lk-count').textContent = '已选 ' + ids.size + ' / ' + rows.length;
-    for (const b of $('.look').querySelectorAll('[data-rb-import]')) b.textContent = '带入左侧(' + ids.size + ')';
+    for (const b of $('.look').querySelectorAll('[data-rb-import],[data-gc-import]')) b.textContent = '带入左侧(' + ids.size + ')';
     for (const el of rowsEl.querySelectorAll('.lk-item')) {
       const on = ids.has(el.dataset.lid);
       el.classList.toggle('active', on);
@@ -1630,6 +1811,94 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         r.icon = qicon.dataset.qicon;
       }
       refresh();
+      return;
+    }
+    const gcUse = e.target.closest('[data-gc-use]');
+    if (gcUse) {
+      gcName = gcUse.dataset.gcUse;
+      loadGroupStyleToEditor(gcName);
+      renderGroupsCenter();
+      return;
+    }
+    const gcStyleBtn = e.target.closest('[data-gc-style]');
+    if (gcStyleBtn) {
+      gcStyle = gcStyleBtn.dataset.gcStyle;
+      for (const b of $('#lk-gc').querySelectorAll('[data-gc-style]')) b.classList.toggle('on', b === gcStyleBtn);
+      return;
+    }
+    const gcClrCol = e.target.closest('[data-gc-clrcolor]');
+    if (gcClrCol) {
+      if (gcClrCol.dataset.gcClrcolor === 'tint') gcTint = '';
+      else gcBg = '';
+      renderGroupsCenter();
+      return;
+    }
+    if (e.target.closest('[data-gc-import]')) {
+      for (const id of ids) gcSel.add(id);
+      renderGcChips();
+      renderGcList();
+      return;
+    }
+    if (e.target.closest('[data-gc-clear]')) {
+      gcSel.clear();
+      renderGcChips();
+      renderGcList();
+      return;
+    }
+    const gcUnpick = e.target.closest('[data-gc-unpick]');
+    if (gcUnpick) {
+      gcSel.delete(gcUnpick.dataset.gcUnpick);
+      renderGcChips();
+      renderGcList();
+      return;
+    }
+    const gcAdd = e.target.closest('[data-gc-add]');
+    if (gcAdd) {
+      gcName = gcAdd.dataset.gcAdd;
+      loadGroupStyleToEditor(gcName);
+      renderGroupsCenter();
+      const inp = $('#gc-search');
+      scrollBox(inp?.closest('.look section'), inp, false, true);
+      inp?.focus({ preventScroll: true });
+      return;
+    }
+    const gcEdit = e.target.closest('[data-gc-edit]');
+    if (gcEdit) {
+      gcName = gcEdit.dataset.gcEdit;
+      loadGroupStyleToEditor(gcName);
+      renderGroupsCenter();
+      const inp = $('#gc-name');
+      scrollBox(inp?.closest('.look section'), inp, false, true);
+      inp?.focus({ preventScroll: true });
+      return;
+    }
+    const gcSelBtn = e.target.closest('[data-gc-sel]');
+    if (gcSelBtn) {
+      const gn = gcSelBtn.dataset.gcSel;
+      ids.clear();
+      for (const r of rows) if (r.group === gn) ids.add(r.id);
+      refresh();
+      scrollPreviewTo([...ids][0]);
+      return;
+    }
+    const gcDel = e.target.closest('[data-gc-del]');
+    if (gcDel) {
+      const gn = gcDel.dataset.gcDel;
+      for (const r of rows) {
+        if (r.group === gn) {
+          for (const gk of ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign']) delete r[gk];
+        }
+      }
+      refresh();
+      return;
+    }
+    const gcRem = e.target.closest('[data-gc-rem]');
+    if (gcRem) {
+      const r = rows.find((x) => x.id === gcRem.dataset.gcRem);
+      if (r) {
+        for (const gk of ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign']) delete r[gk];
+        refresh();
+      }
       return;
     }
     const modeBtn = e.target.closest('[data-rb-mode]');
@@ -1858,6 +2127,39 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       e.target.classList.toggle('soft', hiddenOnly);
       e.target.textContent = hiddenOnly ? '显示全部' : '只看隐藏';
     }
+    if (a === 'openGroupsCenter') {
+      const det = $('.look details[data-gfold="groupsCenter"]');
+      if (det) {
+        det.open = true;
+        for (const id of ids) gcSel.add(id);
+        renderGroupsCenter();
+        scrollBox(det.closest('.look section'), det, false, true);
+        $('#gc-name')?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (a === 'gcApply') {
+      const nm = gcName.trim().slice(0, 40);
+      if (!nm) return;
+      const targets = new Set(gcSel);
+      for (const r of rows) if (r.group === nm) targets.add(r.id);
+      if (!targets.size) return;
+      let firstId = '';
+      for (const r of rows) {
+        if (!targets.has(r.id)) continue;
+        if (!firstId) firstId = r.id;
+        r.group = nm;
+        r.gStyle = gcStyle || 'plain';
+        if (gcAlign) r.gAlign = gcAlign; else delete r.gAlign;
+        if (gcFold) r.fold = true; else delete r.fold;
+        if (gcTint) r.tint = gcTint; else delete r.tint;
+        if (gcBg) r.gBg = gcBg; else delete r.gBg;
+      }
+      gcSel.clear();
+      refresh();
+      if (firstId) scrollPreviewTo(firstId);
+      return;
+    }
     if (a === 'rbApply') {
       if (rbMode === 'pair') {
         if (!rbSelA.size || !rbSelB.size) return;
@@ -1986,6 +2288,23 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       renderRulesCenter();
       return;
     }
+    const gcRow = e.target.closest?.('[data-gc-id]');
+    if (gcRow) {
+      const rid = gcRow.dataset.gcId;
+      if (e.target.checked) gcSel.add(rid);
+      else gcSel.delete(rid);
+      gcRow.classList.toggle('on', e.target.checked);
+      renderGcChips();
+      return;
+    }
+    if (e.target.id === 'gc-fold') {
+      gcFold = e.target.checked;
+      return;
+    }
+    if (e.target.id === 'gc-align') {
+      gcAlign = e.target.value;
+      return;
+    }
     const pickRow = e.target.closest?.('.lk-pick-row');
     if (pickRow) {
       const side = pickRow.dataset.rbSide;
@@ -2002,6 +2321,28 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     const el = e.target,
       k = el.dataset.prop;
     if (el.id === 'lk-search') return left();
+    if (el.id === 'gc-name') {
+      gcName = el.value;
+      updateGcSubmit();
+      return;
+    }
+    if (el.id === 'gc-search') {
+      gcSearch = el.value;
+      renderGcList();
+      return;
+    }
+    if (el.id === 'gc-tint') {
+      gcTint = el.value;
+      const b = el.parentElement?.querySelector('button');
+      if (b) b.textContent = '×';
+      return;
+    }
+    if (el.id === 'gc-bg') {
+      gcBg = el.value;
+      const b = el.parentElement?.querySelector('button');
+      if (b) b.textContent = '×';
+      return;
+    }
     if (el.id === 'rb-gname') {
       rbGroupName = el.value;
       updateRbSubmit();
@@ -2074,6 +2415,13 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
           scrollPreviewTo(p.identifier);
         }
       }
+      return;
+    }
+    if (el.id === 'gc-name') {
+      e.preventDefault();
+      e.stopPropagation();
+      const submitBtn = $('#gc-submit');
+      if (submitBtn && !submitBtn.disabled) submitBtn.click();
       return;
     }
     if (el.id === 'rb-gname') {

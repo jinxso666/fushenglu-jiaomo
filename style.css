@@ -3380,3 +3380,16 @@ input.inline-rename {
   color: #4f73a8;
   font-weight: 600;
 }
+
+.lk-tag-g {
+  font-size: 10px !important;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  background: color-mix(in srgb, #529d85 18%, transparent);
+  color: #2f7a62;
+  font-weight: 600;
+}
+.lk-quick-group {
+  margin: 4px 0 6px;
+}
