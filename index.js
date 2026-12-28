@@ -1934,11 +1934,13 @@ function selectCompare() {
 }
 function paste() {
   rememberRange();
+  const snapRange = currentRange('a');
+  const snapLen = snapRange ? Math.max(0, snapRange[1] - snapRange[0]) : 0;
   pop(
     '粘贴对比',
-    '粘贴正文或预设 JSON '+helpTip('支持正文、单一条目或完整预设。左侧已选中文字时，可只比较该选区。') +
+    '粘贴正文或预设 JSON '+helpTip('默认对比当前整条正文；如需只对比局部，可先在左侧拖选文字后再勾选下方「只比较左边选区」。') +
       area('clip', '', 12) +
-      box('clipPart', '只比较左边选区', !!currentRange('a')) +
+      (snapLen > 0 ? box('clipPart', '只比较左边选区（已选 ' + snapLen + ' 字）', false) : '') +
       box('splitHeads', '按条目名 / 标记自动分段并匹配', false),
     () => {
       let s = V('clip');
@@ -1961,7 +1963,9 @@ function paste() {
         importNotebookCompare(s, '粘贴的分段稿');
         return;
       }
-      let rg = C('clipPart') && currentRange('a');
+      const st = stripBriefingMeta(s);
+      if (st.stripped) s = st.cleaned;
+      let rg = C('clipPart') ? (currentRange('a') || snapRange) : null;
       if (rg && tab === 1 && view.part) rg = rg.map((x) => x + view.part.start);
       if (C('clipPart') && !rg) throw Error('请先在左侧选中文字');
       setRight({
@@ -7178,7 +7182,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.21',
+    '设置 · 浮生录·校墨 1.4.23',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7569,7 +7573,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.21</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.23</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(

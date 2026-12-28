@@ -1144,7 +1144,7 @@ export function statusStudio(w, deps) {
       `font-family:${fontMap[st.font] || fontMap.sans};`,
       `font-size:${st.size}px;`,
       `line-height:${st.lh};`,
-      `text-align:${st.align};`,
+      `text-align:${st.align}!important;`,
       st.widthPct < 100 ? `width:${st.widthPct}%;max-width:100%;` : 'width:100%;',
       st.minHeight > 0 ? `min-height:${st.minHeight}px;` : '',
       boxMargin,
@@ -1156,12 +1156,12 @@ export function statusStudio(w, deps) {
 
     const [ornL, ornR] = ORN_MAP[st.orn || ''] || ['', ''];
     const headerHtml = st.header
-      ? `<div style="display:block;font-weight:700;color:${st.accent};border-bottom:1px solid ${st.accent}44;padding-bottom:6px;margin-bottom:8px;letter-spacing:0.5px;">${escHtml(ornL)}${escHtml(st.headerIcon ? st.headerIcon + ' ' : '')}${escHtml(st.headerText || '当前状态')}${escHtml(ornR)}</div>`
+      ? `<div style="display:block;width:100%;text-align:${st.align}!important;font-weight:700;color:${st.accent};border-bottom:1px solid ${st.accent}44;padding-bottom:6px;margin-bottom:8px;letter-spacing:0.5px;">${escHtml(ornL)}${escHtml(st.headerIcon ? st.headerIcon + ' ' : '')}${escHtml(st.headerText || '当前状态')}${escHtml(ornR)}</div>`
       : '';
 
     let bodyHtml = '';
     if (!needsMultiLineMatch()) {
-      bodyHtml = `<div style="white-space:pre-wrap;">$1</div>`;
+      bodyHtml = `<div style="display:block;width:100%;margin:0;white-space:pre-wrap;text-align:${st.align}!important;">$1</div>`;
     } else {
       const containerStyle =
         st.layoutMode === 'grid2'
@@ -1176,7 +1176,7 @@ export function statusStudio(w, deps) {
       const cardLineBg = st.layoutMode === 'cards' || st.layoutMode === 'grid2' ? `background:${hexToRgba(st.accent, 0.1)};padding:6px 8px;border-radius:${Math.max(4, Math.min(10, st.radius - 2))}px;` : '';
       const mkLine = (idx, groupRef) => {
         const ls = st.lineStyles[idx] || {};
-        const styles = ['white-space:pre-wrap;'];
+        const styles = ['white-space:pre-wrap;', `text-align:${(st.perLineOn && ls.align) || st.align}!important;`];
         if (cardLineBg) styles.push(cardLineBg);
         if (idx > 0 && divBorder && st.layoutMode === 'flow') styles.push(divBorder);
         if (idx === 0 && st.firstLineAccent) {
@@ -1184,7 +1184,7 @@ export function statusStudio(w, deps) {
           if (st.layoutMode === 'grid2') styles.push('grid-column:1 / -1;');
         }
         if (st.perLineOn) {
-          if (ls.align) styles.push(`text-align:${ls.align};`);
+          if (ls.align) styles.push(`text-align:${ls.align}!important;`);
           if (ls.color && /^#[0-9a-f]{6}$/i.test(ls.color)) styles.push(`color:${ls.color};`);
           if (ls.scale && ls.scale !== '1') styles.push(`font-size:${Math.round(st.size * parseFloat(ls.scale))}px;`);
           if (ls.bold) styles.push('font-weight:700;');
@@ -1209,7 +1209,7 @@ export function statusStudio(w, deps) {
     const s = escRegex(tn);
     const findRegex = needsMultiLineMatch()
       ? `/<${s}(?:\\s[^<>]*?)?>\\s*([^\\n<]*)(?:\\r?\\n([^\\n<]*))?(?:\\r?\\n([^\\n<]*))?(?:\\r?\\n([\\s\\S]*?))?\\s*<\\/${s}\\s*>/gi`
-      : `/<${s}(?:\\s[^<>]*?)?>([\\s\\S]*?)<\\/${s}\\s*>/gi`;
+      : `/<${s}(?:\\s[^<>]*?)?>\\s*([\\s\\S]*?)\\s*<\\/${s}\\s*>/gi`;
     const presetName = STATUS_PRESETS.find((x) => x.id === st.presetId)?.name || '自定义';
     return {
       id: !forceNewId && st.editId ? st.editId : uid(),
