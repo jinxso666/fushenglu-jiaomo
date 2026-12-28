@@ -1,4 +1,4 @@
-import {book,anchor,output,levels,briefing,withoutPresentation,restorePresentation} from './notes.js';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js';
 import {designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js';
 import {regexStudio,statusStudio} from './studio.js';
 import * as E from './engine.js';
@@ -1236,6 +1236,7 @@ function edit() {
    ],
    [
      ['ref', '查阅'],
+     ['aiBrief', 'AI 总纲' + (Object.values(book(w).brief || {}).some(v => String(v || '').trim()) ? ' ✓' : '')],
      ['brief', '复制给 AI'],
      ['copy', '复制正文'],
      ['collect', '收藏'],
@@ -1282,7 +1283,10 @@ function edit() {
     let top = 12;
     if (ev && typeof ev.clientX === 'number' && typeof ev.clientY === 'number') {
       left = Math.max(10, Math.min(frameRect.width - 118, ev.clientX - frameRect.left - 44));
-      top = Math.max(8, Math.min(frameRect.height - 42, ev.clientY - frameRect.top - 40));
+      const relY = ev.clientY - frameRect.top;
+      top = relY < 54
+        ? Math.min(frameRect.height - 42, relY + 22)
+        : Math.max(8, Math.min(frameRect.height - 42, relY - 40));
     }
     selFloat.style.left = left + 'px';
     selFloat.style.top = top + 'px';
@@ -2010,7 +2014,7 @@ function parseNotebookSections(raw) {
   } else {
     chunks = text.split(/\n{2,}/);
   }
-  if (chunks.length > 1 && isBriefingCoverChunk(chunks[0])) {
+  while (chunks.length > 1 && (isBriefingCoverChunk(chunks[0]) || /^##\s+给修改\s*AI\s*的总纲/.test(chunks[0].trim()))) {
     chunks.shift();
   }
   const sections = [];
@@ -4743,6 +4747,133 @@ function draftAudit(d) {
   }
   return { entryChanges, rxChanges, lookStatus };
 }
+
+const AI_BRIEF_SAMPLE = {
+  purpose: 'RP 角色扮演与持续运行的世界模拟。',
+  style: '{{user}} 作为世界中的一名普通参与者；{{char}} 扮演除 {{user}} 外的所有人物，各角色与事件按自身逻辑独立推进，世界持续运行。',
+  model: 'Gemini 4n / Gemini 4 系列',
+  habits: '偏保守、喜欢强行点亮旧线索、爱当上帝视角剧透或指路、过度迎合/媚 {{user}}、容易替 {{user}} 抢话或代做决定。',
+  core: '让模型更像真实人类，捋清容易混淆的逻辑边界，从底层原理解决问题。',
+  reject: '拒绝带歪模型、拒绝过度限制模型、拒绝不解决源头只针对单个现象打补丁、拒绝擅自文学润色或堆砌辞藻。',
+  method: '从「是什么 → 为什么 → 怎么做」入手；表达简洁克制、直指底层逻辑，避免重复同义句。',
+  terms: '统一使用 {{char}} 与 {{user}}；禁止使用「旁白」「小说」「读者」「作者」「扮演」等出戏词汇。',
+  extra: '',
+};
+function aiBriefDialog() {
+  if (!w) return;
+  const b = book(w);
+  if (!b.brief || typeof b.brief !== 'object') b.brief = {};
+  if (!Array.isArray(S.briefTemplates)) S.briefTemplates = [];
+  const tplOpts = S.briefTemplates.length
+    ? '<div class="bar wrap" style="margin-bottom:8px">' +
+        sel('briefTplPick', [['', '套用已存总纲模板…'], ...S.briefTemplates.map((t, i) => [String(i), t.name])], '') +
+        '<button type="button" class="plain" id="briefTplDel">删除所选模板</button>' +
+      '</div>'
+    : '';
+  const fieldsHtml = BRIEF_FIELDS.map(([k, label, ph]) =>
+    '<label class="ab-field"><span>' + esc(label) + '</span>' +
+    '<textarea id="ab_' + k + '" rows="' + (k === 'extra' ? 3 : 2) + '" placeholder="' + esc(ph) + '">' + esc(b.brief[k] || '') + '</textarea></label>'
+  ).join('');
+  pop(
+    '给修改 AI 的总纲与注意事项',
+    '<p class="note">这里写清楚预设的定位、目标模型、模型惯性、核心红线与术语规范——不会发给酒馆聊天模型，但会在「复制给 AI」和「导出外部 AI 编辑稿」时自动放在最开头，防止外部 AI 改偏或改歪。留空的项不会导出。</p>' +
+    '<div class="bar wrap" style="margin:8px 0">' +
+      '<button type="button" class="soft" id="abFillSample">填入 RP 预设参考范例</button>' +
+      '<button type="button" class="plain" id="abSaveTpl">＋ 存为常用总纲模板</button>' +
+      '<button type="button" class="plain" id="abClearAll">清空全部</button>' +
+    '</div>' +
+    tplOpts +
+    '<div class="ab-grid">' + fieldsHtml + '</div>',
+    () => {
+      changeBook('更新 AI 修改总纲', (bk) => {
+        bk.brief = {};
+        for (const [k] of BRIEF_FIELDS) {
+          const val = ($('#ab_' + k)?.value || '').trim();
+          if (val) bk.brief[k] = val;
+        }
+      });
+      if (tab === 0) edit();
+      toast('已保存 AI 修改总纲，复制或导出外部编辑稿时将自动附带在开头。');
+    },
+    '保存总纲',
+    true,
+  );
+  const readForm = () => {
+    const out = {};
+    for (const [k] of BRIEF_FIELDS) {
+      const val = ($('#ab_' + k)?.value || '').trim();
+      if (val) out[k] = val;
+    }
+    return out;
+  };
+  const writeForm = (obj) => {
+    for (const [k] of BRIEF_FIELDS) {
+      const el = $('#ab_' + k);
+      if (el) el.value = obj?.[k] || '';
+    }
+  };
+  const fillBtn = $('#abFillSample');
+  if (fillBtn) fillBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    const hasAny = Object.keys(readForm()).length > 0;
+    if (hasAny && !fillBtn.dataset.armed) {
+      fillBtn.dataset.armed = '1';
+      fillBtn.textContent = '再次点击确认覆盖当前内容';
+      return;
+    }
+    writeForm(AI_BRIEF_SAMPLE);
+    fillBtn.dataset.armed = '';
+    fillBtn.textContent = '填入 RP 预设参考范例';
+    toast('已填入参考范例，可按需修改后点「保存总纲」。');
+  };
+  const clearBtn = $('#abClearAll');
+  if (clearBtn) clearBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    if (!clearBtn.dataset.armed) {
+      clearBtn.dataset.armed = '1';
+      clearBtn.textContent = '再次点击确认清空';
+      return;
+    }
+    writeForm({});
+    clearBtn.dataset.armed = '';
+    clearBtn.textContent = '清空全部';
+  };
+  const saveTplBtn = $('#abSaveTpl');
+  if (saveTplBtn) saveTplBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    const data = readForm();
+    if (!Object.keys(data).length) return toast('请先填写至少一项内容再存为模板');
+    const name = prompt('给这份常用总纲起个名字（如：浮世录 4n 总纲）：', w.name + ' 总纲')?.trim();
+    if (!name) return;
+    const exist = S.briefTemplates.find((x) => x.name === name);
+    if (exist) exist.data = data;
+    else S.briefTemplates.push({ name, data });
+    schedule();
+    toast('已存为常用总纲模板「' + name + '」');
+  };
+  const pickSel = $('#briefTplPick');
+  if (pickSel) pickSel.onchange = () => {
+    const idx = pickSel.value;
+    if (idx === '') return;
+    const t = S.briefTemplates[Number(idx)];
+    if (t) {
+      writeForm(t.data);
+      toast('已套用模板「' + t.name + '」');
+    }
+  };
+  const delTplBtn = $('#briefTplDel');
+  if (delTplBtn) delTplBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    const idx = $('#briefTplPick')?.value;
+    if (idx === '' || idx == null) return toast('请先在左侧下拉框选中要删除的模板');
+    const removed = S.briefTemplates.splice(Number(idx), 1)[0];
+    schedule();
+    dismiss();
+    aiBriefDialog();
+    if (removed) toast('已删除模板「' + removed.name + '」');
+  };
+}
+
 function saveDialog(fileOnly=false) {
  if(!w)return openDialog();
  finish();
@@ -4802,7 +4933,7 @@ function saveDialog(fileOnly=false) {
  (only?'':note('切换时会应用生成参数及绑定配置。覆盖前会检查原预设是否有改动。'))+
  (carriesLook(d.data)||book(d).list.some(a=>a.kind==='public')?note('酒馆列表美化、常用开关和使用说明依赖酒馆助手运行预设脚本。只授权你信任的脚本。'):'')+
  pendingBox+
- '</div><div class="bar wrap">'+(only?'':button('fileOnly','仅导出 JSON'))+button('downloadBrief','导出外部 AI 编辑稿','plain')+'</div>';
+ '</div><div class="bar wrap">'+(only?'':button('fileOnly','仅导出 JSON'))+button('aiBrief','编辑 AI 总纲','plain')+button('downloadBrief','导出外部 AI 编辑稿','plain')+'</div>';
  const dialog=namedDialog({
   title:only?'导出预设':'保存与导出',id:only?'exportName':'saveName',base:d.name,original:orig||d.name,mode:only?'export':'save',
   current:only&&!!orig&&eq(d.data,d.disk),
@@ -6989,7 +7120,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.8',
+    '设置 · 浮生录·校墨 1.4.10',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7380,7 +7511,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.8</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.10</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8553,6 +8684,7 @@ async function act(a, k, e) {
     }
     case 'toggleHints':
       S.hideHints=!S.hideHints;detailsMode();schedule();return;
+    case 'aiBrief': return aiBriefDialog();
     case 'downloadBrief': return download(w.name+'-编辑稿.md',briefing(w));
     case 'goSummary':
       dismiss();
