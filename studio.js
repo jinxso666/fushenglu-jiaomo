@@ -54,6 +54,12 @@ function getEditorSelection($) {
   return el.value.slice(el.selectionStart, el.selectionEnd);
 }
 
+const MVU_SYS_TAG_RE = /^(updatevariable|statusplaceholderimpl|statusplaceholder)$/i;
+function isMvuSysTag(tagOrRegex) {
+  const str = String(tagOrRegex || '');
+  return /(?:updatevariable|statusplaceholderimpl|statusplaceholder)/i.test(str);
+}
+
 function ensureRegexArray(data) {
   data.extensions ??= {};
   if (!Array.isArray(data.extensions.regex_scripts)) data.extensions.regex_scripts = [];
@@ -80,6 +86,30 @@ function confirmTwoStep(btn, key, ackText, origText, hintText, toast) {
   btn.classList.remove('jm-btn-danger-ack');
   btn.textContent = origText;
   return true;
+}
+
+function isBeautyRule(r) {
+  return /<(div|details|section|table|style)/i.test(String(r?.replaceString || ''));
+}
+
+function renderSharedRuleListHtml(saved, activeId, prefix, esc) {
+  if (!saved.length) {
+    return '<div class="lk-help">当前预设暂无内嵌正则（保存后会存入本预设草稿的 <code>extensions.regex_scripts</code>，状态栏美化与正则工坊共用此列表）。</div>';
+  }
+  return saved
+    .map((r, i) => {
+      const beauty = isBeautyRule(r);
+      const on = r.id === activeId;
+      return `<div class="jm-rule-item ${on ? 'on' : ''} ${r.disabled ? 'is-off' : ''}" data-${prefix}-pick="${esc(r.id)}">
+        <span class="jm-rule-idx" title="按从上到下顺序依次执行">${String(i + 1).padStart(2, '0')}</span>
+        <span class="jm-rule-tag ${beauty ? 'is-beauty' : ''}">${beauty ? '状态栏美化' : '正则'}</span>
+        <span class="jm-rule-name" title="${esc(r.scriptName || '规则 ' + (i + 1))}">${esc(r.scriptName || '规则 ' + (i + 1))}</span>
+        <button type="button" data-${prefix}-move="${i}:-1" class="plain" ${i === 0 ? 'disabled' : ''} title="上移（更早执行）">↑</button>
+        <button type="button" data-${prefix}-move="${i}:1" class="plain" ${i === saved.length - 1 ? 'disabled' : ''} title="下移（更晚执行）">↓</button>
+        <button type="button" data-${prefix}-tog="${esc(r.id)}" class="plain" title="切换启用或停用">${r.disabled ? '已停用' : '已启用'}</button>
+      </div>`;
+    })
+    .join('');
 }
 
 // ============================================================================
@@ -165,6 +195,19 @@ export function regexStudio(w, deps) {
         state.delimStart = '<!--';
         state.delimEnd = '-->';
         state.action = 'hide';
+      },
+    },
+    {
+      label: '安全隐藏 MVU 变量块',
+      apply: () => {
+        state.name = '隐藏 MVU 变量更新块（安全）';
+        state.targetMode = 'tag';
+        state.tagName = 'UpdateVariable';
+        state.action = 'hide';
+        state.placement = [2];
+        state.markdownOnly = true;
+        state.promptOnly = false;
+        state.runOnEdit = true;
       },
     },
   ];
@@ -326,7 +369,7 @@ export function regexStudio(w, deps) {
         <div class="lk-help">
           正则相当于给酒馆装一个「自动文本处理小助手」：在文字显示到屏幕上（或发给 AI）前，自动帮你隐藏、折叠、替换或清理指定内容。左侧配规则，右侧输入示例实时核对效果。
           <details class="lk-fold lk-subfold jm-rx-guide">
-            <summary><span>新手速查：什么情况需要用正则？怎么搭配勾选？</span><small>7 个常见场景 ▾</small></summary>
+            <summary><span>新手速查：什么情况需要用正则？怎么搭配勾选？</span><small>8 个常见场景 ▾</small></summary>
             <div class="lk-fold-body jm-rx-guide-body">
               <p><b>1. AI 回复里冒出一大段 &lt;think&gt; / &lt;thinking&gt; 思考过程，占屏又出戏</b><br>建议：点下方快捷按钮「隐藏思维链」或「折叠思考过程」，勾 <b>AI 回复 + 仅影响聊天显示</b>。</p>
               <p><b>2. 正文外面露出一对 &lt;content&gt; / &lt;story&gt; 等多余尖括号标签</b><br>建议：匹配目标选 <b>语义标签</b> 填标签名 → 处理方式选 <b>去除外层标签</b> → 勾 <b>AI 回复 + 仅影响聊天显示</b>，画面立刻只留正文。</p>
@@ -335,6 +378,7 @@ export function regexStudio(w, deps) {
               <p><b>5. AI 爱输出多余空行、HTML 注释 &lt;!-- ... --&gt; 或固定口癖/错字</b><br>建议：空行和注释直接点下方快捷按钮；固定口癖选 <b>固定文字</b> → <b>替换为指定文字</b>（留空即删除）。</p>
               <p><b>6. 想把旁白、心声、系统提示（如 【…】）折叠或独立分段</b><br>建议：选 <b>成对符号</b> 填前后符号 → 选 <b>折叠</b> 或 <b>独立成段</b> → 勾 <b>AI 回复 + 仅影响聊天显示</b>。</p>
               <p><b>7. 怕配错把聊天搞坏？</b><br>建议：先在右侧贴一段真实 AI 回复，看到「✓ 命中」且预览满意再保存。只勾 <b>仅影响聊天显示</b> 时<b>绝不改动真实聊天记录</b>，随时停用或删除即可还原。</p>
+              <p><b>8. 玩 MVU 自动变量角色卡时，回复里露出 &lt;UpdateVariable&gt; 更新代码</b><br>建议：点下方快捷按钮「安全隐藏 MVU 变量块」，<b>必须勾「仅影响聊天显示」</b>且不要删改原消息，否则 MVU 脚本读不到更新代码会导致数值不动。</p>
             </div>
           </details>
         </div>
@@ -349,6 +393,8 @@ export function regexStudio(w, deps) {
             <select id="rx-existing" aria-label="选择新建或编辑已有正则"></select>
             <button type="button" data-rx="delRule" id="rx-del-btn" class="jm-btn-danger" hidden>删除规则</button>
           </div>
+          <div class="jm-rule-list" id="rx-rule-list"></div>
+          <div class="lk-help">正则按 <b>01 → 02 → 03</b> 从上到下依次执行，新增默认排在末尾，可点 <b>↑ ↓</b> 调整顺序。全部改动先暂存在本预设草稿，可在顶部「本次修改」或「保存与导出」里逐项复核后再写入酒馆。</div>
           <div class="lk-pair">
             <input id="rx-name" placeholder="规则名称（留空则自动命名）" maxlength="60">
             <label class="lk-check"><input type="checkbox" id="rx-disabled"><span>暂不启用（停用）</span></label>
@@ -386,6 +432,7 @@ export function regexStudio(w, deps) {
           <div class="lk-help">• <b>AI 回复</b>：处理模型说的话（隐藏思维链、折叠标签、美化状态栏最常用）。<br>• <b>用户消息</b>：处理你自己发出的消息。<br>• <b>世界书</b>：处理注入给 AI 的世界书词条。<br>• <b>斜杠命令</b>：处理酒馆斜杠命令（如 /echo）输出的文本。</div>
           <div class="lk-sublabel">生效方式（只改屏幕显示，还是改发给 AI 的内容）</div>
           <div class="lk-checks" id="rx-flags"></div>
+          <div id="rx-mvu-warn" class="jm-mvu-warn" hidden></div>
           <div class="lk-help">• <b>仅影响聊天显示</b>（推荐）：只在你看屏幕时生效，不改发给 AI 的原文（隐藏思维链、美化状态栏必勾）。<br>• <b>仅影响发给 AI</b>：屏幕照常显示，只在发送给 AI 前悄悄删改（适合省 Token）。<br>• <b>编辑消息时生效</b>：手动编辑历史消息并保存时，也重新执行这条正则。</div>
           <details class="lk-fold lk-subfold">
             <summary><span>高级限制（深度与剔除文字）</span><small>可选 ▾</small></summary>
@@ -457,6 +504,7 @@ export function regexStudio(w, deps) {
         )
         .join('');
     $('#rx-del-btn').hidden = !state.editId;
+    if ($('#rx-rule-list')) $('#rx-rule-list').innerHTML = renderSharedRuleListHtml(saved, state.editId, 'rx', esc);
     $('#rx-name').value = state.name;
     $('#rx-disabled').checked = state.disabled;
 
@@ -539,6 +587,19 @@ export function regexStudio(w, deps) {
     const ticket = ++seq;
     try {
       const rule = buildRule();
+      const warnBox = $('#rx-mvu-warn');
+      if (warnBox) {
+        const hitMvu = isMvuSysTag(rule.findRegex) || isMvuSysTag(state.tagName);
+        if (hitMvu && (!rule.markdownOnly || rule.promptOnly)) {
+          warnBox.hidden = false;
+          warnBox.innerHTML =
+            '<span>⚠ <b>MVU 兼容提醒</b>：当前规则会匹配 MVU 变量标签，但未设为「仅影响聊天显示」（或勾了影响发给 AI），可能会导致 MVU 数值停止更新。</span>' +
+            '<button type="button" data-rx="fixMvuSafe">一键改为安全模式</button>';
+        } else {
+          warnBox.hidden = true;
+          warnBox.innerHTML = '';
+        }
+      }
       $('#rx-code-find').textContent = rule.findRegex;
       $('#rx-code-rep').textContent = rule.replaceString || '（留空：删除/隐藏匹配内容）';
       const sample = $('#rx-sample').value;
@@ -568,6 +629,49 @@ export function regexStudio(w, deps) {
   }
 
   root.onclick = (e) => {
+    const mv = e.target.closest('[data-rx-move]');
+    if (mv) {
+      const [idx, dir] = mv.dataset.rxMove.split(':').map(Number);
+      const nextIdx = idx + dir;
+      transact('调整正则执行顺序', (data) => {
+        const arr = ensureRegexArray(data);
+        if (idx < 0 || nextIdx < 0 || idx >= arr.length || nextIdx >= arr.length) return;
+        const [item] = arr.splice(idx, 1);
+        arr.splice(nextIdx, 0, item);
+      }, w, true);
+      renderControls();
+      return;
+    }
+    const tog = e.target.closest('[data-rx-tog]');
+    if (tog) {
+      const tid = tog.dataset.rxTog;
+      transact('切换正则启用状态', (data) => {
+        const r = ensureRegexArray(data).find((x) => x.id === tid);
+        if (r) r.disabled = !r.disabled;
+      }, w, true);
+      if (state.editId === tid) {
+        const r = getSavedRules().find((x) => x.id === tid);
+        if (r) state.disabled = !!r.disabled;
+      }
+      renderControls();
+      return;
+    }
+    const rpick = e.target.closest('[data-rx-pick]');
+    if (rpick) {
+      loadExistingRule(rpick.dataset.rxPick);
+      renderControls();
+      $('#rx-sample').value = makeDemoText();
+      updatePreview();
+      return;
+    }
+    if (e.target.closest('[data-rx="fixMvuSafe"]')) {
+      state.markdownOnly = true;
+      state.promptOnly = false;
+      renderControls();
+      updatePreview();
+      toast('已切换为「仅影响聊天显示」，不会影响 MVU 变量刷新');
+      return;
+    }
     const qp = e.target.closest('[data-rx-qp]');
     if (qp) {
       quickPresets[+qp.dataset.rxQp].apply();
@@ -835,7 +939,8 @@ function parseHexFromStyle(str, prop) {
 export function statusStudio(w, deps) {
   const { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes = null } = deps;
   const tags = scanTags(w, pNow, textOf);
-  const preferredTag = ['status', 'timebar', 'state', 'statusbar', 'info', 'summary'].find((t) => tags.has(t)) || tags.keys().next().value || 'status';
+  const safeFirstTag = [...tags.keys()].find((t) => !MVU_SYS_TAG_RE.test(t));
+  const preferredTag = ['status', 'timebar', 'state', 'statusbar', 'info', 'summary'].find((t) => tags.has(t)) || safeFirstTag || 'status';
 
   const basePreset = STATUS_PRESETS.find((x) => x.id === 'topbar');
   const st = {
@@ -883,6 +988,8 @@ export function statusStudio(w, deps) {
   };
 
   let importedCandidates = []; // 导入整份预设/正则合集时的候选规则
+  const presetScope = { color: true, frame: true, typo: true, header: true };
+  let previewFoldOpen = null; // null=跟随设定, true/false=记住用户在预览区的展开/收起状态
 
   function getSavedRules() {
     const arr = w.data?.extensions?.regex_scripts;
@@ -892,23 +999,29 @@ export function statusStudio(w, deps) {
   function applyPresetValues(p) {
     st.presetId = p.id;
     st.customHtmlMode = false;
-    st.bg = p.bg;
-    st.fg = p.fg;
-    st.accent = p.accent;
-    st.bgAlpha = 1;
-    st.textAlpha = 1;
-    st.border = p.border;
-    st.radius = p.radius;
-    st.pad = p.pad;
-    st.shadow = p.shadow;
-    st.font = p.font;
-    st.size = p.size;
-    st.align = p.align;
-    st.lh = p.lh;
-    st.header = !!p.header;
-    st.headerIcon = p.headerIcon || '';
-    st.headerText = p.headerText || '';
-    st.orn = p.orn || '';
+    if (presetScope.color) {
+      st.bg = p.bg;
+      st.fg = p.fg;
+      st.accent = p.accent;
+    }
+    if (presetScope.frame) {
+      st.border = p.border;
+      st.radius = p.radius;
+      st.pad = p.pad;
+      st.shadow = p.shadow;
+    }
+    if (presetScope.typo) {
+      st.font = p.font;
+      st.size = p.size;
+      st.align = p.align;
+      st.lh = p.lh;
+    }
+    if (presetScope.header) {
+      st.header = !!p.header;
+      st.headerIcon = p.headerIcon || '';
+      st.headerText = p.headerText || '';
+      st.orn = p.orn || '';
+    }
   }
 
   function syncStFromDom() {
@@ -1239,19 +1352,27 @@ export function statusStudio(w, deps) {
     '状态栏美化',
     `<div class="jm-studio" id="jm-st-studio">
       <div class="jm-st-left">
-        <div class="lk-help">通过酒馆正则把 AI 回复里的 <code>&lt;status&gt;</code> / <code>&lt;timebar&gt;</code> 等状态栏标签渲染成美观卡片。这里只调整美化皮肤，<b>不会改动条目里写好的状态栏规则</b>。</div>
+        <div class="lk-help">
+          支持两种状态栏美化方式（右侧保存区可自由二选一）：<br>
+          • <b>正则版美化（推荐·省 Token）</b>：AI 只输出纯文字 <code>&lt;标签&gt;…&lt;/标签&gt;</code>，由酒馆正则自动套皮肤；<b>本预设下所有同名 &lt;标签&gt; 都会一起生效</b>（不同状态栏用不同标签名区分），且改皮肤后历史旧楼层同步变新。<br>
+          • <b>写入版美化（免开正则）</b>：直接把带 HTML/CSS 样式的代码模板写入指定状态栏条目，只作用于该条目；无需开酒馆正则，但每轮会多花些 Token，换皮肤后旧楼层不会跟着变。<br>
+          • <b>兼容 MVU 角色卡</b>：正则版默认「仅影响聊天显示」，不会干扰 MVU 自动记分；若所玩角色卡已自带 MVU 状态栏，聊天时顺手关闭本预设的状态栏条目即可避免双状态栏。
+        </div>
 
         <div class="lk-box">
           <div class="lk-box-head">
-            <b>绑定目标与已有规则</b>
+            <b>绑定标签与已有正则</b>
             <button type="button" data-st="delRule" id="st-del-btn" class="jm-btn-danger" hidden>删除此正则</button>
           </div>
           <select id="st-existing" aria-label="选择新建或替换已有美化正则"></select>
+          <div class="jm-rule-list" id="st-rule-list"></div>
+          <div class="lk-help">与「正则工坊」共用本预设全部正则，按 <b>01 → 02</b> 从上到下执行，点 <b>↑ ↓</b> 可排序，点条目可载入预览。改动先存草稿，可在「本次修改」或「保存与导出」里最终复核。</div>
           <div class="lk-pair">
             <select id="st-tag-pick" aria-label="选择预设中的语义标签"></select>
             <input id="st-tag-name" placeholder="标签名，如 status / timebar">
           </div>
-          <input id="st-rule-name" placeholder="美化规则名称（留空则自动命名）" maxlength="60">
+          <div class="lk-help">正则版按这里填的标签名匹配：所有 AI 回复里的同名 <code>&lt;标签&gt;</code> 都会一起套用这套美化。</div>
+          <div id="st-mvu-warn" class="jm-mvu-warn" hidden></div>
         </div>
 
         <div class="lk-box jm-scheme-box">
@@ -1291,7 +1412,14 @@ export function statusStudio(w, deps) {
         </div>
 
         <div class="lk-box">
-          <div class="lk-box-head"><b>1. 挑选基础款式</b><small>16 款零代码模板，点击即套用</small></div>
+          <div class="lk-box-head"><b>1. 挑选基础款式</b><small>勾选要套用的维度，不会乱动其他微调</small></div>
+          <div class="lk-checks">
+            <label title="点击款式时是否替换底色、文字色、强调色"><input type="checkbox" id="st-ps-color" checked>套用配色</label>
+            <label title="点击款式时是否替换边框、阴影、圆角、内边距"><input type="checkbox" id="st-ps-frame" checked>套用边框/圆角</label>
+            <label title="点击款式时是否替换字体、字号、行距、对齐"><input type="checkbox" id="st-ps-typo" checked>套用字体/对齐</label>
+            <label title="点击款式时是否替换眉标与饰纹"><input type="checkbox" id="st-ps-header" checked>套用眉标/饰纹</label>
+          </div>
+          <div class="lk-help">只想要某款式的配色或边框？取消勾选其他项再点款式即可；透明度、背景图、宽高、分段排版和折叠设置永远不会被款式重置。</div>
           <div id="st-presets"></div>
         </div>
 
@@ -1465,22 +1593,30 @@ export function statusStudio(w, deps) {
               </div>
             </div>
           </details>
+          <div class="lk-sublabel">方式 A：正则版美化（推荐 · 省 Token · 对所有同名 &lt;标签&gt; 生效）</div>
+          <input id="st-rule-name" placeholder="给这条正则版美化起个名字（留空则自动命名）" maxlength="60">
           <div class="jm-st-savebar">
-            <button type="button" data-st="save" id="st-save-btn" class="primary">保存美化正则到预设</button>
+            <button type="button" data-st="save" id="st-save-btn" class="primary">保存正则版美化到预设</button>
             <button type="button" data-st="saveAsNew" id="st-save-new-btn" hidden>另存为新正则</button>
             <button type="button" data-st="exportOne" title="导出标准酒馆正则 .json（可单独分享或导入酒馆正则扩展）">导出正则 .json</button>
           </div>
-          <div class="lk-help">点上方绿色按钮只保存「美化皮肤正则」，不改条目内容。若还要同步上方编辑的 <code>&lt;标签&gt;</code> 内容到预设条目，展开下方操作：</div>
+          <div class="lk-help">正则版只保存皮肤规则，<b>不改条目正文</b>；本预设下所有 AI 回复里的同名 <code>&lt;标签&gt;</code> 都会一起套用这套美化。</div>
+
           <details class="lk-fold lk-subfold">
-            <summary><span>同步状态栏内容到预设条目（精准替换 / 新建条目）</span><small>按需使用 ▾</small></summary>
+            <summary><span>方式 B：写入版美化 / 同步内容到预设条目</span><small>精准替换或新建条目 ▾</small></summary>
             <div class="lk-fold-body">
+              <div class="lk-sublabel">选择写入到条目的内容形式</div>
+              <div class="lk-checks">
+                <label title="配合方式 A 正则版美化使用，条目里只写干净的 <标签> 纯文字模板"><input type="radio" name="st-write-mode" id="st-wm-tag" value="tag" checked>纯标签模板（配合正则版）</label>
+                <label title="把带 HTML/CSS 美化代码的模板直接写进条目，无需开酒馆正则"><input type="radio" name="st-write-mode" id="st-wm-html" value="html">写入版美化（直接写 HTML 代码，免开正则）</label>
+              </div>
+              <div class="lk-help">• 选<b>纯标签模板</b>：条目保持干净，皮肤由上方正则版负责。<br>• 选<b>写入版美化</b>：直接把当前预览的 HTML 美化代码塞进条目模板，只作用于该条目，无需开启酒馆正则。</div>
               <div class="lk-sublabel">① 已有状态栏条目（只替换 &lt;标签&gt; 块，绝不碰状态栏规则）</div>
               <select id="st-sync-entry" aria-label="选择要同步的已有条目"></select>
               <div class="jm-st-mini-acts">
                 <button type="button" data-st="syncReplace" class="soft">精准替换条目中的 &lt;标签&gt; 块</button>
-                <button type="button" data-st="syncAppend">在条目末尾插入 &lt;标签&gt; 块</button>
+                <button type="button" data-st="syncAppend">在条目末尾插入</button>
               </div>
-              <div class="lk-help">「精准替换」只替换条目里成对的 <code>&lt;标签&gt;...&lt;/标签&gt;</code>，条目里其他规则和指令一字不动。</div>
               <div class="lk-sublabel">② 预设里还没有状态栏条目（现建一条并选插入位置）</div>
               <input id="st-new-entry-name" placeholder="新条目名称（留空则自动命名为：状态栏 · 标签名）" maxlength="60">
               <select id="st-new-entry-pos" aria-label="选择新条目插入位置"></select>
@@ -1546,6 +1682,7 @@ export function statusStudio(w, deps) {
             `<option value="${esc(r.id)}" ${st.editId === r.id ? 'selected' : ''}>替换已有：${esc(r.scriptName || '规则 ' + (i + 1))}</option>`,
         )
         .join('');
+    if ($('#st-rule-list')) $('#st-rule-list').innerHTML = renderSharedRuleListHtml(saved, st.editId, 'st', esc);
 
     $('#st-tag-pick').innerHTML =
       `<option value="">从预设标签选择（${tags.size} 个）</option>` +
@@ -1630,7 +1767,7 @@ export function statusStudio(w, deps) {
     $('#st-bg-dark').classList.toggle('soft', st.previewBg === 'dark');
     $('#st-bg-light').classList.toggle('soft', st.previewBg === 'light');
 
-    $('#st-save-btn').textContent = st.editId ? '替换所选美化正则' : '保存美化正则到预设';
+    $('#st-save-btn').textContent = st.editId ? '替换所选正则版美化' : '保存正则版美化到预设';
     $('#st-save-new-btn').hidden = !st.editId;
     if ($('#st-del-btn')) $('#st-del-btn').hidden = !st.editId;
     renderEntrySyncList();
@@ -1639,18 +1776,74 @@ export function statusStudio(w, deps) {
   async function updatePreview() {
     const ticket = ++seq;
     try {
+      const prevDet = $('#st-preview details');
+      if (prevDet && previewFoldOpen === null) previewFoldOpen = prevDet.open;
       const rule = buildRule();
+      const stWarn = $('#st-mvu-warn');
+      if (stWarn) {
+        if (isMvuSysTag(st.tagName)) {
+          stWarn.hidden = false;
+          stWarn.innerHTML =
+            '<span>⚠ <b>MVU 兼容提醒</b>：<code>&lt;' +
+            esc(st.tagName) +
+            '&gt;</code> 是 MVU 自动记分专用的系统标签，给它套状态栏皮肤可能影响变量刷新或与卡自带面板冲突；建议改用独立标签名（如 <code>timebar</code> / <code>status</code>）。</span>';
+        } else {
+          stWarn.hidden = true;
+          stWarn.innerHTML = '';
+        }
+      }
       $('#st-code-html').textContent = rule.replaceString;
       const sample = $('#st-sample').value;
       const res = await runRules(sample, [rule]);
       if (!root.isConnected || ticket !== seq) return;
       safePreview($('#st-preview'), res.source);
+      const nextDet = $('#st-preview details');
+      if (nextDet) {
+        if (previewFoldOpen !== null) nextDet.open = previewFoldOpen;
+        nextDet.addEventListener('toggle', () => {
+          previewFoldOpen = nextDet.open;
+        });
+      }
     } catch (err) {
       $('#st-preview').textContent = '⚠ ' + err.message;
     }
   }
 
-  root.onclick = (e) => {
+  root.onclick = async (e) => {
+    const mv = e.target.closest('[data-st-move]');
+    if (mv) {
+      const [idx, dir] = mv.dataset.stMove.split(':').map(Number);
+      const nextIdx = idx + dir;
+      transact('调整正则执行顺序', (data) => {
+        const arr = ensureRegexArray(data);
+        if (idx < 0 || nextIdx < 0 || idx >= arr.length || nextIdx >= arr.length) return;
+        const [item] = arr.splice(idx, 1);
+        arr.splice(nextIdx, 0, item);
+      }, w, true);
+      renderUI();
+      return;
+    }
+    const tog = e.target.closest('[data-st-tog]');
+    if (tog) {
+      const tid = tog.dataset.stTog;
+      transact('切换正则启用状态', (data) => {
+        const r = ensureRegexArray(data).find((x) => x.id === tid);
+        if (r) r.disabled = !r.disabled;
+      }, w, true);
+      renderUI();
+      return;
+    }
+    const rpick = e.target.closest('[data-st-pick]');
+    if (rpick) {
+      const rid = rpick.dataset.stPick;
+      const found = getSavedRules().find((x) => x.id === rid);
+      if (found) {
+        st.editId = found.id;
+        importRegexRuleObject(found);
+        toast(`已载入已有规则「${found.scriptName || '未命名'}」进行预览/编辑`);
+      }
+      return;
+    }
     const impBtn = e.target.closest('[data-st-imp-idx]');
     if (impBtn) {
       const r = importedCandidates[+impBtn.dataset.stImpIdx];
@@ -1822,12 +2015,20 @@ export function statusStudio(w, deps) {
         updatePreview();
         toast('已从预设草稿删除该状态栏正则');
       } else if (cmd === 'syncReplace' || cmd === 'syncAppend') {
+        syncStFromDom();
         const targetId = $('#st-sync-entry')?.value;
         if (!targetId) return toast('请先选择目标条目');
         const tn = (st.tagName || '').trim().replace(/^<|>$/g, '');
         if (!tn) return toast('请先填写状态栏标签名');
-        const block = ($('#st-sample')?.value || '').trim();
-        if (!block) return toast('请先在上方编辑框填写状态栏模板内容');
+        const rawBlock = ($('#st-sample')?.value || '').trim();
+        if (!rawBlock) return toast('请先在上方编辑框填写状态栏模板内容');
+        const isHtmlWrite = $('#st-wm-html')?.checked;
+        let payloadBlock = rawBlock;
+        if (isHtmlWrite) {
+          const rule = buildRule();
+          const res = await runRules(rawBlock, [rule]);
+          payloadBlock = `<${tn}>\n${res.source.trim()}\n</${tn}>`;
+        }
         const s = escRegex(tn);
         const reBlock = new RegExp(`<${s}(?:\\s[^<>]*?)?>[\\s\\S]*?<\\/${s}\\s*>`, 'i');
         const targetPrompt = (w.data?.prompts || []).find((p) => p.identifier === targetId);
@@ -1836,29 +2037,41 @@ export function statusStudio(w, deps) {
           return toast(`条目「${targetPrompt.name}」里尚未找到 <${tn}>...</${tn}>，如需新增请点「在条目末尾插入」`);
         }
         transact(
-          cmd === 'syncReplace' ? `精准替换状态栏标签 · ${targetPrompt.name}` : `插入状态栏标签 · ${targetPrompt.name}`,
+          cmd === 'syncReplace'
+            ? `${isHtmlWrite ? '写入版精准替换状态栏' : '精准替换状态栏标签'} · ${targetPrompt.name}`
+            : `${isHtmlWrite ? '写入版插入状态栏' : '插入状态栏标签'} · ${targetPrompt.name}`,
           (data) => {
             const p = (data.prompts || []).find((x) => x.identifier === targetId);
             if (!p) return;
             const cur = String(p.content || '');
-            p.content = cmd === 'syncReplace' ? cur.replace(reBlock, block) : (cur ? cur.replace(/\s*$/, '') + '\n\n' : '') + block;
+            p.content = cmd === 'syncReplace' ? cur.replace(reBlock, payloadBlock) : (cur ? cur.replace(/\s*$/, '') + '\n\n' : '') + payloadBlock;
           },
           w,
           true,
         );
         toast(
           cmd === 'syncReplace'
-            ? `已精准替换「${targetPrompt.name}」中的 <${tn}> 标签块（条目其他规则原样保留）`
-            : `已在「${targetPrompt.name}」末尾插入 <${tn}> 标签块（原有规则未改动）`,
+            ? `已以「${isHtmlWrite ? '写入版 HTML 美化' : '纯标签模板'}」精准替换「${targetPrompt.name}」中的 <${tn}> 块（条目其他规则原样保留）`
+            : `已以「${isHtmlWrite ? '写入版 HTML 美化' : '纯标签模板'}」插入到「${targetPrompt.name}」末尾（原有规则未改动）`,
         );
       } else if (cmd === 'createEntry') {
+        syncStFromDom();
         const tn = (st.tagName || '').trim().replace(/^<|>$/g, '');
         if (!tn) return toast('请先填写状态栏标签名');
-        const block = ($('#st-sample')?.value || '').trim() || currentSampleText('auto');
+        const rawBlock = ($('#st-sample')?.value || '').trim() || currentSampleText('auto');
+        const isHtmlWrite = $('#st-wm-html')?.checked;
+        let payloadBlock = rawBlock;
+        if (isHtmlWrite) {
+          const rule = buildRule();
+          const res = await runRules(rawBlock, [rule]);
+          payloadBlock = `<${tn}>\n${res.source.trim()}\n</${tn}>`;
+        }
         const entryName = ($('#st-new-entry-name')?.value || '').trim() || `状态栏 · <${tn}>`;
         const pos = $('#st-new-entry-pos')?.value || '__end__';
         const newId = 'jm_status_' + uid();
-        const content = `每次回复末尾请严格按照以下格式输出状态栏，并包裹在 <${tn}> 与 </${tn}> 标签内：\n\n${block}`;
+        const content = isHtmlWrite
+          ? `每次回复末尾请严格保留以下 HTML 样式代码结构，仅替换其中的状态文字内容输出状态栏：\n\n${payloadBlock}`
+          : `每次回复末尾请严格按照以下格式输出状态栏，并包裹在 <${tn}> 与 </${tn}> 标签内：\n\n${payloadBlock}`;
         transact(
           `新建状态栏条目 · ${entryName}`,
           (data) => {
@@ -1935,15 +2148,15 @@ export function statusStudio(w, deps) {
       st.editId = el.value;
       const found = getSavedRules().find((x) => x.id === st.editId);
       if (found) {
-        st.name = found.scriptName || '';
-        const tm = String(found.findRegex || '').match(/<([a-zA-Z_\u3400-\u9fff][\w\u3400-\u9fff:.-]*)/);
-        if (tm) st.tagName = tm[1];
+        importRegexRuleObject(found);
       } else {
         st.name = '';
+        st.customHtmlMode = false;
+        st.customHtml = '';
+        renderUI();
+        $('#st-sample').value = currentSampleText('auto');
+        updatePreview();
       }
-      renderUI();
-      $('#st-sample').value = currentSampleText('auto');
-      updatePreview();
       return;
     }
     if (el.id === 'st-tag-pick' && el.value) {
@@ -1979,8 +2192,21 @@ export function statusStudio(w, deps) {
     else if (el.id === 'st-perline-on') {
       st.perLineOn = el.checked;
       $('#st-perline-tag').textContent = st.perLineOn ? '已开启 ▾' : '可选 ▾';
+    } else if (el.id === 'st-ps-color') {
+      presetScope.color = el.checked;
+      return;
+    } else if (el.id === 'st-ps-frame') {
+      presetScope.frame = el.checked;
+      return;
+    } else if (el.id === 'st-ps-typo') {
+      presetScope.typo = el.checked;
+      return;
+    } else if (el.id === 'st-ps-header') {
+      presetScope.header = el.checked;
+      return;
     } else if (el.id === 'st-fold') {
       st.foldMode = el.value;
+      previewFoldOpen = st.foldMode === 'open' ? true : st.foldMode === 'closed' ? false : null;
       $('#st-ftitle').hidden = st.foldMode === 'none';
     } else if (/^st-l[aczb]-(\d)$/.test(el.id) || /^st-lsz-(\d)$/.test(el.id)) {
       syncStFromDom();

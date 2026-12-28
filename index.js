@@ -104,6 +104,7 @@ let selected = new Set(),
   lastPick,
   filter = '',
   onlyDiff = false,
+  onlyUnused = false,
   onlySelected = false,
   showSide = true,
   showProps = false,
@@ -403,6 +404,7 @@ function reset() {
   groupMenu = false;
   onlySelected = false;
   onlyDiff = false;
+  onlyUnused = false;
   lastPick = null;
   refOpen = false;
   inFocus = false;
@@ -718,7 +720,7 @@ function sidebar() {
   $('aside').innerHTML =
     `<div class="asideHead"><div class="bar">${sel('docs', options(), w.key)}${button('open', '＋', 'plain big')}${button('side', '×', 'plain mobile')}</div>
  <input id="find" value="${esc(filter)}" placeholder="搜标题、正文或 ID">
- <div class="bar">${button('multi', selected.size || multiMode ? '退出多选' : '多选', 'plain', '', 'Ctrl 或 ⌘ 加选，Shift 连选，拖动所选条目一起移动')}${button('onlyDiff', onlyDiff ? '本轮改动 ✓' : '本轮改动', 'plain', '', '相对于打开时的原稿')}${button('new', '新建', 'plain')}</div></div>
+ <div class="bar">${button('multi', selected.size || multiMode ? '退出多选' : '多选', 'plain', '', 'Ctrl 或 ⌘ 加选，Shift 连选，拖动所选条目一起移动')}${button('onlyDiff', onlyDiff ? '本轮改动 ✓' : '本轮改动', 'plain', '', '相对于打开时的原稿')}${(() => { const oSet = new Set(order(w.data, w.g).map(e => e.identifier)); const uCnt = (w.data.prompts || []).filter(p => !oSet.has(p.identifier)).length; return button('onlyUnused', (onlyUnused ? '未插入 ✓' : '未插入') + (uCnt ? ' (' + uCnt + ')' : ''), onlyUnused ? 'soft' : 'plain', '', '只看存在预设里但尚未加入当前顺序组的条目'); })()}${button('new', '新建', 'plain')}</div></div>
  <div class="listarea"><div id="list"></div><div class="mascot">${bamboo}${icon}</div></div><div id="batchbar"></div><div class="bar sfoot">${button('manage', '条目管理', 'plain')}${button('groups', '顺序组', 'plain', '', '聊天补全发送顺序；通常只需主顺序')}</div><div id="groupPanel" ${groupMenu ? '' : 'hidden'}>${groupControl()}</div>`;
   list();
   $('#list').scrollTop = top;
@@ -762,6 +764,7 @@ function showList() {
     .filter((p) => {
       const id = p.identifier;
       if (onlySelected && !selected.has(id)) return false;
+      if (onlyUnused && order(w.data, w.g).some((e) => e.identifier === id)) return false;
       if (onlyDiff) {
         const q = tab === 1 && d ? E.counterpart(p, d.data) : by(w.base, id);
         const source = tab === 1 && d ? d.data : w.base;
@@ -784,12 +787,19 @@ function showList() {
 function list() {
   let rows = showList(),
     o = order(w.data, w.g);
+  let unusedBannerShown = false;
+  const unusedTotal = rows.filter((p) => !o.some((e) => e.identifier === p.identifier)).length;
   $('#list').innerHTML =
     rows
       .map((p) => {
         let id = p.identifier,
-          i = o.findIndex((e) => e.identifier === id);
-        return `<div class="row ${id === w.id ? 'current' : ''} ${selected.has(id) ? 'chosen' : ''}" draggable="true" data-id="${esc(id)}"><button class="pick" data-act="pick" data-k="${esc(id)}" title="多选，Shift 连选">${selected.has(id) ? '✓' : i < 0 ? '—' : String(i + 1).padStart(2, '0')}</button>${button('select', (w.pin.includes(id) ? '★ ' : '') + (w.locks.includes(id) ? '🔒 ' : '') + (w.groups[id] ? '[' + w.groups[id] + '] ' : '') + (p.name || id), 'entry ' + (o[i]?.enabled === false || i === -1 ? 'off' : ''), id, (p.name || id) + ' · ' + (p.marker ? '占位符' : i < 0 ? '未使用' : o[i].enabled ? '启用' : '禁用'))}${tab===0?button('hideRow','藏','plain rowHide',id,'仅在酒馆隐藏，保留正文与启用状态'):''}${button('rowToggle', o[i]?.enabled ? '●' : '○', 'rowtoggle', id, o[i]?.enabled ? '点击禁用' : '点击启用')}${button('peek', '↗', 'peek', id, '临时查阅').replace('↗', svg('M6 18 18 6M7 6h11v11'))}</div>`;
+          i = o.findIndex((e) => e.identifier === id),
+          sep = '';
+        if (i < 0 && !unusedBannerShown) {
+          unusedBannerShown = true;
+          sep = `<div class="jm-unused-sep"><span>未加入当前顺序组（共 ${unusedTotal} 条 · 不发送给 AI）</span></div>`;
+        }
+        return sep + `<div class="row ${id === w.id ? 'current' : ''} ${selected.has(id) ? 'chosen' : ''} ${i < 0 ? 'is-unused' : ''}" draggable="true" data-id="${esc(id)}"><button class="pick" data-act="pick" data-k="${esc(id)}" title="${i < 0 ? '未加入当前顺序组；可点击多选或点右侧 ○ 加入' : '多选，Shift 连选'}">${selected.has(id) ? '✓' : i < 0 ? '未插' : String(i + 1).padStart(2, '0')}</button>${button('select', (w.pin.includes(id) ? '★ ' : '') + (w.locks.includes(id) ? '🔒 ' : '') + (w.groups[id] ? '[' + w.groups[id] + '] ' : '') + (p.name || id), 'entry ' + (o[i]?.enabled === false || i === -1 ? 'off' : ''), id, (p.name || id) + ' · ' + (p.marker ? '占位符' : i < 0 ? '未加入顺序' : o[i].enabled ? '启用' : '禁用'))}${tab===0?button('hideRow','藏','plain rowHide',id,'仅在酒馆隐藏，保留正文与启用状态'):''}${button('rowToggle', o[i]?.enabled ? '●' : '○', 'rowtoggle', id, i < 0 ? '点击加入当前顺序组并启用' : o[i]?.enabled ? '点击禁用' : '点击启用')}${button('peek', '↗', 'peek', id, '临时查阅').replace('↗', svg('M6 18 18 6M7 6h11v11'))}</div>`;
       })
       .join('') || note('没有匹配的条目');
   const style=sideLook();
@@ -1059,7 +1069,7 @@ function edit() {
    ['macro', '插入宏'],
    ['design', '条目美化'],
    ['beauty', '状态栏美化'],
-   ['regex', '正则工坊'],
+   ['regex', '正则工坊' + ((w.data?.extensions?.regex_scripts?.length) ? ' (' + w.data.extensions.regex_scripts.length + ')' : '')],
    ['replace', '查找替换'],
    ['check', '检查标签与重复'],
    ['copy', '复制'],
@@ -1644,6 +1654,7 @@ function setRight(r) {
   tab = 1;
   refOpen = false;
   onlyDiff = false;
+  onlyUnused = false;
   showSide = false;
   render();
   schedule();
@@ -4222,6 +4233,36 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
     sync();
   }};
 }
+function draftAudit(d) {
+  const entryChanges = changes(withoutPresentation(d.base), withoutPresentation(d.data), d.g);
+  const oldRx = Array.isArray(d.base?.extensions?.regex_scripts) ? d.base.extensions.regex_scripts : [];
+  const newRx = Array.isArray(d.data?.extensions?.regex_scripts) ? d.data.extensions.regex_scripts : [];
+  const oldMap = new Map(oldRx.map((r, i) => [r.id || ('idx:' + i), { r, i }]));
+  const newMap = new Map(newRx.map((r, i) => [r.id || ('idx:' + i), { r, i }]));
+  const rxChanges = [];
+  for (const [k, { r }] of newMap) {
+    const prev = oldMap.get(k);
+    if (!prev) rxChanges.push({ kind: '新增', name: r.scriptName || '未命名正则' });
+    else if (!eq(prev.r, r)) rxChanges.push({ kind: '修改', name: r.scriptName || '未命名正则' });
+  }
+  for (const [k, { r }] of oldMap) {
+    if (!newMap.has(k)) rxChanges.push({ kind: '删除', name: r.scriptName || '未命名正则' });
+  }
+  const commonOld = oldRx.map((r, i) => r.id || ('idx:' + i)).filter((k) => newMap.has(k));
+  const commonNew = newRx.map((r, i) => r.id || ('idx:' + i)).filter((k) => oldMap.has(k));
+  if (commonOld.length > 1 && commonOld.join('|') !== commonNew.join('|')) {
+    rxChanges.push({ kind: '顺序调整', name: '正则执行顺序已重新排列' });
+  }
+  const oldLook = carriesLook(d.base) ? packed(d.base) : null;
+  const newLook = carriesLook(d.data) ? packed(d.data) : null;
+  let lookStatus = '';
+  if (!eq(oldLook, newLook)) {
+    if (!oldLook && newLook) lookStatus = '已启用条目美化脚本';
+    else if (oldLook && !newLook) lookStatus = '已清空并还原为酒馆原生列表';
+    else lookStatus = '已更新条目美化 / 归类分组 / 常用开关';
+  }
+  return { entryChanges, rxChanges, lookStatus };
+}
 function saveDialog(fileOnly=false) {
  if(!w)return openDialog();
  finish();
@@ -4229,7 +4270,49 @@ function saveDialog(fileOnly=false) {
  const ai=book(d).list.filter(a=>a.kind==='ai');
  const ready=ai.filter(a=>!anchor(d,a).status);
  const pending=book(d).list.filter(a=>a.kind!=='private'&&anchor(d,a).status).length;
- const flags='<div class="saveOptions">'+
+ const ordList = order(d.data, d.g);
+ const ordSet = new Set(ordList.map(e => e.identifier));
+ const totalP = (d.data.prompts || []).length;
+ const enP = ordList.filter(e => e.enabled).length;
+ const disP = ordList.length - enP;
+ const unP = (d.data.prompts || []).filter(p => !ordSet.has(p.identifier)).length;
+ const rxList = Array.isArray(d.data.extensions?.regex_scripts) ? d.data.extensions.regex_scripts : [];
+ const rxDis = rxList.filter(r => r.disabled).length;
+ const rxPreview = rxList.length
+   ? rxList.slice(0, 6).map(r => (r.disabled ? '[停]' : '') + (r.scriptName || '未命名')).join('、') + (rxList.length > 6 ? ` 等共 ${rxList.length} 条` : '')
+   : '无';
+ const pubNotes = book(d).list.filter(a => a.kind === 'public' && !anchor(d, a).status).length;
+ const lookCfg = carriesLook(d.data) ? packed(d.data) : null;
+ const lookSummary = lookCfg
+   ? `已包含（风格：${lookCfg.style || '默认'} · 隐藏 ${(lookCfg.rows || []).filter(r => r.hidden).length} 条 · 常用开关 ${(lookCfg.rows || []).filter(r => r.quick).length} 条 · 归类分组 ${new Set((lookCfg.rows || []).map(r => r.group).filter(Boolean)).size} 组）`
+   : '未启用（酒馆原生列表）';
+ const audit = draftAudit(d);
+ const totalOps = audit.entryChanges.length + audit.rxChanges.length + (audit.lookStatus ? 1 : 0);
+ const entryDiffHtml = audit.entryChanges.length
+   ? audit.entryChanges.slice(0, 6).map((x) => `${esc(x.name)}（${esc(x.kind)}）`).join('、') + (audit.entryChanges.length > 6 ? ` 等共 ${audit.entryChanges.length} 项` : '')
+   : '无改动';
+ const rxDiffHtml = audit.rxChanges.length
+   ? audit.rxChanges.map((x) => `[${esc(x.kind)}] ${esc(x.name)}`).join('、')
+   : '无改动';
+ const manifestCard = `<div class="jm-save-manifest">
+   <div class="bar"><b>保存前最终复核（本轮草稿变动：${totalOps} 项）</b><i></i>${button('goSummary', '去「本次修改」逐条细看', 'plain')}</div>
+   <ul>
+     <li><b>条目与参数改动：</b>${entryDiffHtml}</li>
+     <li><b>正则与状态栏美化改动：</b>${rxDiffHtml}</li>
+     <li><b>条目美化改动：</b>${audit.lookStatus ? esc(audit.lookStatus) : '无改动'}</li>
+   </ul>
+   <div class="jm-manifest-sep"></div>
+   <b>本次${only ? '导出' : '保存 / 导出'}包含的完整内容</b>
+   <ul>
+     <li><b>预设条目：</b>共 ${totalP} 条（已启用 ${enP} 条 · 已禁用 ${disP} 条 · 未插入顺序 ${unP} 条）</li>
+     <li><b>预设内嵌正则（含状态栏美化）：</b>共 ${rxList.length} 条${rxDis ? `（含停用 ${rxDis} 条）` : ''} — ${esc(rxPreview)}</li>
+     <li><b>酒馆条目美化脚本：</b>${esc(lookSummary)}</li>
+     <li><b>公开使用说明：</b>${pubNotes} 条${ready.length ? ` · 外部 AI 指引 ${ready.length} 条` : ''}（私人批注与本地自定义方案仅存本机，不写入预设）</li>
+   </ul>
+ </div>`;
+ const flags = manifestCard + '<div class="saveOptions">'+
+ (rxList.length ? box('includeRegex', `确认写入/导出预设内嵌正则（共 ${rxList.length} 条，取消则本次剔除）`, true) : '') +
+ (lookCfg ? box('includeLook', '确认写入/导出酒馆条目美化脚本（取消则本次按原生列表保存）', true) : '') +
  (only?'':box('alsoFile','同时导出 JSON',false)+box('alsoSwitch','保存后切换',S.switchAfter!==false))+
  (ready.length?box('carryAI','随预设携带外部 AI 指引（文件接收者也能读取）',true):'')+
  (only?'':note('切换时会应用生成参数及绑定配置。覆盖前会检查原预设是否有改动。'))+
@@ -4243,6 +4326,8 @@ function saveDialog(fileOnly=false) {
   async action(name, allowOverwrite=false){
    if(w!==d)throw Error('草稿发生变化，已取消');
    const id=modalId, candidate=output(d,C('carryAI')), stateBefore=clone(d.data);
+   if ($('#includeRegex') && !C('includeRegex') && candidate.extensions) delete candidate.extensions.regex_scripts;
+   if ($('#includeLook') && !C('includeLook')) writeLook(candidate, { ...readLook(d), publish: false });
    validate(candidate);
    if(only){download(name.replace(/\.json$/i,'')+'.json',candidate);return}
    const file=C('alsoFile'),sw=C('alsoSwitch');
@@ -4404,18 +4489,34 @@ function rawEditor(one = false) {
   );
 }
 function summary() {
-  const arr = changes(withoutPresentation(w.base), withoutPresentation(w.data), w.g);
-  const text = arr.map((item) => '• ' + item.name + '　' + item.kind).join('\n');
+  const audit = draftAudit(w);
+  const arr = audit.entryChanges;
+  const rxArr = audit.rxChanges;
+  const total = arr.length + rxArr.length + (audit.lookStatus ? 1 : 0);
+  const text = [
+    ...arr.map((item) => '• [条目] ' + item.name + '　' + item.kind),
+    ...rxArr.map((item) => '• [正则] ' + item.name + '　' + item.kind),
+    ...(audit.lookStatus ? ['• [条目美化] ' + audit.lookStatus] : []),
+  ].join('\n');
+  const rxSection = rxArr.length
+    ? '<h3 style="margin:14px 0 6px">正则与状态栏美化改动（' + rxArr.length + ' 项）</h3>' +
+      rxArr.map((r) => '<div class="bar report"><b>' + esc(r.name) + '</b><span>' + esc(r.kind) + '</span><i></i>' + button('regex', '去正则工坊查看', 'plain') + '</div>').join('')
+    : '';
+  const lookSection = audit.lookStatus
+    ? '<h3 style="margin:14px 0 6px">条目美化改动</h3><div class="bar report"><b>酒馆条目美化脚本</b><span>' + esc(audit.lookStatus) + '</span><i></i>' + button('design', '去条目美化查看', 'plain') + '</div>'
+    : '';
   $('main').innerHTML =
-    '<div class="title"><h2>本次修改</h2><small>' +
+    '<div class="title"><h2>本次修改（草稿最终操作总览）</h2><small>' +
     esc(stamp(w.start)) +
     ' 至今</small><i></i>' +
+    button('save', '确认无误 · 去保存与导出', 'primary') +
     button('copySummary', '复制清单') +
     button('ops', '操作记录') +
     button('archive', '归档本轮，继续编辑', '', '', archiveInfo()) +
     '</div><div class="scrollpad"><p>共 ' +
-    arr.length +
-    ' 项变化　 ·　 多次改写只显示最终结果</p>' +
+    total +
+    ' 项最终变动（条目/参数 ' + arr.length + ' 项 · 正则/状态栏 ' + rxArr.length + ' 项' + (audit.lookStatus ? ' · 条目美化已改' : '') + '）　·　多次改写只显示最终结果</p>' +
+    (arr.length ? '<h3 style="margin:10px 0 6px">条目与参数改动（' + arr.length + ' 项）</h3>' : '') +
     arr
       .map(
         (row, i) =>
@@ -4429,8 +4530,10 @@ function summary() {
           '</div>',
       )
       .join('') +
-    (!arr.length ? note('目前和打开时一致。之前的写法可从操作记录找回。') : '') +
-    helpTip('移动按同组相对顺序判断。跨条目剪切的来源和去向见操作记录。') +
+    rxSection +
+    lookSection +
+    (!total ? note('目前和打开时一致。之前的写法可从操作记录找回。') : '') +
+    helpTip('这里汇总当前草稿相对于打开时的全部最终操作（含条目、正则、状态栏美化与条目美化）。核对无误后点上方「确认无误 · 去保存与导出」写入酒馆。') +
     '</div>';
   listId = { arr, text };
 }
@@ -4876,99 +4979,207 @@ function formatDialog() {
   prev();
 }
 const macros = [
-  ['用户名称', 'user', '钟意'],
-  ['角色名称', 'char', '月祭司'],
-  ['当前日期', 'date', new Date().toLocaleDateString()],
-  ['当前时间', 'time', new Date().toLocaleTimeString()],
-  ['换行', 'newline', '换行'],
-  ['最后一条消息', 'lastMessage', '由当前聊天决定'],
-  ['最后一条用户消息', 'lastUserMessage', '由当前聊天决定'],
-  ['角色描述', 'description', '角色卡内容'],
-  ['性格', 'personality', '角色性格'],
-  ['情景', 'scenario', '角色场景'],
-  ['随机选择', 'random::甲::乙', '甲 或 乙'],
-  ['读取聊天变量', 'getvar::变量名', '由当前聊天决定'],
-  ['写入聊天变量', 'setvar::变量名::值', '有写入作用，预览不执行'],
-  ['注释', '// 注释内容', '发送前移除'],
-  ['清除相邻换行', 'trim', '去除相邻换行'],
+  ['用户名称', 'user', '发给 AI 时自动替换为你当前的人设名字（如：钟意）'],
+  ['角色名称', 'char', '发给 AI 时自动替换为当前对话角色的名字'],
+  ['当前日期', 'date', '自动填入今天的现实日期'],
+  ['当前时间', 'time', '自动填入现在的现实时间'],
+  ['换行', 'newline', '在当前位置强制插入一个换行'],
+  ['最后一条消息', 'lastMessage', '自动读取聊天里最新的一条消息（不分谁发的）'],
+  ['最后一条用户消息', 'lastUserMessage', '自动读取你发出的最新一条消息'],
+  ['角色描述', 'description', '自动填入当前角色卡里的「描述」内容'],
+  ['角色性格', 'personality', '自动填入当前角色卡里的「性格」内容'],
+  ['角色情景', 'scenario', '自动填入当前角色卡里的「情景」内容'],
+  ['随机选一个', 'random::甲::乙', '每次发送时从「甲」「乙」里随机抽一个（可用 :: 继续加选项）'],
+  ['读取聊天变量', 'getvar::变量名', '读取当前聊天里存好的变量值（把“变量名”改成你起的名字）'],
+  ['写入聊天变量', 'setvar::变量名::值', '把数值写入当前聊天变量（预览时不会真的修改）'],
+  ['隐藏注释（不发给 AI）', '// 注释内容', '只给自己看的备注，发送给 AI 前会被酒馆自动删掉'],
+  ['清除相邻多余空行', 'trim', '去掉这个宏前后紧挨着的多余换行，让排版更紧凑'],
 ];
+
+const MACRO_GROUPS = [
+  ['我的自定义宏', '你自己新建保存的常用宏，点上方“新建”可随时添加'],
+  ['最常用 · 角色与对话', '新手写预设最常放进正文的基础占位符'],
+  ['角色卡与人设', '读取角色卡设定、用户人设与群聊名单'],
+  ['聊天记录与消息', '读取最近发言、消息编号或划卡分支编号'],
+  ['日期与时间', '自动插入现实日期、星期、时间与发言间隔'],
+  ['随机与掷骰子', '每次随机抽选、按聊天固定抽选或跑团掷骰'],
+  ['变量与记忆存取', '读写当前聊天变量，或跨聊天通用的全局变量'],
+  ['排版与条件判断', '控制空格、换行、注释与简单条件分支'],
+  ['运行状态与上限', '读取当前模型名、上下文/回复长度上限等状态'],
+  ['指令模板与进阶提示词', '给本地模型或高级模板用的系统标记，日常写预设一般用不到'],
+  ['其他扩展宏', '酒馆或第三方扩展注册的其他宏'],
+];
+
+function autoCnMacro(name, rawCat, rawDesc) {
+  const dict = {
+    instruct: '指令', user: '用户', assistant: 'AI回复', char: '角色', system: '系统',
+    first: '首条', last: '末条', prefix: '前缀', suffix: '后缀', input: '输入', output: '输出',
+    prompt: '提示词', prompts: '提示词', separator: '分隔符', stop: '停止词', filler: '占位词',
+    story: '故事', string: '文本', message: '消息', mes: '消息', chat: '聊天', time: '时间',
+    date: '日期', world: '世界书', info: '信息', wi: '世界书', lore: '世界书', before: '前置',
+    after: '后置', depth: '深度', note: '备注', notes: '备注', author: '作者', authors: '作者',
+    group: '群聊', var: '变量', global: '全局', get: '读取', set: '写入', add: '增加',
+    inc: '加一', dec: '减一', del: '删除', delete: '删除', flush: '清空', has: '检查',
+    max: '上限', min: '下限', count: '数量', id: '编号', name: '名称', names: '名单',
+    swipe: '划卡', random: '随机', pick: '固定选', roll: '掷骰', trim: '去空行',
+    newline: '换行', wrap: '包裹', macro: '宏', macros: '宏', desc: '描述', description: '描述',
+    persona: '人设', scenario: '情景', personality: '性格', example: '示例', examples: '示例',
+    raw: '原始', format: '格式', duration: '时长', diff: '间隔', idle: '空闲', banned: '禁用词',
+    outlet: '出口', mobile: '手机端', model: '模型', extension: '扩展', version: '版本',
+    creator: '作者', muted: '静音', not: '非', all: '全部', range: '范围', current: '当前',
+    included: '已包含', displayed: '已显示', generation: '生成', type: '方式', header: '头部',
+    footer: '尾部', start: '开头', end: '结尾', title: '标题', text: '文本', content: '内容',
+    value: '数值', key: '键名', list: '列表', index: '序号', length: '长度', len: '长度',
+    upper: '大写', lower: '小写', reverse: '反转', replace: '替换', split: '拆分', join: '拼接',
+    default: '默认', comment: '注释', anchor: '锚点', bias: '偏置', summary: '摘要',
+    jailbreak: '破限', main: '主提示词', utc: '国际标准时', iso: '标准格式', context: '上下文',
+    response: '回复', tokens: '词元', token: '词元', if: '如果', else: '否则', noop: '空内容',
+    space: '空格', tab: '缩进', br: '换行', calc: '计算', math: '数学',
+  };
+  const parts = String(name || '')
+    .replace(/([a-z])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .split(/[_\-\s.:]+/)
+    .filter(Boolean);
+  const translated = parts.map((p) => dict[p.toLowerCase()] || null);
+  const hitCount = translated.filter(Boolean).length;
+  let title = '';
+  if (hitCount > 0) {
+    title = translated.map((t, i) => t || parts[i]).join('');
+  } else {
+    title = (rawCat || '扩展') + '宏 · ' + name;
+  }
+  const hasZh = /[\u4e00-\u9fa5]/.test(rawDesc || '');
+  let detail = hasZh ? rawDesc : '';
+  if (!detail) {
+    if (/^instruct/i.test(name)) {
+      detail = '指令模板里的系统标记，用于本地模型/自定义指令格式，日常写预设一般用不到。';
+    } else if (/^(wi|worldinfo|lore)/i.test(name)) {
+      detail = '自动插入对应位置的世界书条目内容。';
+    } else if (/var/i.test(name)) {
+      detail = '读写酒馆变量数据，用于记录剧情数值或状态。';
+    } else {
+      detail = '由酒馆或已安装扩展提供的动态占位符，发送给 AI 时会自动替换成对应内容。';
+    }
+  }
+  return { title, detail };
+}
+
 function catalogue() {
   const labels = {
-    utility: '排版与条件',
-    random: '随机与骰子',
-    names: '人物称呼',
-    character: '角色卡',
-    chat: '聊天记录',
+    utility: '排版与条件判断',
+    random: '随机与掷骰子',
+    names: '角色卡与人设',
+    character: '角色卡与人设',
+    chat: '聊天记录与消息',
     time: '日期与时间',
-    variable: '变量',
-    prompts: '提示词',
-    state: '运行状态',
-    misc: '其他',
-    uncategorized: '扩展',
+    variable: '变量与记忆存取',
+    prompts: '指令模板与进阶提示词',
+    state: '运行状态与上限',
+    misc: '其他扩展宏',
+    uncategorized: '其他扩展宏',
   };
   const cn = {
-    lastMessageId: '最后一条消息编号',
-    lastCharMessage: '最后一条角色消息',
-    firstIncludedMessageId: '包含的第一条消息编号',
-    firstDisplayedMessageId: '显示的第一条消息编号',
-    lastSwipeId: '最后一条候选回复编号',
-    currentSwipeId: '当前候选回复编号',
-    allChatRange: '聊天消息范围',
-    space: '空格',
-    noop: '空内容',
-    if: '条件判断',
-    else: '否则',
-    input: '输入框文字',
-    maxPrompt: '提示词上限',
-    maxContext: '上下文上限',
-    maxResponse: '回复长度上限',
-    reverse: '反转文字',
-    roll: '掷骰子',
-    pick: '按聊天固定选择',
-    banned: '禁用词',
-    outlet: '世界书出口',
-    group: '群聊成员',
-    groupNotMuted: '未静音成员',
-    notChar: '当前角色以外的成员',
-    charPrompt: '角色主提示词',
-    charInstruction: '角色历史后指令',
-    charDescription: '角色描述',
-    charPersonality: '性格',
-    charScenario: '情景',
-    persona: '用户设定',
-    mesExamplesRaw: '原始对话示例',
-    mesExamples: '对话示例',
-    charDepthPrompt: '角色深度提示词',
-    charCreatorNotes: '创作者备注',
-    charFirstMessage: '角色开场白',
-    charVersion: '角色卡版本',
-    model: '当前模型',
-    original: '原始提示词',
-    isMobile: '是否使用手机',
-    systemPrompt: '系统提示词',
-    lastGenerationType: '上次生成方式',
-    hasExtension: '检查扩展',
-    weekday: '星期',
-    isotime: '标准时间',
-    isodate: '标准日期',
-    datetimeformat: '自定日期时间格式',
-    idleDuration: '空闲时长',
-    timeDiff: '时间间隔',
+    // 聊天记录
+    lastMessageId: ['最后一条消息编号', '当前聊天最后一条消息的序号（从 0 开始）'],
+    lastCharMessage: ['最后一条角色消息', 'AI 角色最近发出的那一条回复内容'],
+    firstIncludedMessageId: ['包含的首条消息编号', '本次发给 AI 的上下文里最早那条消息的编号'],
+    firstDisplayedMessageId: ['当前显示的首条消息编号', '聊天界面目前加载出的第一条消息编号'],
+    lastSwipeId: ['最后一条划卡编号', '当前消息一共有多少个候选回复（划卡总数）'],
+    currentSwipeId: ['当前划卡编号', '你现在停在第几个候选回复上'],
+    allChatRange: ['全部聊天消息范围', '从第一条到最后一条聊天记录的编号区间'],
+    lastMessageTime: ['最后一条消息时间', '最近一条聊天消息发出的时间'],
+    // 排版与条件
+    space: ['插入空格', '插入指定数量的空格（把 2 改成想要的空格数）'],
+    noop: ['输出空内容', '什么都不输出，常用来配合条件或占位'],
+    if: ['条件判断（如果）', '满足某个条件时才显示后面的文字（进阶用法）'],
+    else: ['条件判断（否则）', '配合条件判断使用，不满足时显示这段文字'],
+    reverse: ['反转文字', '把里面的文字倒过来排列（例如“示例”变成“例示”）'],
+    comment: ['隐藏注释', '写给自己看的备注，发给 AI 时会被自动移除'],
+    trim: ['清除相邻多余空行', '删掉这个宏前后紧挨着的多余换行'],
+    newline: ['换行', '插入一个换行符'],
+    // 随机与骰子
+    roll: ['掷骰子', '模拟跑团掷骰子，例如 1d6 会随机给出 1 到 6 的整数'],
+    pick: ['本聊天固定抽选', '从选项里抽一个，但同一场聊天里会一直保持抽中同一个'],
+    random: ['每次随机抽选', '每次发消息时都重新从选项里随机挑一个'],
+    // 角色卡与人设
+    group: ['群聊全部成员', '群聊模式下所有角色的名单'],
+    groupNotMuted: ['群聊未静音成员', '群聊模式下当前可以发言的角色名单'],
+    notChar: ['其他参与者名单', '除当前发言角色以外的其他成员名字'],
+    charIfNotGroup: ['单聊角色名 / 群聊成员', '单聊时显示角色名，群聊时显示成员名单'],
+    charPrompt: ['角色主提示词', '角色卡高级定义里填写的专属主提示词'],
+    charInstruction: ['角色历史后指令', '角色卡里填写的「历史后指令 / 破限」内容'],
+    charDescription: ['角色描述', '当前角色卡的「描述」栏内容'],
+    charPersonality: ['角色性格', '当前角色卡的「性格」栏内容'],
+    charScenario: ['角色情景', '当前角色卡的「情景」栏内容'],
+    persona: ['用户人设描述', '你在酒馆「用户人设」里写的自我介绍'],
+    mesExamplesRaw: ['原始对话示例', '角色卡里未加工的原始对话示例文本'],
+    mesExamples: ['对话示例', '角色卡里填写的角色说话示例'],
+    charDepthPrompt: ['角色深度提示词', '角色卡里按深度插入聊天的提示词'],
+    charCreatorNotes: ['角色卡作者备注', '角色卡创作者留下的使用说明（一般不发给 AI）'],
+    charFirstMessage: ['角色开场白', '当前角色卡的第一条开场白内容'],
+    charVersion: ['角色卡版本号', '当前角色卡标注的版本号'],
+    // 日期与时间
+    weekday: ['今天是星期几', '自动填入当前是星期一到星期日'],
+    isotime: ['标准格式时间', '24 小时制标准时间（如 21:30）'],
+    isodate: ['标准格式日期', '年-月-日格式日期（如 2026-12-27）'],
+    datetimeformat: ['自定义日期时间格式', '按指定模板显示日期时间（如 YYYY-MM-DD HH:mm）'],
+    idleDuration: ['距上次发言时长', '距离聊天里上一条消息过去了多久'],
+    idle_duration: ['距上次发言时长', '距离聊天里上一条消息过去了多久'],
+    timeDiff: ['计算时间间隔', '计算两个时间点之间相差多久'],
+    // 运行状态与上限
+    input: ['输入框里的文字', '你当前打在底部输入框里还没发出去的文字'],
+    maxPrompt: ['提示词长度上限', '当前设置允许发送的最大上下文词元数'],
+    maxContext: ['上下文窗口上限', '当前模型/设置允许的最大上下文总长度'],
+    maxResponse: ['AI 回复长度上限', '当前设置的单次回复最大字数/词元上限'],
+    model: ['当前使用的模型名', '你现在连接的 AI 模型名称'],
+    isMobile: ['是否手机端', '判断当前是不是在手机上打开酒馆'],
+    lastGenerationType: ['上次生成方式', '上一条消息是普通发送、继续生成还是重新生成'],
+    hasExtension: ['检查是否装了某扩展', '判断酒馆里有没有启用指定扩展'],
+    // 提示词与指令模板（进阶）
+    original: ['酒馆原本的提示词', '保留酒馆默认位置原有的系统提示词内容'],
+    systemPrompt: ['系统提示词', '当前预设/酒馆使用的主系统提示词'],
+    banned: ['禁用词列表', '当前设置的禁止 AI 输出的词'],
+    outlet: ['世界书指定出口', '把绑定了该出口名称的世界书条目插入到这里'],
+    wiBefore: ['角色前世界书', '自动插入设在「角色定义之前」的世界书内容'],
+    wiAfter: ['角色后世界书', '自动插入设在「角色定义之后」的世界书内容'],
+    anchorBefore: ['深度前锚点', '世界书或插件使用的前置插入锚点'],
+    anchorAfter: ['深度后锚点', '世界书或插件使用的后置插入锚点'],
+    chatStart: ['聊天开始标记', '告诉模型「以下是正式对话开始」的分隔标记'],
+    chatSeparator: ['对话分隔符', '用来分隔不同对话段落的符号'],
+    instructUserPrefix: ['用户发言前缀', '指令模板中加在「用户消息」开头前的系统标记（日常写预设一般不用）'],
+    instructUserSuffix: ['用户发言后缀', '指令模板中加在「用户消息」结尾后的结束标记（日常写预设一般不用）'],
+    instructAssistantPrefix: ['AI 回复前缀', '指令模板中加在「AI 回复」开头前的系统标记（日常写预设一般不用）'],
+    instructAssistantSuffix: ['AI 回复后缀', '指令模板中加在「AI 回复」结尾后的结束标记（日常写预设一般不用）'],
+    instructSystemPrefix: ['系统指令前缀', '指令模板中加在「系统提示词」开头前的系统标记'],
+    instructSystemSuffix: ['系统指令后缀', '指令模板中加在「系统提示词」结尾后的结束标记'],
+    instructFirstAssistantPrefix: ['首条 AI 回复前缀', '指令模板中专用于对话第一条 AI 回复前的开头标记'],
+    instructLastAssistantPrefix: ['末条 AI 回复前缀', '指令模板中专用于最新一条 AI 回复前的开头标记'],
+    instructFirstOutputPrefix: ['首条输出前缀', '指令模板中模型首次开始输出前的标记'],
+    instructLastOutputPrefix: ['末条输出前缀', '指令模板中模型最新一次开始输出前的标记'],
+    instructOutput: ['指令输出位置标记', '指令模板里标明「轮到 AI 输出」的位置标记'],
+    instructInput: ['指令输入位置标记', '指令模板里标明「用户输入」的位置标记'],
+    instructSeparator: ['指令轮次分隔符', '指令模板里隔开每一轮对话的系统分隔符'],
+    instructStop: ['指令停止词', '告诉本地模型看到这个标记就立刻停止输出'],
+    instructUserFiller: ['用户空白消息占位词', '当你发送空白消息时，指令模板自动补上的占位文字'],
+    instructSystemPrompt: ['指令模式系统提示词', '当前指令模板自带的系统提示词'],
+    instructStoryStringPrefix: ['故事设定前缀', '加在角色/世界观总设定文本前面的标记'],
+    instructStoryStringSuffix: ['故事设定后缀', '加在角色/世界观总设定文本后面的标记'],
   };
   const extra = [
-    ['排版与条件', 'space::2', '两个空格'],
-    ['排版与条件', 'reverse::示例', '例示'],
-    ['排版与条件', 'noop', '输出空内容'],
-    ['日期与时间', 'weekday', '今天是星期几'],
-    ['日期与时间', 'isodate', '年-月-日'],
-    ['日期与时间', 'isotime', '时分'],
-    ['日期与时间', 'datetimeformat::YYYY-MM-DD HH:mm', '自定义显示格式'],
-    ['日期与时间', 'idleDuration', '距离上次消息的时间'],
-    ['随机与骰子', 'roll::1d6', '1 至 6'],
-    ['随机与骰子', 'pick::甲::乙', '当前聊天中固定选择'],
-    ['人物称呼', 'group', '群聊角色名单'],
-    ['人物称呼', 'groupNotMuted', '可发言的成员'],
-    ['人物称呼', 'notChar', '其他参与者'],
+    ['排版与条件判断', 'space::2'],
+    ['排版与条件判断', 'reverse::示例'],
+    ['排版与条件判断', 'noop'],
+    ['日期与时间', 'weekday'],
+    ['日期与时间', 'isodate'],
+    ['日期与时间', 'isotime'],
+    ['日期与时间', 'datetimeformat::YYYY-MM-DD HH:mm'],
+    ['日期与时间', 'idleDuration'],
+    ['随机与掷骰子', 'roll::1d6'],
+    ['随机与掷骰子', 'pick::甲::乙'],
+    ['角色卡与人设', 'group'],
+    ['角色卡与人设', 'groupNotMuted'],
+    ['角色卡与人设', 'notChar'],
     ...[
       'charDescription',
       'charPersonality',
@@ -4982,7 +5193,7 @@ function catalogue() {
       'charVersion',
       'charPrompt',
       'charInstruction',
-    ].map((x) => ['角色卡', x, '来自角色或用户设定']),
+    ].map((x) => ['角色卡与人设', x]),
     ...[
       'lastMessageId',
       'lastCharMessage',
@@ -4990,38 +5201,44 @@ function catalogue() {
       'firstDisplayedMessageId',
       'currentSwipeId',
       'lastSwipeId',
-    ].map((x) => ['聊天记录', x, '来自当前对话']),
+    ].map((x) => ['聊天记录与消息', x]),
     ...['model', 'isMobile', 'lastGenerationType', 'maxPrompt', 'maxContext', 'maxResponse', 'input'].map(
-      (x) => ['运行状态', x, '由酒馆提供'],
+      (x) => ['运行状态与上限', x],
     ),
   ];
+
   const entries = new Map();
-  function item(category, title, k, detail) {
+  function item(category, title, k, detail, extraProps = {}) {
     const name = k.split(/::| /)[0].toLowerCase();
-    entries.set(name, { category, title, code: '{{' + k + '}}', detail });
+    entries.set(name, { category, title, code: '{{' + k + '}}', detail, ...extraProps });
   }
-  for (const [name, k, eg] of macros) item('常用', name, k, eg);
-  for (const [cat, k, hint] of extra) item(cat, cn[k.split('::')[0]], k, hint);
+  for (const [name, k, eg] of macros) item('最常用 · 角色与对话', name, k, eg);
+  for (const [cat, k] of extra) {
+    const base = k.split('::')[0];
+    const hit = cn[base];
+    item(cat, hit ? hit[0] : base, k, hit ? hit[1] : '由酒馆自动替换');
+  }
   for (const global of ['', 'global'])
-    for (const [op, title, arg] of [
-      ['get', '读取', ''],
-      ['set', '设置', '::值'],
-      ['has', '检查是否存在', ''],
-      ['add', '增加', '::1'],
-      ['inc', '加一', ''],
-      ['dec', '减一', ''],
-      ['delete', '删除', ''],
-      ['getkey', '读取指定键', '::键名'],
-      ['setkey', '写入指定键', '::键名::值'],
+    for (const [op, title, arg, desc] of [
+      ['get', '读取', '', '取出已保存的值'],
+      ['set', '写入', '::值', '设置成新值（发消息时生效）'],
+      ['has', '检查是否存在', '', '判断这个变量有没有存过'],
+      ['add', '增加数值', '::1', '在原数值上加上指定数字'],
+      ['inc', '数值加 1', '', '把数字变量自动加 1'],
+      ['dec', '数值减 1', '', '把数字变量自动减 1'],
+      ['delete', '删除', '', '删掉这个变量'],
+      ['getkey', '读取子项', '::键名', '从对象变量里取出指定键的值'],
+      ['setkey', '写入子项', '::键名::值', '给对象变量里的指定键赋值'],
     ]) {
       const token = op.replace('key', '') + global + 'var' + (op.endsWith('key') ? 'key' : '');
       item(
-        '变量',
+        '变量与记忆存取',
         title + (global ? '全局' : '聊天') + '变量',
         token + '::变量名' + arg,
-        (/^(get|has)/.test(op) ? '读取' : '执行会更改') + (global ? '跨聊天变量' : '当前聊天变量'),
+        desc + (global ? '（跨所有聊天通用）' : '（仅在当前聊天生效）'),
       );
     }
+
   let list = [];
   try {
     list = ctx()?.macros?.registry?.getAllMacros?.({ excludeHiddenAliases: true }) || [];
@@ -5035,74 +5252,369 @@ function catalogue() {
     );
     const args = (m.unnamedArgDefs || []).slice(0, m.minArgs || 0).map((x) => x.name || '参数');
     const code = old?.code || sample || '{{' + [m.name, ...args].join('::') + '}}';
-    const category = labels[m.category] || '扩展';
+    const isInstruct = /^instruct/i.test(m.name);
+    const mappedCat = isInstruct ? '指令模板与进阶提示词' : labels[m.category] || '其他扩展宏';
+    const cnHit = cn[m.name] || Object.entries(cn).find(([k]) => k.toLowerCase() === key)?.[1];
+    const auto = !old && !cnHit ? autoCnMacro(m.name, mappedCat, m.description) : null;
     entries.set(key, {
-      category: old?.category || category,
-      title: old?.title || cn[m.name] || category + ' · ' + m.name,
+      category: old?.category || mappedCat,
+      title: old?.title || cnHit?.[0] || auto.title,
       code,
-      detail: old?.detail || m.description || '请核对扩展参数',
+      detail: old?.detail || cnHit?.[1] || auto.detail,
       registered: true,
     });
   }
-  return [...entries.values()];
+
+  // Prepend user custom macros
+  const customList = (Array.isArray(S.macros) ? S.macros : []).map((m, idx) => ({
+    category: '我的自定义宏',
+    title: m.title || '自定义宏 ' + (idx + 1),
+    code: m.code || '',
+    detail: m.detail || '你保存的自定义常用宏',
+    custom: true,
+    id: m.id || 'cm_' + idx,
+  }));
+
+  return [...customList, ...entries.values()];
 }
+
 function macro() {
   guard();
-  const ed = $('#editor'),
-    p = pNow(),
-    saved = textOf(p);
-  const pos = (i) => lineEnd(ed.value.slice(0, i), saved).length;
-  const l = pos(ed.selectionStart),
-    r = pos(ed.selectionEnd),
-    list = catalogue();
-  const cats = [...new Set(list.map((x) => x.category))];
+  const p = pNow();
+  let insertMode = 'cursor'; // 'cursor' | 'start' | 'end'
+  let curStart = 0;
+  let curEnd = 0;
+  let deleteConfirmId = '';
+
+  const readCursor = () => {
+    const ed = $('#editor');
+    if (!ed) return;
+    curStart = ed.selectionStart ?? ed.value.length;
+    curEnd = ed.selectionEnd ?? curStart;
+  };
+  readCursor();
+
+  const describeLoc = () => {
+    const ed = $('#editor');
+    const txt = ed ? ed.value : textOf(p);
+    const s = Math.max(0, Math.min(curStart, txt.length));
+    const e = Math.max(s, Math.min(curEnd, txt.length));
+    const lineNo = txt.slice(0, s).split('\n').length;
+    if (e > s) {
+      const picked = txt.slice(s, e).replace(/\s+/g, ' ');
+      const short = picked.length > 20 ? picked.slice(0, 20) + '…' : picked;
+      return {
+        isSelection: true,
+        lineNo,
+        btnLabel: '替换所选文字',
+        summary: '已选中第 ' + lineNo + ' 行文字（插入后会替换它）：「' + short + '」',
+      };
+    }
+    const before = txt.slice(Math.max(0, s - 10), s).replace(/\n/g, '↵');
+    const after = txt.slice(s, Math.min(txt.length, s + 10)).replace(/\n/g, '↵');
+    let where = '';
+    if (!txt.length) where = '当前条目为空，将写在第 1 行';
+    else if (s === 0) where = '第 1 行最开头 · 「│' + after + (txt.length > 10 ? '…' : '') + '」';
+    else if (s === txt.length) where = '第 ' + lineNo + ' 行最末尾 · 「' + (s > 10 ? '…' : '') + before + '│」';
+    else where = '第 ' + lineNo + ' 行 · 「' + (s > 10 ? '…' : '') + before + '│' + after + (s + 10 < txt.length ? '…' : '') + '」';
+    return {
+      isSelection: false,
+      lineNo,
+      btnLabel: '插到第 ' + lineNo + ' 行光标处',
+      summary: '当前光标在：' + where,
+    };
+  };
+
+  let list = catalogue();
+  const buildCatOptions = () => {
+    const counts = new Map();
+    for (const item of list) counts.set(item.category, (counts.get(item.category) || 0) + 1);
+    const ordered = MACRO_GROUPS.map(([g]) => g).filter((g) => counts.has(g));
+    for (const g of counts.keys()) if (!ordered.includes(g)) ordered.push(g);
+    return [
+      ['', '全部分组（' + list.length + '）'],
+      ...ordered.map((g) => [g, g + '（' + counts.get(g) + '）']),
+    ];
+  };
+
   panel(
     '插入宏',
-    '<div id="macroBrowser"><div class="bar"><input id="mq" placeholder="搜中文用途或宏名">' +
-      sel('mCat', [['', '全部 ' + list.length], ...cats], '') +
+    '<div id="macroBrowser">' +
+      '<div class="lk-help mac-guide">' +
+      '<b>新手速懂：什么是宏？怎么用？</b><br>' +
+      '宏就是像 <code>{{user}}</code>、<code>{{char}}</code> 这样的「自动占位符」——平时写在预设里是固定代码，真正发给 AI 时，酒馆会自动替换成你当前的名字、角色名、时间或变量。<br>' +
+      '<b>3 步用法：</b>① 在左侧正文里<b>点一下你想放的位置</b>；② 在下方分组里点选一个宏（可改里面的中文参数）；③ 点最底部绿色按钮插入。' +
       '</div>' +
-      '<p>点宏查看写法，可改参数。这里只显示示例，不会执行。' +
-      (list.some((x) => x.registered) ? '已读取酒馆公开的宏。' : '当前显示内置示例。') +
-      '</p>' +
+      '<div class="bar">' +
+      '<input id="mq" placeholder="搜中文用途、关键词或宏名">' +
+      '<select id="mCat"></select>' +
+      '</div>' +
+      '<details class="mac-create">' +
+      '<summary>＋ 新建我的常用宏（存成自己的快捷宏）</summary>' +
+      '<div class="mac-create-body">' +
+      '<input id="macNewName" placeholder="中文名字，如：读取好感度">' +
+      '<input id="macNewCode" placeholder="宏代码，如：{{getvar::好感度}}（不写花括号会自动补）">' +
+      '<input id="macNewDesc" placeholder="用途说明（可选），如：显示当前角色对我的好感度">' +
+      '<div class="bar"><button type="button" class="primary" data-act="macSaveCustom">保存到「我的自定义宏」</button></div>' +
+      '</div>' +
+      '</details>' +
+      '<div class="mac-box">' +
+      '<div class="mac-box-head"><b>即将插入的宏（可改参数）</b><button type="button" data-act="macCopy">复制代码</button></div>' +
       area('mac', '{{user}}', 2) +
-      '<small id="macHint">插入到原文光标位置。选中文字时将替换选区。</small><div id="macros"></div></div>',
+      '<small id="macHint">发给 AI 时自动替换为你当前的人设名字</small>' +
+      '</div>' +
+      '<div class="mac-loc" id="macLocBox">' +
+      '<div class="mac-loc-modes" id="macPosRow">' +
+      '<button type="button" class="on" data-pos="cursor" id="macPosCursor">光标处</button>' +
+      '<button type="button" data-pos="start">正文开头</button>' +
+      '<button type="button" data-pos="end">正文末尾</button>' +
+      '</div>' +
+      '<div class="mac-loc-preview" id="macLocText"></div>' +
+      '<small class="lk-help">不知道光标在哪？直接点一下左侧正文里你想插入的地方，上面的「│」竖线会实时跟着移动；嫌麻烦也可以直接选「正文开头」或「正文末尾」。</small>' +
+      '</div>' +
+      '<div id="macros"></div>' +
+      '</div>',
     () => {
       guard();
-      if (p !== pNow() || saved !== textOf(p)) throw Error('原文已变，请重新选择插入位置。');
+      if (p !== pNow()) throw Error('当前已切换条目，请重新打开「插入宏」。');
       const v = V('mac');
-      if (!v.trim()) throw Error('请选择一个宏');
-      transact('插入宏', () => (p.content = splice(saved, l, r, lineEnd(v, saved))));
+      if (!v.trim()) throw Error('请先在下方点选或输入一个宏');
+      const ed = $('#editor');
+      const saved = textOf(p);
+      const rawVal = ed ? ed.value : saved;
+      const toSavedPos = (i) => lineEnd(rawVal.slice(0, i), saved).length;
+      let insL, insR, insertText = lineEnd(v, saved);
+      if (insertMode === 'start') {
+        insL = 0;
+        insR = 0;
+      } else if (insertMode === 'end') {
+        insL = saved.length;
+        insR = saved.length;
+      } else {
+        readCursor();
+        insL = toSavedPos(curStart);
+        insR = toSavedPos(curEnd);
+      }
+      transact('插入宏', () => (p.content = splice(saved, insL, insR, insertText)));
       edit();
-      const editor = $('#editor'),
-        i = saved.slice(0, l).replaceAll('\r', '').length + v.length;
+      const editor = $('#editor');
+      const nextCaret = saved.slice(0, insL).replaceAll('\r', '').length + v.length;
       editor.focus({ preventScroll: true });
-      editor.setSelectionRange(i, i);
+      editor.setSelectionRange(nextCaret, nextCaret);
       lastRange = {};
       schedule();
+      say('已插入宏 ' + v.trim());
     },
-    l === r ? '插入到光标位置' : '用宏替换所选文字',
+    '插入到光标位置',
   );
-  const fill = () => {
-    const q = V('mq').toLowerCase();
-    $('#macros').innerHTML =
-      list
-        .filter(
-          (t) =>
-            (!V('mCat') || t.category === V('mCat')) &&
-            [t.category, t.title, t.code, t.detail].join(' ').toLowerCase().includes(q),
-        )
-        .map((t) => button('macroPick', t.title + '　' + t.code, 'block', t.code, t.detail))
-        .join('') || note('没有匹配的宏。');
+
+  const refreshLocUI = () => {
+    const info = describeLoc();
+    const locEl = $('#macLocText');
+    const posCurBtn = $('#macPosCursor');
+    const applyBtn = $('#dock [data-act="dockApply"]');
+    if (posCurBtn) {
+      posCurBtn.textContent = info.isSelection ? '替换所选文字' : '光标处（第 ' + info.lineNo + ' 行）';
+    }
+    if (locEl) {
+      if (insertMode === 'start') locEl.textContent = '将插入到：正文最开头（第 1 行之前）';
+      else if (insertMode === 'end') locEl.textContent = '将插入到：正文最末尾（最后一行之后）';
+      else locEl.textContent = info.summary;
+    }
+    if (applyBtn) {
+      if (insertMode === 'start') applyBtn.textContent = '插入到正文开头';
+      else if (insertMode === 'end') applyBtn.textContent = '插入到正文末尾';
+      else applyBtn.textContent = info.btnLabel;
+    }
   };
+
+  const onEditorCursor = () => {
+    readCursor();
+    if (insertMode === 'cursor') refreshLocUI();
+    else {
+      const info = describeLoc();
+      const posCurBtn = $('#macPosCursor');
+      if (posCurBtn) posCurBtn.textContent = info.isSelection ? '替换所选文字' : '光标处（第 ' + info.lineNo + ' 行）';
+    }
+  };
+  const edEl = $('#editor');
+  if (edEl) {
+    ['mouseup', 'keyup', 'select', 'input', 'focus'].forEach((ev) => edEl.addEventListener(ev, onEditorCursor));
+    dockClean = () => {
+      ['mouseup', 'keyup', 'select', 'input', 'focus'].forEach((ev) => edEl.removeEventListener(ev, onEditorCursor));
+    };
+  }
+
+  const syncCatSelect = (keepVal) => {
+    const selEl = $('#mCat');
+    if (!selEl) return;
+    const opts = buildCatOptions();
+    selEl.innerHTML = opts.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('');
+    if (keepVal && opts.some(([v]) => v === keepVal)) selEl.value = keepVal;
+  };
+
+  const groupDescMap = new Map(MACRO_GROUPS);
+
+  const fill = () => {
+    const q = V('mq').trim().toLowerCase();
+    const cat = V('mCat');
+    const filtered = list.filter(
+      (t) =>
+        (!cat || t.category === cat) &&
+        (!q || [t.category, t.title, t.code, t.detail].join(' ').toLowerCase().includes(q)),
+    );
+    if (!filtered.length) {
+      $('#macros').innerHTML = note('没有找到匹配的宏，试试换个中文关键词，或在上方「新建我的常用宏」自己加一个。');
+      return;
+    }
+    const grouped = new Map();
+    for (const t of filtered) {
+      if (!grouped.has(t.category)) grouped.set(t.category, []);
+      grouped.get(t.category).push(t);
+    }
+    const orderedKeys = MACRO_GROUPS.map(([g]) => g).filter((g) => grouped.has(g));
+    for (const g of grouped.keys()) if (!orderedKeys.includes(g)) orderedKeys.push(g);
+
+    const curCode = V('mac');
+    $('#macros').innerHTML = orderedKeys
+      .map((g) => {
+        const items = grouped.get(g);
+        const openByDefault = Boolean(q || cat || g === '我的自定义宏' || g === '最常用 · 角色与对话');
+        const sub = groupDescMap.get(g) || '';
+        const rows = items
+          .map((t) => {
+            const active = t.code === curCode ? ' on' : '';
+            const delBtn = t.custom
+              ? '<button type="button" class="mac-del" data-del="' +
+                esc(t.id) +
+                '" title="删除这条自定义宏">' +
+                (deleteConfirmId === t.id ? '确认删？' : '删除') +
+                '</button>'
+              : '';
+            return (
+              '<div class="mac-row">' +
+              '<button type="button" class="mac-item' +
+              active +
+              '" data-act="macroPick" data-k="' +
+              esc(t.code) +
+              '" data-desc="' +
+              esc(t.detail) +
+              '">' +
+              '<span class="mac-top"><b>' +
+              esc(t.title) +
+              '</b><code>' +
+              esc(t.code) +
+              '</code></span>' +
+              '<small class="lk-help mac-desc">' +
+              esc(t.detail) +
+              '</small>' +
+              '</button>' +
+              delBtn +
+              '</div>'
+            );
+          })
+          .join('');
+        return (
+          '<details class="mac-group"' +
+          (openByDefault ? ' open' : '') +
+          '>' +
+          '<summary><span class="mac-g-title">' +
+          esc(g) +
+          '</span><span class="mac-g-cnt">' +
+          items.length +
+          '</span>' +
+          (sub ? '<small class="lk-help mac-g-sub">' + esc(sub) + '</small>' : '') +
+          '</summary>' +
+          '<div class="mac-g-list">' +
+          rows +
+          '</div></details>'
+        );
+      })
+      .join('');
+  };
+
+  syncCatSelect('');
+  refreshLocUI();
+  fill();
+
   $('#mq').oninput = fill;
   $('#mCat').onchange = fill;
-  fill();
-  $('#macros').onclick = (e) => {
-    const el = e.target.closest('button');
-    if (!el) return;
+
+  $('#macPosRow').onclick = (e) => {
+    const b = e.target.closest('button[data-pos]');
+    if (!b) return;
     e.stopPropagation();
-    $('#mac').value = el.dataset.k;
-    $('#macHint').textContent = el.title;
+    insertMode = b.dataset.pos;
+    $$('#macPosRow button').forEach((x) => x.classList.toggle('on', x === b));
+    refreshLocUI();
+  };
+
+  $('#macroBrowser').onclick = (e) => {
+    const copyBtn = e.target.closest('[data-act="macCopy"]');
+    if (copyBtn) {
+      e.stopPropagation();
+      const v = V('mac').trim();
+      if (!v) return say('当前没有可复制的宏代码');
+      copy(v);
+      return;
+    }
+    const saveBtn = e.target.closest('[data-act="macSaveCustom"]');
+    if (saveBtn) {
+      e.stopPropagation();
+      const title = V('macNewName').trim();
+      let code = V('macNewCode').trim();
+      const detail = V('macNewDesc').trim();
+      if (!title) return say('请先给自定义宏起个中文名字');
+      if (!code) return say('请填写宏代码，例如 {{getvar::好感度}}');
+      if (!code.startsWith('{{') && !code.endsWith('}}')) code = '{{' + code + '}}';
+      if (!Array.isArray(S.macros)) S.macros = [];
+      S.macros.unshift({
+        id: 'cm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title,
+        code,
+        detail: detail || '你保存的自定义常用宏',
+      });
+      schedule();
+      $('#macNewName').value = '';
+      $('#macNewCode').value = '';
+      $('#macNewDesc').value = '';
+      $('#mac').value = code;
+      $('#macHint').textContent = detail || '你保存的自定义常用宏';
+      const det = $('#macroBrowser .mac-create');
+      if (det) det.open = false;
+      list = catalogue();
+      syncCatSelect(V('mCat'));
+      fill();
+      say('已保存到「我的自定义宏」');
+      return;
+    }
+    const delBtn = e.target.closest('button[data-del]');
+    if (delBtn) {
+      e.stopPropagation();
+      const id = delBtn.dataset.del;
+      if (deleteConfirmId !== id) {
+        deleteConfirmId = id;
+        fill();
+        return;
+      }
+      deleteConfirmId = '';
+      S.macros = (Array.isArray(S.macros) ? S.macros : []).filter((m) => m.id !== id);
+      schedule();
+      list = catalogue();
+      syncCatSelect(V('mCat'));
+      fill();
+      say('已删除自定义宏');
+      return;
+    }
+    const itemBtn = e.target.closest('button.mac-item');
+    if (itemBtn) {
+      e.stopPropagation();
+      deleteConfirmId = '';
+      $('#mac').value = itemBtn.dataset.k || '';
+      $('#macHint').textContent = itemBtn.dataset.desc || '';
+      $$('#macros button.mac-item.on').forEach((x) => x.classList.remove('on'));
+      itemBtn.classList.add('on');
+    }
   };
 }
 function runRules(source, rules) {
@@ -5925,7 +6437,7 @@ function regexDialog() {
 }
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.3.50',
+    '设置 · 浮生录·校墨 1.3.55',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -6272,7 +6784,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.3.50</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.3.55</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -6284,13 +6796,17 @@ function help() {
   $('#guideSearch').oninput=()=>{const q=V('guideSearch').trim().toLowerCase();all('.mb details').forEach((d,i)=>{d.hidden=!d.textContent.toLowerCase().includes(q);d.open=q?!d.hidden:!i})};
 }
 
-let dockFn;
+let dockFn, dockClean;
 function undock() {
+  dockClean?.();
+  dockClean = null;
   $('#dock').hidden = true;
   $('#dock').replaceChildren();
   dockFn = null;
 }
 function panel(title, body, fn = null, ok = '应用到草稿') {
+  dockClean?.();
+  dockClean = null;
   const el = $('#dock');
   dockFn = fn;
   el.hidden = false;
@@ -6655,6 +7171,7 @@ async function act(a, k, e) {
       inFocus = false;
       lastRange = {};
       onlyDiff = false;
+  onlyUnused = false;
       showSide = innerWidth > (tab === 1 ? 850 : 780);
       render();
       schedule();
@@ -6798,6 +7315,10 @@ async function act(a, k, e) {
       return selectEntry(k);
     case 'peek':
       return peek(w.key, k);
+    case 'onlyUnused':
+      onlyUnused = !onlyUnused;
+      sidebar();
+      return;
     case 'onlyDiff':
       onlyDiff = !onlyDiff;
       return sidebar();
@@ -7242,10 +7763,18 @@ async function act(a, k, e) {
     case 'toggleHints':
       S.hideHints=!S.hideHints;detailsMode();schedule();return;
     case 'downloadBrief': return download(w.name+'-编辑稿.md',briefing(w));
+    case 'goSummary':
+      dismiss();
+      tab = 2;
+      render();
+      return;
     case 'fileOnly': {
       const n=V('saveName').trim();
       if(!validName(n))throw Error('请输入有效名称');
-      const obj=output(w,C('carryAI'));validate(obj);
+      const obj=output(w,C('carryAI'));
+      if ($('#includeRegex') && !C('includeRegex') && obj.extensions) delete obj.extensions.regex_scripts;
+      if ($('#includeLook') && !C('includeLook')) writeLook(obj, { ...readLook(w), publish: false });
+      validate(obj);
       download(n.replace(/\.json$/i,'')+'.json',obj);dismiss();return;
     }
     case 'hideRow':return entryLook([k],'hidden');
