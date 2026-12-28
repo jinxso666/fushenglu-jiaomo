@@ -5207,7 +5207,7 @@ function summary() {
   ].join('\n');
   const rxSection = rxArr.length
     ? '<h3 style="margin:14px 0 6px">正则与状态栏美化改动（' + rxArr.length + ' 项）</h3>' +
-      rxArr.map((r) => '<div class="bar report"><b>' + esc(r.name) + '</b><span>' + esc(r.kind) + '</span><i></i>' + button('regex', '去正则工坊查看', 'plain') + '</div>').join('')
+      rxArr.map((r) => '<div class="bar report"><b>' + esc(r.name) + '</b><span>' + esc(r.kind) + '</span><i></i>' + button('regex', '去正则工坊查看', 'plain', r.name) + '</div>').join('')
     : '';
   const lookSection = audit.lookStatus
     ? '<h3 style="margin:14px 0 6px">条目美化改动</h3><div class="bar report"><b>酒馆条目美化脚本</b><span>' + esc(audit.lookStatus) + '</span><i></i>' + button('design', '去条目美化查看', 'plain') + '</div>'
@@ -7187,7 +7187,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.24',
+    '设置 · 浮生录·校墨 1.4.26',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7578,7 +7578,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.24</b><small>作者　钟意</small></div>' +
+      '<b>浮生录·校墨　1.4.26</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8831,7 +8831,7 @@ async function act(a, k, e) {
       return designer(w,chosen(),{pop,esc,$,apply:saveLook,applyAndSave:saveLookToST,explanations:book(w).list.filter(a=>a.kind==='public'&&!anchor(w,a).status),schemes:schemeStore('look'),toast,download});
     case 'regex':
       undock();
-      return regexStudio(w, { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes: schemeStore('regex') });
+      return regexStudio(w, { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes: schemeStore('regex'), initialRule: k || '' });
     case 'beauty':
       undock();
       return statusStudio(w, { pop, esc, $, textOf, pNow, runRules, safePreview, transact, download, copy, toast, warn, schemes: schemeStore('status') });
