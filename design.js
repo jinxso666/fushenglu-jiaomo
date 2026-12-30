@@ -104,7 +104,7 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list li.jm120-sep.jm120-hs-ribbon [data-pm-name]{width:100%!important;max-width:100%!important;padding:.24em .8em!important;border-radius:6px!important;border-left:3px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 75%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 16%,transparent) 0%,transparent 92%)!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-hs-underline::before,#completion_prompt_manager_list li.jm120-sep.jm120-hs-underline::after{display:none!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-hs-underline [data-pm-name]{width:100%!important;max-width:100%!important;padding:.18em .2em .32em!important;border-bottom:1.5px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 38%,transparent)!important;font-size:1.06em!important}
-    #completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
+    #completion_prompt_manager #completion_prompt_manager_list .jm120-label,#completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg{background:transparent!important;border-radius:4px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) calc(72% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg:hover{background:color-mix(in srgb,currentColor 5%,transparent)!important}
     #completion_prompt_manager_list[data-jm-style="ink"] .jm120-bg{border-radius:3px!important;border:1px solid color-mix(in srgb,var(--jm120-bg) calc(28% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) calc(62% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) calc(12% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent) 0%,transparent 90%)!important;letter-spacing:.03em}
@@ -256,8 +256,8 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-ribbon,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-ribbon,#completion_prompt_manager_list li.jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 82%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 14%,transparent) 0%,transparent 92%)!important}
     #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-sep[class*="jm120-f-"],#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]{padding:.34em .75em!important}
     #completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after{display:none!important}
-    #completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
-    #completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
+    #completion_prompt_manager #completion_prompt_manager_list .jm120-orn::before,#completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
+    #completion_prompt_manager #completion_prompt_manager_list .jm120-orn::after,#completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
     #completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager_list[data-jm-layout] li.jm120-hide{display:none!important}
     
   `,
@@ -403,8 +403,13 @@ export function mountLook(config, previewRoot) {
     let previous = null, prevMenuGroup = null;
     for (const li of rows) {
       const r = get(li);
-      const title = li.querySelector('[data-pm-name]');
-      const label = title?.querySelector('a.prompt-manager-inspect-action,span[title]');
+      const title = li.querySelector('[data-pm-name]') || li.querySelector('.completion_prompt_manager_prompt_name');
+      const label = !title ? null : (
+        title.matches?.('a.prompt-manager-inspect-action,span.prompt-manager-inspect-action,a') ? title :
+        title.querySelector('a.prompt-manager-inspect-action,span.prompt-manager-inspect-action,a,span[title]') ||
+        [...title.children].find((el) => !el.classList.contains('fa-solid') && !el.classList.contains('fa-regular') && !el.classList.contains('fa-brands') && !el.classList.contains('jm120-garr') && !el.classList.contains('jm120-gcnt') && !el.classList.contains('jm120-left-ico') && (el.textContent || '').trim()) ||
+        title
+      );
       const name = label?.textContent || title?.dataset.pmName || li.dataset.pmIdentifier;
       if(menu && !r.hidden){
         const id=li.dataset.pmIdentifier;
@@ -659,7 +664,7 @@ export function mountLook(config, previewRoot) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.35';
+    root.__jm120RuleVersion = '1.4.36';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -737,16 +742,20 @@ export function mountLook(config, previewRoot) {
   }
   function toggleState(tgl) {
     if (!tgl) return null;
-    if (tgl.matches('input[type=checkbox]')) return tgl.checked;
+    if (tgl.matches?.('input[type=checkbox]')) return tgl.checked;
     if (tgl.classList.contains('fa-toggle-on')) return true;
     if (tgl.classList.contains('fa-toggle-off')) return false;
-    const pressed = tgl.getAttribute('aria-pressed') ?? tgl.getAttribute('aria-checked');
-    return pressed === 'true' ? true : pressed === 'false' ? false : null;
+    const pressed = tgl.getAttribute?.('aria-pressed') ?? tgl.getAttribute?.('aria-checked');
+    if (pressed === 'true') return true;
+    if (pressed === 'false') return false;
+    const li = tgl.closest?.('li[data-pm-identifier]');
+    if (li) return !li.classList.contains('completion_prompt_manager_prompt_disabled');
+    return null;
   }
-  async function waitToggle(id, wantOn) {
+  async function waitToggle(id, wantOn, maxTries = 75) {
     // ST may replace the entire prompt list after each native click. Wait for
     // the actual rendered state, not a fixed 25ms assumption or a stale node.
-    for (let n = 0; n < 75 && !dead; n++) {
+    for (let n = 0; n < maxTries && !dead; n++) {
       if (toggleState(findToggle(id)) === wantOn) {
         await new Promise(resolve => setTimeout(resolve, 35));
         if (!dead && toggleState(findToggle(id)) === wantOn) return true;
@@ -757,8 +766,8 @@ export function mountLook(config, previewRoot) {
   }
   async function setToggleState(targetId, wantOn) {
     if (dead) return false;
-    const tgl = findToggle(targetId);
-    const isOn = toggleState(tgl);
+    let tgl = findToggle(targetId);
+    let isOn = toggleState(tgl);
     if (isOn === null || isOn === wantOn) return false;
     if (previewRoot) {
       tgl.classList.toggle('fa-toggle-on', wantOn);
@@ -769,14 +778,20 @@ export function mountLook(config, previewRoot) {
       setTimeout(() => li.classList.remove('jm120-flash'), 650);
       return true;
     }
-    internalClick = true;
-    try { tgl.click(); } finally { internalClick = false; }
-    const ok = await waitToggle(targetId, wantOn);
-    if (!ok && !dead) {
+    for (let attempt = 0; attempt < 3 && !dead; attempt++) {
+      tgl = findToggle(targetId);
+      isOn = toggleState(tgl);
+      if (isOn === wantOn) return true;
+      if (isOn === null) return false;
+      internalClick = true;
+      try { tgl.click(); } finally { internalClick = false; }
+      if (await waitToggle(targetId, wantOn, attempt < 2 ? 18 : 45)) return true;
+    }
+    if (!dead) {
       console.warn('[浮世录·校墨] 酒馆未确认联动开关：', targetId);
       doc.defaultView?.toastr?.warning?.('部分条目联动未生效，请核对酒馆开关。');
     }
-    return ok;
+    return false;
   }
   const listOf = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
   async function applySwitchRules(id, turnedOn) {
