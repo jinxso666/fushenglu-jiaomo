@@ -404,7 +404,7 @@ export function mountLook(config, previewRoot) {
     for (const li of rows) {
       const r = get(li);
       const title = li.querySelector('[data-pm-name]');
-      const label = title?.querySelector('a.prompt-manager-inspect-action,span[title]:not([class])');
+      const label = title?.querySelector('a.prompt-manager-inspect-action,span[title]');
       const name = label?.textContent || title?.dataset.pmName || li.dataset.pmIdentifier;
       if(menu && !r.hidden){
         const id=li.dataset.pmIdentifier;
@@ -465,7 +465,10 @@ export function mountLook(config, previewRoot) {
       }
       const add = (el, cls) => {
         el.classList.add('jm120-' + cls);
-        clean.push(() => el.classList.remove('jm120-' + cls));
+        clean.push(() => {
+          el.classList.remove('jm120-' + cls);
+          if (el.getAttribute && el.getAttribute('class') === '') el.removeAttribute('class');
+        });
       };
       const prop = (key, value) => {
         li.style.setProperty('--jm120-' + key, value);
@@ -656,7 +659,7 @@ export function mountLook(config, previewRoot) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.33';
+    root.__jm120RuleVersion = '1.4.35';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -872,6 +875,7 @@ export function mountLook(config, previewRoot) {
       }
     } finally {
       syncing = false;
+      if (!previewRoot && !dead) draw();
     }
   }
   const onToggleClick = (e) => {
@@ -897,9 +901,10 @@ export function mountLook(config, previewRoot) {
       // against live controls and only after the initiating state is confirmed.
       const r0 = items.get(id);
       if (!config.rows.some(x => x.scene?.length) && !(r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) return;
-      const ready = waitToggle(id, willBeOn);
       nativeQueue = nativeQueue.then(async () => {
-        if (await ready && !dead && toggleState(findToggle(id)) === willBeOn)
+        if (dead) return;
+        const ok = toggleState(findToggle(id)) === willBeOn || await waitToggle(id, willBeOn);
+        if (ok && !dead && toggleState(findToggle(id)) === willBeOn)
           await applySwitchRules(id, willBeOn);
       }).catch(err => console.warn('[浮世录·校墨] 条目联动失败', err));
     }
