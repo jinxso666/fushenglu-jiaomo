@@ -1,4 +1,4 @@
-:host {
+@charset "UTF-8";:host {
   width: 100vw !important;
   height: 100vh !important;
   height: 100dvh !important;
@@ -4390,3 +4390,49 @@ input.inline-rename {
   flex: 1 1 150px;
   min-width: 120px;
 }
+
+/* 1.4.31 · Saving and themed workspace */
+.jm-save-target{flex:1 1 auto;white-space:normal;overflow-wrap:anywhere;line-height:1.4;margin-right:auto;font-size:14px;color:var(--main);font-weight:650}
+.jm-save-target.overwrite{color:var(--oldink)}
+.modal .bar.end:has(.jm-save-target) button{white-space:normal;overflow-wrap:anywhere;max-width:54%}
+.naming-original button.soft{color:var(--main);box-shadow:inset 0 0 0 1px var(--main);background:var(--soft);font-weight:700}
+.naming-original button.soft::before{content:"✓  "}
+@media(max-width:660px){
+ .modal .bar.end:has(.jm-save-target){flex-wrap:wrap;gap:6px}
+ .jm-save-target{flex-basis:100%}
+ .modal .bar.end:has(.jm-save-target) button{max-width:72%}
+}
+#app[data-theme="jinx"]{
+ color-scheme:dark;
+ --paper:#191d35;--bg:#12162c;--fg:#f1f2fd;--muted:#b7beda;
+ --line:#363e63;--main:#98d8ff;--soft:#28395c;--on:#141a37;
+ --old:#45203b;--oldink:#ff9dcf;--new:#103e49;--newink:#83f6fc;
+ --scroll:#486183;
+}
+#app[data-theme="jinx"] header{background:linear-gradient(114deg,#243360,#1d2244 54%,#32264b);box-shadow:inset 0 2px #b9a9ff}
+#app[data-theme="jinx"] .brand img{content:url("jinx.png?v=1.4.31");object-fit:cover;object-position:81% center;border:1px solid #bcdcff;border-radius:50%;transform:none;box-shadow:3px 2px #b383c8}
+#app[data-theme="jinx"] .brand strong{letter-spacing:.03em;margin-left:3px}
+#app[data-theme="jinx"] nav button.on:after{background:linear-gradient(90deg,#92dcff 0 68%,#f2afd8 68%);transform:skewX(-32deg)}
+#app[data-theme="jinx"] button.primary:not(.danger){background:var(--main);border-color:transparent;color:var(--on);font-weight:750}
+#app[data-theme="jinx"] button.primary:not(.danger):hover{background:#a8f6ff}
+#app[data-theme="jinx"] .row.current{background:linear-gradient(95deg,#354779,#292e58);box-shadow:inset 3px 0 #ffb7dd;color:#eefdff}
+#app[data-theme="jinx"] :is(input,textarea,select):focus{outline:1px solid var(--main);outline-offset:1px}
+#app[data-theme="jinx"] input{accent-color:#98d8ff}
+#app[data-theme="jinx"] .asideHead::before,.jinx-sample{
+ content:"我是个疯子";display:flex;align-items:end;padding:11px 11px;box-sizing:border-box;
+ height:clamp(94px,13vh,154px);border-radius:10px;margin-bottom:12px;border:1px solid #35496b;
+ background:linear-gradient(28deg,#16173bbf 4%,transparent 55%),url("jinx.png?v=1.4.31") 58% 50% / cover;
+ font-size:16px;font-weight:750;letter-spacing:.05em;color:white;text-shadow:0 1px 5px #73488d;
+}
+.jinx-sample{display:none}
+.mb:has(#theme option[value="jinx"]:checked) .jinx-sample{display:flex;max-width:590px;height:auto;aspect-ratio:3;flex-direction:column;align-items:start;justify-content:end;padding:4%;margin-top:12px;font-size:clamp(18px,3vw,32px)}
+.jinx-sample small{color:#8af7ff;text-shadow:none;font-size:14px}
+#app[data-theme="jinx"] .naming-original .soft{color:#ff9acb;box-shadow:inset 0 0 0 1px #ef539c;background:#3d1b37}
+#app[data-theme="jinx"] .title{background:linear-gradient(95deg,#242e52,var(--paper) 70%)}
+@media(max-height:590px){#app[data-theme="jinx"] .asideHead::before{display:none}}
+
+#app[data-theme="jinx"] aside{background:linear-gradient(#181e3d 0%,#12162c 68%,#191e39 100%)}
+#app[data-theme="jinx"] .brand strong::after{content:' ✧';color:#f7b8d9;font-size:.85em}
+#app[data-theme="jinx"] .title b{color:#e6eaff}
+#app[data-theme="jinx"] button.primary:not(.danger){background:linear-gradient(120deg,#9edfff,#b7b9ff);border-radius:11px}
+#app[data-theme="jinx"] button.primary:not(.danger):hover{background:#c1e7ff}

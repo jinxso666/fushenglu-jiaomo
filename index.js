@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js';
-import {designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js';
-import {regexStudio,statusStudio} from './studio.js';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.31';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.31';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.31';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css') +
+  url('style.css?v=1.4.31') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -154,7 +154,7 @@ function theme() {
   app.style.setProperty('--panew', S.width + 'px');
   const c = S.uiColors;
   for (const [k, prop] of [['paper', '--paper'], ['bg', '--bg'], ['fg', '--fg'], ['main', '--main']]) {
-    if (c?.enabled && /^#[0-9a-f]{6}$/i.test(c[k] || '')) app.style.setProperty(prop, c[k]);
+    if (S.theme !== 'jinx' && c?.enabled && /^#[0-9a-f]{6}$/i.test(c[k] || '')) app.style.setProperty(prop, c[k]);
     else app.style.removeProperty(prop);
   }
 }
@@ -250,7 +250,7 @@ function pop(title, body, submit = null, ok = '确定', wide = false, risk=false
   for(const node of all('header,footer,main,aside,#dock'))node.inert=true;
   layer.hidden = false;
   if(side&&S.align&&$('.review'))requestAnimationFrame(align);
-  $('.modal textarea, .modal input:not([type=checkbox])')?.focus({ preventScroll: true });
+  if (!layer.querySelector('.naming-box')) $('.modal textarea, .modal input:not([type=checkbox])')?.focus({ preventScroll: true });
 }
 function dismiss() {
   modalId++;
@@ -633,7 +633,7 @@ function close() {
 }
 function header() {
   $('header').innerHTML =
-    `<button data-act="side" class="brand" title="显示或收起条目目录">${icon}<strong>浮生录·校墨</strong></button><nav>${modes.map((m, i) => button('tab', m, tab === i ? 'on' : '', i).replace('>' + m, '>' + svg(glyph[i]) + m)).join('')}</nav><i></i><small id="saveStatus">${writeFailed ? '未保存！' : '本地草稿'}</small>${button('open', '打开')}${button('save', '保存与导出', 'primary', '', '另存、覆盖或单独导出，可选保存后切换。')}${button('native', '收起到酒馆', 'plain', '', '打开酒馆原生管理，按 Alt + Shift + J 回到校墨') + button('help', '说明', 'plain')}${button('settings', '设置', 'plain')}${button('close', '×', 'plain big', '', '关闭校墨')}</button>`.replace(
+    `<button data-act="side" class="brand" title="显示或收起条目目录">${icon}<strong>浮世录·校墨</strong></button><nav>${modes.map((m, i) => button('tab', m, tab === i ? 'on' : '', i).replace('>' + m, '>' + svg(glyph[i]) + m)).join('')}</nav><i></i><small id="saveStatus">${writeFailed ? '未保存！' : '本地草稿'}</small>${button('open', '打开')}${button('save', '保存与导出', 'primary', '', '另存、覆盖或单独导出，可选保存后切换。')}${button('native', '收起到酒馆', 'plain', '', '打开酒馆原生管理，按 Alt + Shift + J 回到校墨') + button('help', '说明', 'plain')}${button('settings', '设置', 'plain')}${button('close', '×', 'plain big', '', '关闭校墨')}</button>`.replace(
       '</button></button>',
       '</button>',
     );
@@ -684,7 +684,7 @@ function render() {
     $('main').innerHTML =
       '<div class="empty">' +
       icon +
-      '<h2>浮生录·校墨</h2>' +
+      '<h2>浮世录·校墨</h2>' +
       button('open', '打开预设', 'primary') +
       button('import', '导入 JSON') +
       button('restoreBackup', '从备份追加草稿与历史') +
@@ -915,6 +915,168 @@ function saveLook(look, silent = false){
  if (cur && (w.source === cur || w.name === cur)) syncLiveLook(w.data);
  if (!silent) toast('已应用到草稿' + (cur && (w.source === cur || w.name === cur) ? '并实时生效（点「保存」可永久写入预设）' : ''));
 }
+// 校墨仅维护自己的美化脚本。覆盖时以酒馆已保存的脚本库为准。
+function helperOf(data) {
+  const h=data?.extensions?.tavern_helper;
+  if(h===undefined)return undefined;
+  if(!h||typeof h!=='object'||Array.isArray(h))throw Error('酒馆助手数据格式异常，已停止覆盖。');
+  function verify(list){
+    if(!Array.isArray(list))throw Error('预设脚本目录无法读取，已停止覆盖。');
+    for(const item of list)if(item?.type==='folder')verify(item.scripts);
+  }
+  if(h.scripts!==undefined)verify(h.scripts);
+  return h;
+}
+function userScripts(data) {
+  const helper=clone(helperOf(data));
+  if(!helper)return {};
+  const temp={extensions:{tavern_helper:helper}};
+  for(const {list,s} of managed(temp))list.splice(list.indexOf(s),1);
+  if(!helper.scripts?.length)delete helper.scripts;
+  if(helper.variables&&typeof helper.variables==='object'&&!Object.keys(helper.variables).length)delete helper.variables;
+  return helper;
+}
+function scriptFiles(data) {
+  const rows=[];
+  function walk(list,path){
+    for(const s of list||[]){
+      if(s?.type==='folder')walk(s.scripts,path+(s.name||'文件夹')+' / ');
+      else if(s?.type==='script'&&typeof s.content==='string')rows.push({path:path+(s.name||'未命名脚本'),s});
+    }
+  }
+  walk(data?.extensions?.tavern_helper?.scripts,'');
+  return rows;
+}
+function regexOf(data){
+  const rows=data?.extensions?.regex_scripts;
+  if(rows===undefined)return [];
+  if(!Array.isArray(rows)||rows.some(r=>!r||typeof r!=='object'||Array.isArray(r)))
+    throw Error('内嵌正则格式异常，已保留原预设。');
+  return rows;
+}
+function copyField(next,disk,key){
+  if(Object.hasOwn(disk?.extensions||{},key)) Object.defineProperty(next.extensions??={},key,{value:clone(disk.extensions[key]),enumerable:true,configurable:true,writable:true});
+  else if(next.extensions)delete next.extensions[key];
+}
+function checkLocalScripts(d,name,disk) {
+  const local=livePreset(name);
+  if(!local)return;
+  const base=d.source===name&&d.disk;
+  const rx=regexOf(local);
+  const serverRx=regexOf(disk);
+  if(!eq(rx,serverRx)&&!(base&&eq(rx,regexOf(base))&&rx.every(r=>r.id&&serverRx.some(row=>row.id===r.id))))
+    throw Error('酒馆里的正则还没有同步到服务器。请先在酒馆保存正则，再重试。');
+  const h=helperOf(local);
+  if(eq(h,helperOf(disk)))return;
+  if(base&&eq(h,helperOf(base))){
+    const current=scriptFiles(disk);
+    if(scriptFiles(local).every(({s})=>current.some(x=>x.s.id===s.id)))return;
+  }
+  throw Error('酒馆当前脚本与已保存版本不同，已停止覆盖。请先在酒馆确认脚本已保存，再重试。');
+}
+function uniqueRules(list){
+  const ids=new Set();
+  for(const r of list){
+    if(!r.id||typeof r.id!=='string'||ids.has(r.id)||r.id.startsWith('__idx:'))
+      throw Error('正则编号缺失或重复，无法安全识别修改对象。请另存新名称。');
+    ids.add(r.id);
+  }
+  return new Map(list.map(r=>[r.id,r]));
+}
+// Apply the draft's explicit changes to the server order. Never guess by tag, name or position.
+function mergeRules(base,local,latest){
+  if(eq(local,base)||eq(local,latest))return latest;
+  const old=uniqueRules(base), ours=uniqueRules(local), theirs=uniqueRules(latest);
+  if(eq(latest,base))return local;
+  const conflict=()=>{throw Error('同一条正则或执行顺序在两边都变了，已停止覆盖。请另存新名称，保留两份预设。')};
+  if(!eq(local.filter(r=>old.has(r.id)).map(r=>r.id),base.filter(r=>ours.has(r.id)).map(r=>r.id)))conflict();
+  const result=new Map(theirs);
+  for(const [id,r] of old){
+    const a=ours.get(id),b=theirs.get(id);
+    if(eq(a,r)||eq(a,b))continue;
+    if(!eq(b,r))conflict();
+    if(a)result.set(id,a);else result.delete(id);
+  }
+  let newSeen=false;
+  for(const r of local){
+    if(old.has(r.id)){if(newSeen)conflict();continue}
+    newSeen=true;
+    if(theirs.has(r.id)&&!eq(theirs.get(r.id),r))conflict();
+    result.set(r.id,r);
+  }
+  return [...result.values()];
+}
+function protectRegex(d,next,name,disk,mode){
+  const same=d.source===name&&d.disk, latest=regexOf(disk), local=regexOf(d.data);
+  const baseline=same?regexOf(d.disk):null;
+  const pending=!eq(local,latest)&&(!same?local.length>0:!eq(local,baseline));
+  if(!pending||mode==='keep'){
+    if(pending&&(!same||!eq(baseline,latest)))throw Error('两边都有不同的正则。请另存新名称，避免丢失草稿。');
+    copyField(next,disk,'regex_scripts');
+    return mode==='keep'&&pending;
+  }
+  if(mode==='look')throw Error('正则草稿尚未保存。美化和正则都已留在草稿，请在「保存与导出」核对后一起保存。');
+  if(!same)throw Error('目标预设与草稿的正则不同，无法确认哪些可以替换。请另存新名称。');
+  const merged=mergeRules(baseline,local,latest);
+  const out=new Map(merged.map(r=>[r.id,r]));
+  const diff=latest.flatMap((r,i)=>eq(out.get(r.id),r)?[]:[(out.has(r.id)?'修改':'删除')+' 第 '+(i+1)+' 条「'+(r.scriptName||'未命名')+'」']);
+  const ids=new Set(latest.map(r=>r.id));
+  if(!eq(latest.filter(r=>out.has(r.id)).map(r=>r.id),merged.filter(r=>ids.has(r.id)).map(r=>r.id)))diff.push('调整已有正则的执行顺序');
+  if(diff.length&&!window.confirm('将改动「'+name+'」已有的正则，请核对后再保存。\n'+diff.join('\n')+'\n取消会保留草稿。'))throw Error('已取消覆盖，草稿已保留。');
+  (next.extensions??={}).regex_scripts=clone(merged);
+  return false;
+}
+function protectScripts(d,next,name,disk,removeLook=false){
+  if(!disk||!Array.isArray(disk.prompts))throw Error('无法核对原预设，已停止覆盖。');
+  checkLocalScripts(d,name,disk);
+  const from=userScripts(next), to=userScripts(disk),same=d.source===name&&d.disk;
+  // Some extensions keep companion data next to the script and regex libraries.
+  if(same){
+    const fields=new Set([...Object.keys(disk.extensions||{}),...Object.keys(d.disk.extensions||{})]);
+    for(const key of fields){
+      if(['tavern_helper','regex_scripts','jiaomo_editor_notes'].includes(key))continue;
+      const previous=d.disk.extensions?.[key],current=disk.extensions?.[key];
+      if(eq(previous,current))continue;
+      if(!eq(previous,next.extensions?.[key])&&!eq(current,next.extensions?.[key]))
+        throw Error('其他扩展的数据在两边都有变化，已停止覆盖。请另存新名称。');
+      copyField(next,disk,key);
+    }
+  }
+  if(!eq(from,to)&&!(same&&eq(from,userScripts(d.disk)))&&Object.keys(from).length)
+    throw Error('草稿和目标预设各有不同的脚本或变量。请另存新名称，以免覆盖其中一份。');
+  const desired=managed(next),existing=managed(disk),original=same?managed(d.disk):[];
+  if([desired,existing,original].some(a=>a.length>1))throw Error('有多个条目美化脚本，无法自动合并。请另存新名称。');
+  const helper=clone(helperOf(disk))||{};
+  const slot=managed({extensions:{tavern_helper:helper}})[0];
+  const incoming=desired[0]?.s, prior=original[0]?.s;
+  const changed=removeLook||(!same?!!incoming:incoming?.content!==prior?.content);
+  if(changed&&same&&slot?.s.content!==prior?.content&&slot?.s.content!==incoming?.content)
+    throw Error('酒馆和草稿中的条目美化都变了，请另存新名称。');
+  if(changed&&incoming){
+    if(slot){
+      slot.s.content=incoming.content;slot.s.info=incoming.info;
+    }else{
+      if(incoming.id&&scriptFiles(disk).some(x=>x.s.id===incoming.id))throw Error('脚本编号冲突，已停止覆盖。');
+      (helper.scripts??=[]).push(clone(incoming));
+    }
+  }else if(changed&&slot&&(removeLook||prior))slot.list.splice(slot.list.indexOf(slot.s),1);
+  if(helperOf(disk)!==undefined||Object.keys(helper).length)(next.extensions??={}).tavern_helper=helper;
+  else if(next.extensions)delete next.extensions.tavern_helper;
+  if(!eq(userScripts(next),to))throw Error('无法完整保留其他脚本，已停止覆盖。');
+  return !eq(from,to);
+}
+async function verifyTarget(d,name,before){
+  const list=await serverList();
+  if(!before){
+    if([...list.keys(),...presets().map(p=>p.name)].some(n=>n.toLowerCase()===name.toLowerCase()))throw Error('刚出现了同名预设，已取消另存，请重新核对名称。');
+    return;
+  }
+  const latest=list.get(name);
+  if(!latest||!eq(latest.extensions,before.extensions))
+    throw Error('保存期间脚本、正则或其他扩展数据有变，未覆盖。请重试。');
+  checkLocalScripts(d,name,latest);
+}
+
 async function saveLookToST(look){
  saveLook(look, true);
  const pm = ctx()?.getPresetManager?.('openai');
@@ -925,21 +1087,32 @@ async function saveLookToST(look){
    return;
  }
  try {
-   const candidate = clone(w.data);
+   const d=w, snapshot=clone(d.data), candidate=clone(snapshot);
+   const unchanged=()=>w===d&&eq(d.data,snapshot)&&(d.source||d.name||liveName()||'').trim()===targetName;
+   const disk=(await serverList()).get(targetName);
+   if(!disk)throw Error('未找到同名预设，美化已留在草稿中，请从保存页另存。');
+   if(!unchanged())throw Error('草稿已变，已停止保存。');
+   const preserved=protectScripts(d,candidate,targetName,disk,look.publish===false);
+   protectRegex(d,candidate,targetName,disk,'look');
+   record(d,'覆盖前备份 · '+targetName,'auto',disk);
+   await flush();
+   await verifyTarget(d,targetName,disk);
+   if(!unchanged())throw Error('草稿已变，已停止保存。');
    const isLive = targetName === liveName();
    await pm.savePreset(targetName, clone(candidate), { skipUpdate: !isLive });
    if (!isLive) {
      const { presets: allPresets, preset_names: pnames } = pm.getPresetList();
      if (Object.hasOwn(pnames, targetName)) allPresets[pnames[targetName]] = clone(candidate);
    }
-   w.source = w.name = targetName;
-   w.disk = clone(candidate);
-   saveMarginMirror(w, targetName);
+   d.source=d.name=targetName;
+   d.disk=clone(candidate);
+   if(eq(d.data,snapshot))d.data=clone(candidate);
+   saveMarginMirror(d,targetName);
    if (isLive) syncLiveLook(candidate);
-   record(w, '已保存美化 · ' + targetName);
+   record(d, '已保存美化 · ' + targetName,'auto',candidate);
    await flush();
    render();
-   toast('已保存到酒馆预设「' + targetName + '」并立即生效');
+   toast('已保存到酒馆预设「' + targetName + '」'+(preserved?'，已同步酒馆脚本库':''));
  } catch (err) {
    warn(err);
    return false;
@@ -4697,8 +4870,10 @@ async function serverList() {
   return new Map(n.map((v, i) => [v, typeof d[i] === 'string' ? E.parse(d[i]) : d[i]]));
 }
 // Naming is shared by saving, export and local version history.
-function namedDialog({title,id,base,original='',occupied=[],current=false,action,submitLabel,extra='',mode='local'}) {
-  let names=[...occupied], pending=false, touched=false, confirmedOverwrite='';
+// Explicit choices belong to this draft. Never persist permission to overwrite.
+const namingDrafts=new WeakMap();
+function namedDialog({seed,rememberName,title,id,base,original='',occupied=[],current=false,action,submitLabel,extra='',mode='local'}) {
+  let names=[...occupied], pending=false, touched=typeof seed==='string', confirmedOverwrite='';
   const choices=()=>nameSuggestions(base,names);
   const preferred=()=>current?base:choices()[0].name;
   const optionsHtml=()=>choices().map((c,i)=>
@@ -4707,7 +4882,7 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
   pop(title,
     '<div class="naming-box">'+
     '<small>当前名称 · '+esc(base)+'</small>'+
-    field(id,mode==='local'?'版本名称':'预设名称',preferred())+
+    field(id,mode==='local'?'版本名称':'预设名称',seed??preferred())+
     '<div class="naming-label">命名建议</div><div class="naming-choices">'+optionsHtml()+'</div>'+
     '<div class="naming-original">'+
     (original?button('useOrig','使用原名「'+original+'」','plain'):'')+
@@ -4729,6 +4904,9 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
     },submitLabel);
   const input=$('#'+id), dialog=input.closest('.modal'), status=dialog.querySelector('.naming-status'),
     submit=dialog.querySelector('[data-act=submit]');
+  const target=document.createElement('small');
+  target.className='jm-save-target';target.setAttribute('aria-live','polite');
+  if(mode!=='local')submit.parentElement.prepend(target);
   // Use the actual requested name to determine whether the action overwrites.
   function sync(){
     const name=input.value.trim(), valid=validName(name);
@@ -4737,6 +4915,9 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
     const overwrite=mode==='save'&&!!match;
     const armed=overwrite&&confirmedOverwrite===match;
     let blocked=!valid, message='', tone='';
+    target.textContent=(mode==='export'?'导出':overwrite?'覆盖':'另存')+' · '+(match||name||'尚未命名');
+    target.title=target.textContent;
+    target.classList.toggle('overwrite',overwrite);
     submit.classList.toggle('danger',armed);
     submit.classList.toggle('primary',!armed);
     submit.textContent=mode==='save'
@@ -4760,22 +4941,31 @@ function namedDialog({title,id,base,original='',occupied=[],current=false,action
       b.classList.toggle('soft',b.dataset.nameChoice===name||b.dataset.act==='useOrig'&&name===original);
     }
   }
-  dialog.onchange=sync; input.oninput=()=>{touched=true;sync()};
+  const remember=()=>{touched=true;rememberName?.(input.value);sync()};
+  dialog.onchange=sync; input.oninput=remember;
+  input.autocomplete='off';
+  input.spellcheck=false;
+  // A late response must not change the choice while the user is clicking.
+  dialog.querySelector('.naming-box').addEventListener('pointerdown',()=>{touched=true},{once:true});
   dialog.querySelector('.naming-box').onclick=e=>{
     const b=e.target.closest('[data-name-choice], [data-act=useOrig]');
     if(!b||pending)return;
-    e.stopPropagation();
-    touched=true;
+    e.preventDefault();e.stopPropagation();
+    confirmedOverwrite='';
+    const pane=dialog.querySelector('.mb'), top=pane.scrollTop;
     input.value=b.dataset.act==='useOrig'?original:b.dataset.nameChoice;
-    sync();input.focus({ preventScroll: true });
+    remember();
+    pane.scrollTop=top;
   };
   sync();
   return {input,refresh(fresh){
-    if(!input.isConnected||pending)return;
+    if(!input.isConnected)return;
     const prior=preferred();
     names=[...new Set([...names,...fresh])];
-    dialog.querySelector('.naming-choices').innerHTML=optionsHtml();
-    if(!touched&&input.value===prior)input.value=preferred();
+    if(!pending&&!touched&&!confirmedOverwrite&&input.value===prior){
+      dialog.querySelector('.naming-choices').innerHTML=optionsHtml();
+      input.value=preferred();
+    }
     sync();
   }};
 }
@@ -4988,22 +5178,35 @@ function saveDialog(fileOnly=false, opts={}) {
    </ul>
  </div>`;
  const flags = manifestCard + '<div class="saveOptions">'+
- (rxList.length ? box('includeRegex', `确认写入/导出预设内嵌正则（共 ${rxList.length} 条，取消则本次剔除）`, true) : '') +
+ ((rxList.length||(!only&&d.disk?.extensions?.regex_scripts?.length)) ? box('includeRegex', `带上草稿正则（${rxList.length} 条）。取消勾选时，同名保存保留酒馆原正则，另存或单独导出不带正则`, true) : '') +
  (lookCfg ? box('includeLook', '确认写入/导出酒馆条目美化脚本（取消则本次按原生列表保存）', true) : '') +
  (only?'':box('alsoFile','同时导出 JSON',false)+box('alsoSwitch','保存后切换',S.switchAfter!==false))+
  (ready.length?box('carryAI','随预设携带外部 AI 指引（文件接收者也能读取）',true):'')+
- (only?'':note('切换时会应用生成参数及绑定配置。覆盖前会检查原预设是否有改动。'))+
+ (only?'':note('同名保存会保护其他脚本和正则。修改或删除已有正则时会请你确认。另存新名称、单独导出使用当前草稿。'))+
  (carriesLook(d.data)||book(d).list.some(a=>a.kind==='public')?note('酒馆列表美化、常用开关和使用说明依赖酒馆助手运行预设脚本。只授权你信任的脚本。'):'')+
  pendingBox+
  '</div><div class="bar wrap">'+(only?'':button('fileOnly','仅导出 JSON'))+button('aiBrief','编辑 AI 总纲','plain')+button('downloadBrief','导出外部 AI 编辑稿','plain')+'</div>';
+ const kind=only?'export':'save';
+ const memo=namingDrafts.get(d)||{};
+ const selected=memo[kind];
+ const same=selected&&selected.base===d.name&&selected.source===orig;
  const dialog=namedDialog({
+  seed:opts.name??(same?selected.name:(d.jmUseOriginal&&orig?orig:undefined)),
+  rememberName(value){
+   memo[kind]={base:d.name,source:orig,name:value};namingDrafts.set(d,memo);
+   if(!only){
+    const useOriginal=!!orig&&value.trim()===orig;
+    if(!!d.jmUseOriginal!==useOriginal){d.jmUseOriginal=useOriginal;schedule()}
+   }
+  },
   title:only?'导出预设':'保存与导出',id:only?'exportName':'saveName',base:d.name,original:orig||d.name,mode:only?'export':'save',
   current:only&&!!orig&&eq(d.data,d.disk),
   occupied:presets().map(p=>p.name),submitLabel:only?'下载 JSON':'另存为并切换',extra:flags,
   async action(name, allowOverwrite=false){
    if(w!==d)throw Error('草稿发生变化，已取消');
    const id=modalId, candidate=output(d,C('carryAI')), stateBefore=clone(d.data);
-   if ($('#includeRegex') && !C('includeRegex') && candidate.extensions) delete candidate.extensions.regex_scripts;
+   const keepRegex=!!$('#includeRegex')&&!C('includeRegex');
+   if (keepRegex && candidate.extensions) delete candidate.extensions.regex_scripts;
    if ($('#includeLook') && !C('includeLook')) writeLook(candidate, { ...readLook(d), publish: false });
    if (candidate.extensions) {
      if (Array.isArray(candidate.extensions.regex_scripts) && !candidate.extensions.regex_scripts.length) delete candidate.extensions.regex_scripts;
@@ -5022,10 +5225,14 @@ function saveDialog(fileOnly=false, opts={}) {
    }
    const unchanged=()=>w===d&&modalId===id&&eq(stateBefore,d.data)&&V('saveName').trim().toLowerCase()===targetName.toLowerCase();
    if(!unchanged())throw Error('草稿发生变化，已取消');
+   const preserved=match&&protectScripts(d,candidate,targetName,curr.get(match),!!$('#includeLook')&&!C('includeLook'));
+   const keepPending=match&&protectRegex(d,candidate,targetName,curr.get(match),keepRegex?'keep':'save');
+   if(!match&&livePreset(targetName))throw Error('当前预设仍未同步，已停止写入，请重试。');
    if(match)record(d,'覆盖前备份 · '+targetName,'auto',curr.get(match));
    record(d,'准备写入 · '+targetName,'auto',candidate);
    saveMarginMirror(d, targetName);
    await flush();
+   await verifyTarget(d,targetName,curr.get(match));
    if(!unchanged())throw Error('已取消保存');
    name=targetName;
    await pm.savePreset(name,clone(candidate),{skipUpdate:!sw});
@@ -5060,6 +5267,8 @@ function saveDialog(fileOnly=false, opts={}) {
      }
    }
    S.switchAfter=sw;
+   namingDrafts.delete(d);
+   d.jmUseOriginal=!!orig&&name===orig;
    d.source=d.name=name;d.disk=clone(candidate);
    saveMarginMirror(d, name);
    if ((sw || name === liveName()) && carriesLook(candidate)) {
@@ -5067,10 +5276,11 @@ function saveDialog(fileOnly=false, opts={}) {
    }
    if(eq(d.data,stateBefore)){
      const prev=readLook(d);d.data=clone(candidate);
+     if(keepPending)copyField(d.data,stateBefore,'regex_scripts');
      d.appearance={...prev,stamp:JSON.stringify(packed(candidate))};
    }
    record(d,'已保存 · '+name);await flush();render();
-   toast('已写入酒馆 · '+name+(file?'，已导出':''));
+   toast('已写入酒馆 · '+name+(keepPending?'，正则修改仍在草稿中':'')+(preserved?'，已同步酒馆脚本库':'')+(file?'，已导出':''));
   }
  });
  if (typeof opts.name === 'string') {
@@ -5086,8 +5296,9 @@ function saveDialog(fileOnly=false, opts={}) {
    if (cb && typeof val === 'boolean') cb.checked = val;
   }
  }
+ dialog.input.dispatchEvent(new Event('change',{bubbles:true}));
  if (typeof opts.scrollTop === 'number' && opts.scrollTop > 0) {
-  const restore = () => { const mb = $('#layer .mb'); if (mb) mb.scrollTop = opts.scrollTop; };
+  const restore = () => { const mb = dialog.input.closest('.mb'); if (mb?.isConnected) mb.scrollTop = opts.scrollTop; };
   restore();
   requestAnimationFrame(restore);
  }
@@ -5389,7 +5600,7 @@ function histOpen(r) {
   pop(
     r.label,
     sel('histData', options, 'data') +
-      '<div id="hChoices"></div><div class="bar wrap">' +
+      '<div id="hScriptFiles"></div><div id="hChoices"></div><div class="bar wrap">' +
       button('histCompare', '对比当前条目', 'soft') +
       button('histAs', '作为新草稿') +
       button('histRestore', '恢复整份') +
@@ -5401,6 +5612,8 @@ function histOpen(r) {
   );
   function fill() {
     let d = r[V('histData')];
+    const scripts=scriptFiles(d);
+    $('#hScriptFiles').innerHTML=scripts.length?'<div class="bar wrap">'+sel('historyScript',scripts.map((item,i)=>[String(i),item.path]),'0')+button('histScript','仅导出此脚本','soft')+'</div>':note('此版本没有预设脚本');
     $('#hChoices').innerHTML = sel(
       'hId',
       sorted(d).map((p) => [p.identifier, p.name || p.identifier]),
@@ -6964,14 +7177,14 @@ function effects(kind = 'regex') {
             for (const r of rules) {
               const n = arr.findIndex((x) => x.id === r.id);
               if (n < 0) arr.push(r);
-              else arr[n] = r;
+              else throw Error('正则编号已经存在，已停止添加。请到正则工坊选择需要修改的规则。');
             }
           },
           w,
           true,
         );
         draw();
-        $('#fxStatus').textContent = '已写入草稿。继续换样式再添加会更新同一组。';
+        $('#fxStatus').textContent = '已写入草稿。请在正则工坊核对。';
         toast('已更新预设草稿中的显示规则');
         return;
       }
@@ -7034,7 +7247,11 @@ function regexDialog() {
           d.extensions ??= {};
           d.extensions.regex_scripts ??= [];
           if (V('rule') === '') d.extensions.regex_scripts.push(r);
-          else d.extensions.regex_scripts[+V('rule')] = r;
+          else {
+            const prev=d.extensions.regex_scripts[+V('rule')];
+            if(!prev||!prev.id)throw Error('请重新选择带有编号的规则。');
+            Object.assign(prev,{scriptName:r.scriptName,findRegex:r.findRegex,replaceString:r.replaceString});
+          }
         },
         w,
         true,
@@ -7200,7 +7417,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮生录·校墨 1.4.27',
+    '设置 · 浮世录·校墨 1.4.31',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7211,9 +7428,10 @@ function settingsDialog() {
           ['day', '日间'],
           ['night', '夜间'],
           ['hua', '和花花'],
+          ['jinx', '我是个疯子'],
         ],
         S.theme,
-      ) +
+      ) + '<div class="jinx-sample"><b>我是个疯子</b><small>金克丝 · 星光涂鸦</small></div>' +
       '<div class="grid">' +
       field('fs', '正文字号 14–34', S.fs, 'number') +
       field('lh', '行距 1.3–2.6', S.lh, 'number') +
@@ -7591,7 +7809,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮生录·校墨　1.4.27</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.31</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8475,7 +8693,7 @@ async function act(a, k, e) {
       const cur = book(w).aliases[w.id] || '';
       pop(
         '设置私人标题（仅校墨内显示）',
-        '<p class="note">仅在浮生录·校墨的目录和标题栏显示，不会修改预设里的正式条目名称。留空保存即可清除。</p>' +
+        '<p class="note">仅在浮世录·校墨的目录和标题栏显示，不会修改预设里的正式条目名称。留空保存即可清除。</p>' +
           '<input id="aliasInput" type="text" value="' + esc(cur) + '" placeholder="输入方便自己记忆的别名…" style="width:100%;margin-top:8px">',
         () => {
           const val = V('aliasInput').trim();
@@ -8622,7 +8840,11 @@ async function act(a, k, e) {
                 data.prompt_order = v;
               } else {
                 if (Array.isArray(v) || !v || typeof v !== 'object') throw Error('配置应为对象');
-                w.data = restorePresentation({ ...v, prompts: data.prompts, prompt_order: data.prompt_order },data);
+                const params={...v, prompts:data.prompts, prompt_order:data.prompt_order};
+                if(params.extensions)params.extensions=clone(params.extensions);
+                copyField(params,data,'tavern_helper');
+                copyField(params,data,'regex_scripts');
+                w.data=restorePresentation(params,data);
               }
             },
             w,
@@ -8937,6 +9159,11 @@ async function act(a, k, e) {
       let entry = await db.one(k);
       if (entry) histOpen(entry);
       return;
+    }
+    case 'histScript': {
+      const item=scriptFiles(activeHist[V('histData')])[Number(V('historyScript'))];
+      if(!item)throw Error('此版本没有可导出的脚本。');
+      return download((item.s.name||'预设脚本')+'.json',item.s);
     }
     case 'histExport':
     case 'histCompare':
@@ -9463,7 +9690,7 @@ function mount() {
     b.innerHTML =
       '<img src="' +
       face +
-      '" width="26" style="height:22px;object-fit:contain" alt=""><span>浮生录·校墨</span>';
+      '" width="26" style="height:22px;object-fit:contain" alt=""><span>浮世录·校墨</span>';
     b.title = '打开预设编辑与对比 · Alt + Shift + J';
     b.onclick = init;
     b.onkeydown = (e) => {

@@ -1,10 +1,10 @@
 {
-  "display_name": "浮生录·校墨",
+  "display_name": "浮世录·校墨",
   "loading_order": 199,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "author": "钟意",
-  "version": "1.4.27",
+  "version": "1.4.31",
   "auto_update": true
 }

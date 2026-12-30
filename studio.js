@@ -62,8 +62,30 @@ function isMvuSysTag(tagOrRegex) {
 
 function ensureRegexArray(data) {
   data.extensions ??= {};
-  if (!Array.isArray(data.extensions.regex_scripts)) data.extensions.regex_scripts = [];
+  if (data.extensions.regex_scripts===undefined) data.extensions.regex_scripts=[];
+  const arr=data.extensions.regex_scripts;
+  if(!Array.isArray(arr)||arr.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw Error('预设内嵌正则格式异常，已停止修改。');
+  const ids=arr.map(r=>r.id).filter(Boolean);
+  if(new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||id.startsWith('__idx:')))throw Error('编号重复或格式不兼容，请核对正则编号。');
   return data.extensions.regex_scripts;
+}
+
+// Keep the original object and write only controls that changed after loading.
+function putRule(arr,rule,selected,initial,beauty=false){
+  if(!selected){
+    if(!rule.id||arr.some(r=>r.id===rule.id))throw Error('正则编号冲突，未添加。');
+    arr.push(rule);return false;
+  }
+  const old=arr.find(r=>r.id===selected);
+  if(!old||!initial||initial.id!==selected)throw Error('无法确认原正则编号。请重新选择，或另存为新规则。');
+  const keys=beauty?['scriptName','findRegex','replaceString','group']:
+    ['scriptName','findRegex','replaceString','trimStrings','placement','disabled','markdownOnly','promptOnly','runOnEdit','minDepth','maxDepth','group'];
+  for(const key of keys){
+    if(JSON.stringify(rule[key])===JSON.stringify(initial[key]))continue;
+    if(rule[key]!==undefined)old[key]=rule[key];
+    else if(key==='group')delete old.group;
+  }
+  return true;
 }
 
 function confirmTwoStep(btn, key, ackText, origText, hintText, toast) {
@@ -176,42 +198,6 @@ function listAllRuleGroups(saved) {
     }
   } catch {}
   return [...set];
-}
-
-function syncRenameGroupInST(oldName, newName) {
-  if (!oldName || oldName === newName) return false;
-  let changed = false;
-  try {
-    const ctx = globalThis.SillyTavern?.getContext?.();
-    for (const { val } of scanStRegexGroupStores()) {
-      const lists = [val.groups, val.presetGroups, val.folders, Array.isArray(val) ? val : null].filter(Array.isArray);
-      for (const arr of lists) {
-        for (const g of arr) {
-          if (!g || typeof g !== 'object') continue;
-          for (const fk of ['name', 'title', 'label']) {
-            if (typeof g[fk] === 'string' && g[fk].trim() === oldName) {
-              g[fk] = newName || oldName;
-              changed = true;
-            }
-          }
-        }
-      }
-      for (const mapKey of ['scriptGroups', 'ruleGroups', 'assignments', 'mapping', 'map']) {
-        const mp = val[mapKey];
-        if (mp && typeof mp === 'object') {
-          for (const [rid, gn] of Object.entries(mp)) {
-            if (typeof gn === 'string' && gn.trim() === oldName) {
-              if (newName) mp[rid] = newName;
-              else delete mp[rid];
-              changed = true;
-            }
-          }
-        }
-      }
-    }
-    if (changed) ctx?.saveSettingsDebounced?.();
-  } catch {}
-  return changed;
 }
 
 function renderSharedRuleListHtml(saved, activeId, prefix, esc) {
@@ -469,6 +455,7 @@ export function regexStudio(w, deps) {
     return null;
   }
 
+  let rxInitial=null;
   function loadExistingRule(ruleId, idxHint = -1) {
     const hit = findSavedRule(ruleId, idxHint);
     if (!hit) {
@@ -540,6 +527,7 @@ export function regexStudio(w, deps) {
     state.maxDepth = r.maxDepth == null ? '' : String(r.maxDepth);
     state.trimStrings = Array.isArray(r.trimStrings) ? r.trimStrings.join('\n') : '';
     state.group = getRuleGroup(r);
+    try{rxInitial=buildRule()}catch{rxInitial=null}
     return r;
   }
 
@@ -612,7 +600,7 @@ export function regexStudio(w, deps) {
           </div>
           <div class="jm-rule-list" id="rx-rule-list"></div>
           <div id="rx-viewing-bar" class="lk-help" hidden style="background:color-mix(in srgb,var(--main) 9%,var(--paper));border:1px solid color-mix(in srgb,var(--main) 28%,transparent);border-radius:8px;padding:7px 10px;color:var(--ink);"></div>
-          <div class="lk-help">点列表中任意一条（或点右侧「查看」）即可直接打开查看与修改；正则按 <b>01 → 02 → 03</b> 从上到下依次执行，可点 <b>↑ ↓</b> 调整顺序。</div>
+          <div class="lk-help">新建不会替换同名规则。要修改已有正则，请先点选它。正则按 <b>01 → 02 → 03</b> 从上到下依次执行，可点 <b>↑ ↓</b> 调整顺序。</div>
           <div class="lk-pair">
             <input id="rx-name" placeholder="规则名称（留空则自动命名）" maxlength="60">
             <input id="rx-group-top" list="rx-group-list" placeholder="所属分组（可自填或选已有组）" maxlength="40" style="max-width:200px">
@@ -907,7 +895,8 @@ export function regexStudio(w, deps) {
       const tidx = tog.dataset.rxIdx != null ? +tog.dataset.rxIdx : -1;
       transact('切换正则启用状态', (data) => {
         const arr = ensureRegexArray(data);
-        const r = (tid && !tid.startsWith('__idx:') ? arr.find((x) => x.id === tid) : null) || (tidx >= 0 ? arr[tidx] : null);
+        const r = arr.find((x) => x.id === tid);
+        if(!r)return toast('无法确认正则编号，已保留原开关。');
         if (r) r.disabled = !r.disabled;
       }, w, true);
       if (state.editId === tid) {
@@ -986,7 +975,6 @@ export function regexStudio(w, deps) {
         const scope = $('#rx-grp-old')?.value || '';
         const newName = ($('#rx-grp-new')?.value || '').trim();
         let count = 0;
-        let stSynced = false;
         if (scope.startsWith('grp:')) {
           const oldName = scope.slice(4);
           if (oldName === newName) return toast('新组名和原来一样，无需修改');
@@ -1005,7 +993,6 @@ export function regexStudio(w, deps) {
             true,
           );
           if (state.group === oldName) state.group = newName;
-          stSynced = syncRenameGroupInST(oldName, newName);
         } else if (scope === '__ungrouped' || scope === '__all') {
           transact(
             newName ? `批量设置正则分组为「${newName}」` : '批量取消正则分组',
@@ -1029,7 +1016,7 @@ export function regexStudio(w, deps) {
         renderControls();
         toast(
           count
-            ? (newName ? `已将 ${count} 条正则归入分组「${newName}」` : `已取消 ${count} 条正则的分组`) + (stSynced ? '（已同步酒馆分组插件）' : '')
+            ? (newName ? `已将 ${count} 条正则归入分组「${newName}」` : `已取消 ${count} 条正则的分组`)
             : '没有符合条件的正则需要修改',
         );
       } else if (cmd === 'exportAll') {
@@ -1079,11 +1066,12 @@ export function regexStudio(w, deps) {
         const btn = e.target.closest('[data-rx]');
         if (!confirmTwoStep(btn, state.editId, '确认删除？', '删除规则', '再次点击从当前预设草稿删除此正则规则', toast)) return;
         const delId = state.editId;
+        if(String(delId).startsWith('__idx:'))throw Error('该规则没有稳定编号，已停止删除。');
         transact(
           '删除正则规则',
           (data) => {
             const arr = ensureRegexArray(data);
-            const idx = String(delId).startsWith('__idx:') ? Number(String(delId).slice(6)) : arr.findIndex((x) => x.id === delId);
+            const idx = arr.findIndex((x) => x.id === delId);
             if (idx >= 0) arr.splice(idx, 1);
           },
           w,
@@ -1103,27 +1091,16 @@ export function regexStudio(w, deps) {
           forceNew ? '在本预设另存一条正则' : '保存正则规则',
           (data) => {
             const arr = ensureRegexArray(data);
-            let idx = forceNew ? -1 : (String(state.editId || '').startsWith('__idx:') ? Number(String(state.editId).slice(6)) : arr.findIndex((x) => x.id === rule.id));
-            if (idx >= arr.length) idx = -1;
-            if (idx < 0 && !forceNew) {
-              const nm = (rule.scriptName || '').trim();
-              if (nm) idx = arr.findIndex((x) => (x.scriptName || '').trim() === nm);
-            }
-            if (idx < 0) {
-              arr.push(rule);
-            } else {
-              rule.id = arr[idx].id || rule.id;
-              arr[idx] = rule;
-              replaced = true;
-            }
+            replaced = putRule(arr,rule,forceNew?'':state.editId,rxInitial,false);
           },
           w,
           true,
         );
         state.editId = rule.id;
+        rxInitial=clone(rule);
         state.name = rule.scriptName;
         renderControls();
-        toast(forceNew ? '已在本预设另存为新正则' : replaced ? '已覆盖更新本预设里的这条正则（未产生重复）' : '已新增到本预设正则列表');
+        toast(forceNew ? '已在本预设另存为新正则' : replaced ? '已更新选中的正则' : '已新增到本预设正则列表');
       }
     } catch (err) {
       warn(err);
@@ -1192,7 +1169,7 @@ export function regexStudio(w, deps) {
 
   if (deps.initialRule) {
     const saved = getSavedRules();
-    const target = saved.find((x) => x.id === deps.initialRule) || saved.find((x) => (x.scriptName || '').trim() === String(deps.initialRule).trim());
+    const target = saved.find((x) => x.id === deps.initialRule);
     if (target) {
       const idx = saved.indexOf(target);
       loadExistingRule(target.id || ('__idx:' + idx), idx);
@@ -1568,7 +1545,10 @@ export function statusStudio(w, deps) {
     return `<${tn}>\n${inner}\n</${tn}>`;
   }
 
-  function importRegexRuleObject(r) {
+  let stInitial=null;
+  function importRegexRuleObject(r,selected=false) {
+    st.editId=selected&&r?.id?r.id:'';
+    if($('#st-rule-group'))$('#st-rule-group').value='';
     if (!r || typeof r !== 'object') throw Error('规则格式无效');
     const tm = String(r.findRegex || '').match(/<([a-zA-Z_\u3400-\u9fff][\w\u3400-\u9fff:.-]*)/);
     if (tm) st.tagName = tm[1];
@@ -1582,6 +1562,7 @@ export function statusStudio(w, deps) {
     if (bgHex) st.bg = bgHex;
     if (fgHex) st.fg = fgHex;
     if (acHex) st.accent = acHex;
+    try{stInitial=selected?buildRule():null}catch{stInitial=null}
     renderUI();
     $('#st-sample').value = currentSampleText('auto');
     updatePreview();
@@ -1592,6 +1573,7 @@ export function statusStudio(w, deps) {
     if (!trimmed) throw Error('请先选择文件或粘贴内容');
     // Case 5: Raw HTML snippet (not JSON)
     if (trimmed.startsWith('<')) {
+      st.editId='';
       st.customHtml = trimmed;
       st.customHtmlMode = true;
       renderUI();
@@ -1602,7 +1584,7 @@ export function statusStudio(w, deps) {
     const obj = JSON.parse(trimmed);
     // Case 4: Jiaomo status scheme JSON
     if (obj?.type === 'jiaomo-status-scheme' && obj.data) {
-      Object.assign(st, clone(obj.data), { editId: st.editId });
+      Object.assign(st, clone(obj.data), { editId: '' });
       renderUI();
       $('#st-sample').value = currentSampleText('auto');
       updatePreview();
@@ -1939,7 +1921,7 @@ export function statusStudio(w, deps) {
             <button type="button" data-st="saveAsNew" id="st-save-new-btn" hidden>保留原条，在本预设另存一条</button>
             <button type="button" data-st="exportOne" title="把这一条状态栏正则下载成单独的 .json 文件">单条导出 .json 文件</button>
           </div>
-          <div class="lk-help">正则版只保存皮肤规则，<b>不改条目正文</b>；本预设下所有 AI 回复里的同名 <code>&lt;标签&gt;</code> 都会一起套用这套美化。</div>
+          <div class="lk-help">新增不会覆盖同名或同标签的规则。正则版只保存皮肤规则，<b>不改条目正文</b>；本预设下所有 AI 回复里的同名 <code>&lt;标签&gt;</code> 都会一起套用这套美化。</div>
 
           <details class="lk-fold lk-subfold">
             <summary><span>方式 B：写入版美化 / 同步内容到预设条目</span><small>精准替换或新建条目 ▾</small></summary>
@@ -2168,7 +2150,8 @@ export function statusStudio(w, deps) {
       const tidx = tog.dataset.stIdx != null ? +tog.dataset.stIdx : -1;
       transact('切换正则启用状态', (data) => {
         const arr = ensureRegexArray(data);
-        const r = (tid && !tid.startsWith('__idx:') ? arr.find((x) => x.id === tid) : null) || (tidx >= 0 ? arr[tidx] : null);
+        const r = arr.find((x) => x.id === tid);
+        if(!r)return toast('无法确认正则编号，已保留原开关。');
         if (r) r.disabled = !r.disabled;
       }, w, true);
       renderUI();
@@ -2182,7 +2165,7 @@ export function statusStudio(w, deps) {
       const found = (rid && !rid.startsWith('__idx:') ? saved.find((x) => x.id === rid) : null) || (ridx >= 0 ? saved[ridx] : null);
       if (found) {
         st.editId = found.id || '';
-        importRegexRuleObject(found);
+        importRegexRuleObject(found,true);
         toast(`已载入已有规则「${found.scriptName || '未命名'}」进行预览/编辑`);
       }
       return;
@@ -2471,30 +2454,16 @@ export function statusStudio(w, deps) {
           forceNew ? '在本预设另存状态栏正则' : '保存状态栏美化正则',
           (data) => {
             const arr = ensureRegexArray(data);
-            let idx = forceNew ? -1 : arr.findIndex((x) => x.id === rule.id);
-            if (idx < 0 && !forceNew) {
-              const nm = (rule.scriptName || '').trim();
-              if (nm) idx = arr.findIndex((x) => (x.scriptName || '').trim() === nm);
-            }
-            if (idx < 0 && !forceNew && tn) {
-              const tagRe = new RegExp('<' + escRegex(tn) + '(?:\\b|\\s|\\(|>)', 'i');
-              idx = arr.findIndex((x) => isBeautyRule(x) && tagRe.test(String(x.findRegex || '')));
-            }
-            if (idx < 0) {
-              arr.push(rule);
-            } else {
-              rule.id = arr[idx].id || rule.id;
-              arr[idx] = rule;
-              replaced = true;
-            }
+            replaced = putRule(arr,rule,forceNew?'':st.editId,stInitial,true);
           },
           w,
           true,
         );
         st.editId = rule.id;
+        stInitial=clone(rule);
         st.name = rule.scriptName;
         renderUI();
-        toast(forceNew ? '已在本预设另存为一条新的状态栏正则' : replaced ? '已覆盖替换本预设中同标签的状态栏正则（不会多出重复条）' : '已新增状态栏美化正则到本预设');
+        toast(forceNew ? '已在本预设另存为一条新的状态栏正则' : replaced ? '已更新选中的状态栏正则' : '已新增状态栏美化正则到本预设');
       }
     } catch (err) {
       warn(err);
@@ -2507,7 +2476,7 @@ export function statusStudio(w, deps) {
       st.editId = el.value;
       const found = getSavedRules().find((x) => x.id === st.editId);
       if (found) {
-        importRegexRuleObject(found);
+        importRegexRuleObject(found,true);
       } else {
         st.name = '';
         st.customHtmlMode = false;

@@ -991,7 +991,7 @@ export function computeToggleRules(w, id, turnedOn) {
   }
   return { enable: [...enable], disable: [...disable] };
 }
-function managed(data) {
+export function managed(data) {
   const arr = data.extensions?.tavern_helper?.scripts;
   if (!Array.isArray(arr)) return [];
   const result = [];
@@ -1088,7 +1088,7 @@ export function writeLook(data, look) {
       type: 'script',
       enabled: true,
       id: uid(),
-      name: '浮生录 · 条目美化',
+      name: '浮世录 · 条目美化',
       info: '仅当前预设生效。显示条目样式和公开说明，可在聊天框管理常用条目。无需安装校墨。',
       button: { enabled: false, buttons: [] },
       data: {},

@@ -1,5 +1,5 @@
 import {uid,clone,by,sorted,textOf} from './engine.js';
-import {packed,readLook,writeLook,carriesLook} from './design.js';
+import {packed,readLook,writeLook,carriesLook} from './design.js?v=1.4.31';
 const field='jiaomo_editor_notes';
 const norm=p=>textOf(p).replace(/\r\n?/g,'\n');
 export const levels=['底层原理','核心规定','叙事规范','结构与格式','仅作参考'];
