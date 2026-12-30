@@ -1,5 +1,5 @@
 import {uid,clone,by,sorted,textOf} from './engine.js';
-import {packed,readLook,writeLook,carriesLook} from './design.js?v=1.4.31';
+import {lookPrefix,packed,readLook,writeLook,carriesLook} from './design.js?v=1.4.32';
 const field='jiaomo_editor_notes';
 const norm=p=>textOf(p).replace(/\r\n?/g,'\n');
 export const levels=['底层原理','核心规定','叙事规范','结构与格式','仅作参考'];
@@ -109,7 +109,7 @@ export function withoutPresentation(raw){
  const helper=ext.tavern_helper;
  function clean(rows){
   if(!Array.isArray(rows))return rows;
-  return rows.filter(r=>!r?.content?.startsWith?.('// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ')).map(r=>{if(r?.type==='folder')r.scripts=clean(r.scripts);return r});
+  return rows.filter(r=>!lookPrefix(r?.content)).map(r=>{if(r?.type==='folder')r.scripts=clean(r.scripts);return r});
  }
  if(helper&&Array.isArray(helper.scripts)){
   helper.scripts=clean(helper.scripts);

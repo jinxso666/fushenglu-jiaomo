@@ -868,7 +868,7 @@ export function mountLook(config, previewRoot) {
   return dispose;
 }
 
-const marker = '// Fushenglu.Jiaomo.PromptLook.v1\nconst jmLook = ';
+const marker = '// Fushilu.Jiaomo.PromptLook.v1\nconst jmLook = ';
 const sections = {
   style: ['alias', 'icon', 'iconImg', 'bold', 'italic', 'glow', 'font', 'size', 'frame', 'orn', 'fg', 'bg', 'divider', 'bgAlpha', 'textAlpha', 'heading', 'hStyle', 'hAlign'],
   group: ['group', 'fold', 'tint', 'gBg', 'gStyle', 'gAlign', 'gHead'],
@@ -991,6 +991,12 @@ export function computeToggleRules(w, id, turnedOn) {
   }
   return { enable: [...enable], disable: [...disable] };
 }
+// 仅用于读取旧版预设中的校墨美化标记。
+const legacyMarker = marker.replace('Fushilu.', 'Fushenglu.');
+export function lookPrefix(content) {
+  if (typeof content !== 'string') return '';
+  return content.startsWith(marker) ? marker : content.startsWith(legacyMarker) ? legacyMarker : '';
+}
 export function managed(data) {
   const arr = data.extensions?.tavern_helper?.scripts;
   if (!Array.isArray(arr)) return [];
@@ -998,7 +1004,7 @@ export function managed(data) {
   function scan(list) {
     for (const s of list) {
       if (s?.type === 'folder' && Array.isArray(s.scripts)) scan(s.scripts);
-      else if (s?.type === 'script' && typeof s.content === 'string' && s.content.startsWith(marker))
+      else if (s?.type === 'script' && typeof s.content === 'string' && lookPrefix(s.content))
         result.push({ list, s });
     }
   }
@@ -1010,7 +1016,7 @@ export function packed(data) {
   const s = managed(data)[0]?.s;
   if (!s) return null;
   try {
-    const value = JSON.parse(s.content.slice(marker.length).split('\n', 1)[0].replace(/;$/, ''));
+    const value = JSON.parse(s.content.slice(lookPrefix(s.content).length).split('\n', 1)[0].replace(/;$/, ''));
     if (Array.isArray(value.rows)) return value;
   } catch {}
   throw Error('内嵌美化配置无法读取，已保留原脚本。');

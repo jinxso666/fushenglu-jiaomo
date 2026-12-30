@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.31';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.31';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.31';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.33';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.33';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.33';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.31') +
+  url('style.css?v=1.4.33') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -102,6 +102,8 @@ let db,
   writeFailed = false;
 let selected = new Set(),
   lastPick,
+  pairSelected = new Set(),
+  lastPairPick = '',
   filter = '',
   onlyDiff = false,
   onlyUnused = false,
@@ -303,12 +305,17 @@ function chooseFile(fn, multiple = false) {
   };
   el.click();
 }
-function copy(s) {
+function copy(s, okMsg = '已复制') {
   if (!s) return toast('没有可复制的内容');
   navigator.clipboard
     ?.writeText(s)
-    .then(() => toast('已复制'))
+    .then(() => toast(okMsg))
     .catch(() => pop('复制文字', area('copytext', s))) || pop('复制文字', area('copytext', s));
+}
+function formatCopyBundle(items) {
+  return items
+    .map(({ name, text }) => '【' + (name || '未命名条目') + '】\n' + (text || ''))
+    .join('\n\n────────────────\n\n');
 }
 function presets() {
   const t = manager()?.getPresetList?.();
@@ -1621,6 +1628,7 @@ function batchStrip() {
     button('none', '清空', 'plain') +
     button('unused', '移出', 'plain', '', '仅移出当前顺序组，保留条目') +
     '</div><div class="bar wrap">' +
+    button('copySelected', '复制内容', 'soft', '', '将已选条目的标题与正文一键复制到剪贴板') +
     button('enable', '启用') +
     button('disable', '禁用') +button('hideMulti','酒馆隐藏 / 恢复')+
     button('duplicate', '复制到…') +
@@ -3169,7 +3177,7 @@ function review() {
     side,
     name,
     desc,
-  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && d && w.right.id ? button('unmatchRight', '× 解除此条', 'plain', '', '仅取消当前这一条的配对（不影响整份修改稿）') : side === 'b' && !d && w.right.text != null ? button('clearRight', '× 关闭粘贴稿', 'plain', '', '关闭并清空当前粘贴的临时文字') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && d && w.right.id ? button('unmatchRight', '× 解除此条', 'plain', '', '仅取消当前这一条的配对（不影响整份修改稿）') : side === 'b' && !d && w.right.text != null ? button('clearRight', '× 关闭粘贴稿', 'plain', '', '关闭并清空当前粘贴的临时文字') : ''}${button('copyPane', '复制', 'plain', side, side === 'a' ? '复制原文整条正文' : '复制修改稿整条正文')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   if (!d && r.missing) {
     $('main').innerHTML =
@@ -4416,7 +4424,7 @@ function comparisonSidebar(top = 0) {
     '">' +
     cmpFilters(d) +
     totals(d) +
-    '</div><div id="list"></div><div class="bar sfoot">' +
+    '</div><div id="list"></div><div id="pairBatchBar" hidden></div><div class="bar sfoot">' +
     button('pairStep', '↑ 上一条', 'plain', '-1') +
     button('sidebarNextAudit', '下个未审', 'soft') +
     button('pairStep', '下一条 ↓', 'plain', '1') +
@@ -4424,22 +4432,64 @@ function comparisonSidebar(top = 0) {
   pairSideList();
   $('#list').scrollTop = top;
 }
+function pairBatchStrip() {
+  const bar = $('#pairBatchBar');
+  if (!bar) return;
+  const d = doc(w.right.key);
+  if (!d) {
+    pairSelected.clear();
+    lastPairPick = '';
+    bar.hidden = true;
+    return;
+  }
+  const valid = new Set(pairRows(d).map(pairKey));
+  for (const k of [...pairSelected]) if (!valid.has(k)) pairSelected.delete(k);
+  bar.hidden = !pairSelected.size;
+  if (!pairSelected.size) return;
+  bar.innerHTML =
+    '<div class="bar wrap"><b>已选 ' +
+    pairSelected.size +
+    ' 条</b><i></i>' +
+    button('copyPairSelected', '一键复制', 'primary', '', '将已选条目的标题与正文合并复制到剪贴板') +
+    button('pairSelectAll', '全选', 'plain', '', '选中当前列表全部条目') +
+    button('pairSelectNone', '清空', 'plain') +
+    '</div>';
+}
+function pickPair(key, shift) {
+  const keys = all('#list .pair-side').map((el) => el.dataset.k);
+  if (shift && lastPairPick && keys.includes(lastPairPick) && keys.includes(key)) {
+    const a = keys.indexOf(lastPairPick),
+      b = keys.indexOf(key);
+    for (const v of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) pairSelected.add(v);
+  } else if (pairSelected.has(key)) {
+    pairSelected.delete(key);
+  } else {
+    pairSelected.add(key);
+  }
+  lastPairPick = key;
+  const top = $('#list')?.scrollTop || 0;
+  pairSideList();
+  if ($('#list')) $('#list').scrollTop = top;
+}
 function pairSideList() {
   const d = doc(w.right.key);
   if (!d || !$('#list')) return;
   $('#list').innerHTML =
     filteredPairs(d)
-      .map(
-        (r) =>
+      .map((r) => {
+        const pk = pairKey(r);
+        const isCur = (r.p && r.p.identifier === w.id && !rightOnlyId) || (!r.p && r.q?.identifier === rightOnlyId);
+        const isSel = pairSelected.has(pk);
+        return (
           '<button class="pair-side ' +
-          ((r.p && r.p.identifier === w.id && !rightOnlyId) || (!r.p && r.q?.identifier === rightOnlyId)
-            ? 'current'
-            : '') +
+          (isCur ? 'current ' : '') +
+          (isSel ? 'chosen' : '') +
           '" data-act="pairGo" data-k="' +
-          esc(pairKey(r)) +
+          esc(pk) +
           '" title="' +
-          esc((r.p?.name || '—') + ' / ' + (r.q?.name || '—')) +
+          esc((r.p?.name || '—') + ' / ' + (r.q?.name || '—') + ' · Ctrl/⌘ 多选复制，Shift 连选') +
           '"><span>' +
+          (isSel ? '✓ ' : '') +
           esc(
             (r.i >= 0 ? r.i + 1 : '—') +
               ' · ' +
@@ -4449,9 +4499,11 @@ function pairSideList() {
           '</span><small>' +
           esc(r.progress.text) +
           (r.how === '相似正文' ? ' · 相似' : '') +
-          '</small></button>',
-      )
+          '</small></button>'
+        );
+      })
       .join('') || note('没有符合条件的条目，可切换全部。');
+  pairBatchStrip();
 }
 function pairList() {
   return selectCompare();
@@ -4508,7 +4560,9 @@ function previewExclusive() {
     sel('matchLeft', [['', '选择原条目对比…'], ...ids(w)], '') +
     '</div><div class="difftext">' +
     note('没有自动匹配的条目。可在上方选择想要融合的原条目。') +
-    '</div></div><div class="pane"><div class="bar"><b>修改稿</b></div><div class="difftext">' +
+    '</div></div><div class="pane"><div class="bar"><b>修改稿</b><i></i>' +
+    button('copyExclusive', '复制整条', 'plain', '', '复制修改稿整条正文') +
+    '</div><div class="difftext">' +
     esc(textOf(p)) +
     '</div></div></div>';
 }
@@ -7417,7 +7471,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.31',
+    '设置 · 浮世录·校墨 1.4.33',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7809,7 +7863,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.31</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.33</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8131,7 +8185,7 @@ async function act(a, k, e) {
     ].includes(a)
   )
     return openDialog();
-  if (!['pick', 'select', 'dismiss', 'submit'].includes(a)) finish();
+  if (!['pick', 'select', 'dismiss', 'submit', 'copyExclusive', 'copyPane', 'copyPairSelected', 'copySelected', 'pairSelectAll', 'pairSelectNone'].includes(a)) finish();
   let st = w ? state() : null,
     h = view.h,
     r = () => historyRows.find((r) => r.id === k),
@@ -8139,7 +8193,6 @@ async function act(a, k, e) {
   if (
     [
       'params',
-      'pairGo',
       'pairStep',
       'nextAudit',
       'sidebarNextAudit',
@@ -8152,6 +8205,7 @@ async function act(a, k, e) {
       'compare',
     ].includes(a) ||
     (a === 'tab' && (+k !== tab || (tab === 1 && !compareOverview))) ||
+    (a === 'pairGo' && !((e?.ctrlKey || e?.metaKey || e?.shiftKey) && e.target?.closest('.pair-side'))) ||
     (a === 'select' && k !== w.id && !multiMode && !e.ctrlKey && !e.metaKey && !e.shiftKey)
   )
     notePage();
@@ -8280,6 +8334,8 @@ async function act(a, k, e) {
       if (w.right.forId && w.pasteDrafts) delete w.pasteDrafts[w.right.forId];
       w.right = {};
       rightOnlyId = '';
+      pairSelected.clear();
+      lastPairPick = '';
       compareOverview = false;
       readSide = '';
       inFocus = false;
@@ -8814,7 +8870,60 @@ async function act(a, k, e) {
       keepInView($('.pair-side.current'));
       return;
     }
+    case 'copyExclusive': {
+      const p = by(doc(w.right.key)?.data, rightOnlyId);
+      return copy(textOf(p), '已复制整条正文');
+    }
+    case 'copyPane': {
+      const text = k === 'a' ? (view.a ?? textOf(pNow())) : (view.b ?? '');
+      return copy(text, k === 'a' ? '已复制原文' : '已复制修改稿');
+    }
+    case 'copySelected': {
+      const arr = chosen();
+      if (!arr.length) return toast('请先选择条目');
+      const items = arr.map((p) => ({ name: p.name || p.identifier || '未命名条目', text: textOf(p) }));
+      return copy(formatCopyBundle(items), '已复制 ' + items.length + ' 条内容');
+    }
+    case 'copyPairSelected': {
+      const d = doc(w.right.key);
+      if (!d || !pairSelected.size) return toast('请先用 Ctrl + 点击选择条目');
+      const seen = new Set();
+      const pickedRows = [];
+      for (const r of [...filteredPairs(d), ...pairRows(d)]) {
+        const pk = pairKey(r);
+        if (pairSelected.has(pk) && !seen.has(pk)) {
+          seen.add(pk);
+          pickedRows.push(r);
+        }
+      }
+      if (!pickedRows.length) return toast('没有可复制的已选条目');
+      const items = pickedRows.map((r) => {
+        const src = r.q || r.p;
+        return { name: src?.name || src?.identifier || '未命名条目', text: textOf(src) };
+      });
+      return copy(formatCopyBundle(items), '已复制 ' + items.length + ' 条内容');
+    }
+    case 'pairSelectAll': {
+      const d = doc(w.right.key);
+      if (!d) return;
+      for (const r of filteredPairs(d)) pairSelected.add(pairKey(r));
+      const top = $('#list')?.scrollTop || 0;
+      pairSideList();
+      if ($('#list')) $('#list').scrollTop = top;
+      return;
+    }
+    case 'pairSelectNone': {
+      pairSelected.clear();
+      lastPairPick = '';
+      const top = $('#list')?.scrollTop || 0;
+      pairSideList();
+      if ($('#list')) $('#list').scrollTop = top;
+      return;
+    }
     case 'pairGo': {
+      if ((e?.ctrlKey || e?.metaKey || e?.shiftKey) && e.target?.closest('.pair-side')) {
+        return pickPair(k, e.shiftKey);
+      }
       const [id, j] = JSON.parse(k);
       return choosePair(id, j);
     }
