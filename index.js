@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.36';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.36';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.36';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.37';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.37';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.37';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.36') +
+  url('style.css?v=1.4.37') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -7477,7 +7477,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.36',
+    '设置 · 浮世录·校墨 1.4.37',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7869,7 +7869,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.36</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.37</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -9723,7 +9723,7 @@ function upgradeLiveQuickToggle() {
     if (!cur || !carriesLook(cur) || managed(cur)[0]?.s.enabled===false) return;
     const hasStyle = !!document.querySelector('style.jm120-style');
     const oldPop = document.querySelector('.jm120-pop');
-    if (!hasStyle || document.__jm120RuleVersion !== '1.4.36' || (oldPop && !oldPop.querySelector('.jm120-ico'))) {
+    if (!hasStyle || document.__jm120RuleVersion !== '1.4.37' || (oldPop && !oldPop.querySelector('.jm120-ico'))) {
       mountLook(packed(cur));
     }
   } catch {}
@@ -9734,7 +9734,7 @@ function mount() {
   setTimeout(upgradeLiveQuickToggle, 8000);
   if (!window.__jm120UpgradeGuard) {
     window.__jm120UpgradeGuard = setInterval(() => {
-      if (document.__jm120RuleVersion && document.__jm120RuleVersion !== '1.4.36') upgradeLiveQuickToggle();
+      if (document.__jm120RuleVersion && document.__jm120RuleVersion !== '1.4.37') upgradeLiveQuickToggle();
     }, 3000);
   }
   if (!root.isConnected) document.body.append(root);

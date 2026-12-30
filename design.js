@@ -104,7 +104,7 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list li.jm120-sep.jm120-hs-ribbon [data-pm-name]{width:100%!important;max-width:100%!important;padding:.24em .8em!important;border-radius:6px!important;border-left:3px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 75%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 16%,transparent) 0%,transparent 92%)!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-hs-underline::before,#completion_prompt_manager_list li.jm120-sep.jm120-hs-underline::after{display:none!important}
     #completion_prompt_manager_list li.jm120-sep.jm120-hs-underline [data-pm-name]{width:100%!important;max-width:100%!important;padding:.18em .2em .32em!important;border-bottom:1.5px solid color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,currentColor)) 38%,transparent)!important;font-size:1.06em!important}
-    #completion_prompt_manager #completion_prompt_manager_list .jm120-label,#completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier] .jm120-label,#completion_prompt_manager #completion_prompt_manager_list .jm120-label,#completion_prompt_manager_list .jm120-label{color:color-mix(in srgb,var(--jm120-fg,currentColor) 86%,currentColor)!important;font-weight:var(--jm120-weight,inherit)!important;font-family:var(--jm120-font,inherit)!important;font-size:var(--jm120-size,inherit)!important;font-style:var(--jm120-italic,normal)!important;text-shadow:var(--jm120-glow,none)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg{background:transparent!important;border-radius:4px!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) calc(72% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important}
     #completion_prompt_manager_list[data-jm-style="minimal"] .jm120-bg:hover{background:color-mix(in srgb,currentColor 5%,transparent)!important}
     #completion_prompt_manager_list[data-jm-style="ink"] .jm120-bg{border-radius:3px!important;border:1px solid color-mix(in srgb,var(--jm120-bg) calc(28% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;border-left:2.5px solid color-mix(in srgb,var(--jm120-bg) calc(62% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg) calc(12% * var(--jm120-row-bga,var(--jm120-bga,1))),transparent) 0%,transparent 90%)!important;letter-spacing:.03em}
@@ -256,8 +256,8 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-f-ribbon,#completion_prompt_manager_list[data-jm-style] li[data-pm-identifier].jm120-f-ribbon,#completion_prompt_manager_list li.jm120-f-ribbon{border-radius:4px 12px 12px 4px!important;border-left:4px solid color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 82%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--jm120-bg,var(--jm120-fg,currentColor)) 14%,transparent) 0%,transparent 92%)!important}
     #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier].jm120-sep[class*="jm120-f-"],#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]{padding:.34em .75em!important}
     #completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after{display:none!important}
-    #completion_prompt_manager #completion_prompt_manager_list .jm120-orn::before,#completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l);opacity:.65;margin-right:.28em;font-weight:400}
-    #completion_prompt_manager #completion_prompt_manager_list .jm120-orn::after,#completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r);opacity:.65;margin-left:.28em;font-weight:400}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier] .jm120-orn::before,#completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l)!important;opacity:.72!important;margin-right:.28em!important;font-weight:400!important}
+    #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier] .jm120-orn::after,#completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r)!important;opacity:.72!important;margin-left:.28em!important;font-weight:400!important}
     #completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager_list[data-jm-layout] li.jm120-hide{display:none!important}
     
   `,
@@ -311,6 +311,7 @@ export function mountLook(config, previewRoot) {
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
+      list.dataset.jmVer = '1.4.37';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -342,9 +343,9 @@ export function mountLook(config, previewRoot) {
     const rows = list ? [...list.querySelectorAll('li[data-pm-identifier]:not(.ui-sortable-helper):not(.ui-sortable-placeholder)')] : [];
     const get = (li) => items.get(li.dataset.pmIdentifier) || {};
     const fontMap = {
-      serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
-      kai: '"Kaiti SC","STKaiti","KaiTi","FangSong",serif',
-      sans: '"PingFang SC","Noto Sans SC",system-ui,sans-serif',
+      serif: '"Source Han Serif SC","Noto Serif SC","Songti SC","STSong","SimSun","NSimSun","FangSong",Georgia,serif',
+      kai: '"Kaiti SC","STKaiti","KaiTi","SimKai","FangSong",serif',
+      sans: '"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif',
       mono: 'ui-monospace,"JetBrains Mono",Consolas,monospace',
     };
     const sizeMap = { sm: '.88em', lg: '1.08em', xl: '1.16em' };
@@ -403,14 +404,24 @@ export function mountLook(config, previewRoot) {
     let previous = null, prevMenuGroup = null;
     for (const li of rows) {
       const r = get(li);
+      const isIconEl = (el) =>
+        el.classList.contains('fa-solid') ||
+        el.classList.contains('fa-regular') ||
+        el.classList.contains('fa-brands') ||
+        el.classList.contains('jm120-garr') ||
+        el.classList.contains('jm120-gcnt') ||
+        el.classList.contains('jm120-left-ico');
       const title = li.querySelector('[data-pm-name]') || li.querySelector('.completion_prompt_manager_prompt_name');
       const label = !title ? null : (
         title.matches?.('a.prompt-manager-inspect-action,span.prompt-manager-inspect-action,a') ? title :
-        title.querySelector('a.prompt-manager-inspect-action,span.prompt-manager-inspect-action,a,span[title]') ||
-        [...title.children].find((el) => !el.classList.contains('fa-solid') && !el.classList.contains('fa-regular') && !el.classList.contains('fa-brands') && !el.classList.contains('jm120-garr') && !el.classList.contains('jm120-gcnt') && !el.classList.contains('jm120-left-ico') && (el.textContent || '').trim()) ||
+        title.querySelector('a.prompt-manager-inspect-action') ||
+        title.querySelector('span.prompt-manager-inspect-action') ||
+        [...title.querySelectorAll('a')].find((el) => !isIconEl(el)) ||
+        [...title.querySelectorAll('span[title]')].find((el) => !isIconEl(el)) ||
+        [...title.children].find((el) => !isIconEl(el) && (el.textContent || '').trim()) ||
         title
       );
-      const name = label?.textContent || title?.dataset.pmName || li.dataset.pmIdentifier;
+      const name = (label?.dataset?.jmOrigName) || (label !== title ? label?.textContent : '') || title?.dataset?.pmName || label?.textContent || li.dataset.pmIdentifier;
       if(menu && !r.hidden){
         const id=li.dataset.pmIdentifier;
         const toggle=li.querySelector('.prompt-manager-toggle-action');
@@ -573,15 +584,22 @@ export function mountLook(config, previewRoot) {
       if (typeof r.bgAlpha === 'number' && r.bgAlpha < 1) { add(li, 'bga'); prop('row-bga', String(r.bgAlpha)); }
       if (typeof r.textAlpha === 'number' && r.textAlpha < 1) { add(li, 'txta'); prop('row-txta', String(r.textAlpha)); }
       if (label) {
-
+        const setL = (k, v) => {
+          label.style.setProperty(k, v, 'important');
+          clean.push(() => label.style.removeProperty(k));
+        };
         if (r.fg || r.bold || r.italic || r.glow || r.font || r.size) {
           add(label, 'label');
-          if (r.fg) prop('fg', r.fg);
-          if (r.bold) prop('weight', '700');
-          if (r.italic) prop('italic', 'italic');
-          if (r.glow) prop('glow', '0 0 8px color-mix(in srgb,' + (r.fg || r.bg || 'currentColor') + ' 55%,transparent)');
-          if (r.font && fontMap[r.font]) prop('font', fontMap[r.font]);
-          if (r.size && sizeMap[r.size]) prop('size', sizeMap[r.size]);
+          if (r.fg) { prop('fg', r.fg); setL('color', r.fg); }
+          if (r.bold) { prop('weight', '700'); setL('font-weight', '700'); }
+          if (r.italic) { prop('italic', 'italic'); setL('font-style', 'italic'); }
+          if (r.glow) {
+            const gw = '0 0 8px color-mix(in srgb,' + (r.fg || r.bg || 'currentColor') + ' 55%,transparent)';
+            prop('glow', gw);
+            setL('text-shadow', gw);
+          }
+          if (r.font && fontMap[r.font]) { prop('font', fontMap[r.font]); setL('font-family', fontMap[r.font]); }
+          if (r.size && sizeMap[r.size]) { prop('size', sizeMap[r.size]); setL('font-size', sizeMap[r.size]); }
         }
 
         if (r.orn && ornMap[r.orn]) {
@@ -592,18 +610,41 @@ export function mountLook(config, previewRoot) {
         }
         if (r.iconImg || r.icon || r.alias) {
           const text = (!r.iconImg && r.icon ? r.icon + '  ' : '') + (r.alias || name);
-          label.textContent = text;
-          if (r.iconImg) {
-            const img = doc.createElement('img');
-            img.className = 'jm120-ico';
-            img.src = r.iconImg;
-            img.alt = '';
-            label.prepend(img);
+          if (label !== title) {
+            if (!label.dataset.jmOrigName) label.dataset.jmOrigName = name;
+            label.textContent = text;
+            if (r.iconImg) {
+              const img = doc.createElement('img');
+              img.className = 'jm120-ico';
+              img.src = r.iconImg;
+              img.alt = '';
+              label.prepend(img);
+            }
+            clean.push(() => {
+              label.querySelector('.jm120-ico')?.remove();
+              const orig = label.dataset.jmOrigName || name;
+              if (label.textContent === text) label.textContent = orig;
+              delete label.dataset.jmOrigName;
+            });
+          } else {
+            const tNode = [...label.childNodes].find((n) => n.nodeType === 3 && (n.textContent || '').trim());
+            if (tNode) {
+              const origText = tNode.textContent;
+              tNode.textContent = text;
+              let img = null;
+              if (r.iconImg) {
+                img = doc.createElement('img');
+                img.className = 'jm120-ico';
+                img.src = r.iconImg;
+                img.alt = '';
+                tNode.before(img);
+              }
+              clean.push(() => {
+                img?.remove();
+                if (tNode.textContent === text) tNode.textContent = origText;
+              });
+            }
           }
-          clean.push(() => {
-            label.querySelector('.jm120-ico')?.remove();
-            if (label.textContent === text) label.textContent = name;
-          });
         }
       }
       if (r.note) li.append(owned(node('small', 'jm120-note', r.note)));
@@ -664,7 +705,7 @@ export function mountLook(config, previewRoot) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.36';
+    root.__jm120RuleVersion = '1.4.37';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -738,7 +779,7 @@ export function mountLook(config, previewRoot) {
   function findToggle(id) {
     const list = root.querySelector('#completion_prompt_manager_list');
     const li = list && [...list.querySelectorAll('li[data-pm-identifier]')].find(el => el.dataset.pmIdentifier === id);
-    return li?.querySelector('.prompt-manager-toggle-action') || null;
+    return li?.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle') || null;
   }
   function toggleState(tgl) {
     if (!tgl) return null;
@@ -784,7 +825,7 @@ export function mountLook(config, previewRoot) {
       if (isOn === wantOn) return true;
       if (isOn === null) return false;
       internalClick = true;
-      try { tgl.click(); } finally { internalClick = false; }
+      try { if (attempt === 0) tgl.click(); else tgl.dispatchEvent(new (doc.defaultView?.MouseEvent || MouseEvent)('click', { bubbles: true, cancelable: true, view: doc.defaultView || undefined })); } finally { internalClick = false; }
       if (await waitToggle(targetId, wantOn, attempt < 2 ? 18 : 45)) return true;
     }
     if (!dead) {
@@ -895,7 +936,7 @@ export function mountLook(config, previewRoot) {
   }
   const onToggleClick = (e) => {
     if (dead || internalClick || (previewRoot && syncing)) return;
-    const tgl = e.target?.closest?.('.prompt-manager-toggle-action');
+    const tgl = e.target?.closest?.('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle');
     if (!tgl) return;
     const li = tgl.closest('li[data-pm-identifier]');
     if (!li || !root.querySelector('#completion_prompt_manager_list')?.contains(li)) return;
