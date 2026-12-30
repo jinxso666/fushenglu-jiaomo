@@ -163,6 +163,8 @@ export function mountLook(config, previewRoot) {
     #completion_prompt_manager_list .prompt_manager_prompt_controls,#completion_prompt_manager_list .completion_prompt_manager_prompt_controls{display:inline-flex!important;align-items:center!important;gap:6px!important}
     #completion_prompt_manager_list li .fa-solid,#completion_prompt_manager_list li .fa-regular{transition:opacity .16s ease,color .16s ease,transform .14s ease,filter .16s ease}
     #completion_prompt_manager_list li .prompt-manager-toggle-action{font-size:1.05em!important;cursor:pointer}
+    #completion_prompt_manager_list li .jm120-c-ctrl{position:relative!important;z-index:2!important;pointer-events:auto!important}
+    #completion_prompt_manager_list li .prompt-manager-toggle-action{position:relative!important;z-index:3!important;pointer-events:auto!important;touch-action:manipulation}
     #completion_prompt_manager_list li .prompt-manager-toggle-action.fa-toggle-on{color:color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,#78b8a0)) 92%,#fff)!important;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--jm120-fg,var(--jm120-bg,#78b8a0)) 45%,transparent))!important;opacity:.95!important}
     #completion_prompt_manager_list li .prompt-manager-toggle-action.fa-toggle-off{color:color-mix(in srgb,var(--jm120-fg,currentColor) 45%,transparent)!important;opacity:.38!important}
     #completion_prompt_manager_list li:hover .prompt-manager-toggle-action.fa-toggle-off{opacity:.72!important}
@@ -269,6 +271,7 @@ export function mountLook(config, previewRoot) {
     dead = false,
     syncing = false;
   let clean = [],detachMenu,detachRules;
+  let nativeQueue = Promise.resolve(), internalClick = false;
   const undo = () => {
     for (const fn of clean) fn();
     clean = [];
@@ -422,8 +425,8 @@ export function mountLook(config, previewRoot) {
           }
           const on = toggle.classList.contains('fa-toggle-on');
           const b = btn('jm120-mitem', '', () => {
-            if (!previewRoot && li.isConnected) {
-              toggle.click();
+            if (!previewRoot) {
+              findToggle(id)?.click();
               setTimeout(() => draw(), 110);
             }
           });
@@ -481,7 +484,7 @@ export function mountLook(config, previewRoot) {
         title.prepend(arr);
         title.append(cnt);
         const onFoldClick = (ev) => {
-          if (ev.target.closest?.('.prompt-manager-edit-action,.prompt-manager-detach-action,.fa-ellipsis,.fa-pencil,.drag-handle,.jm120-c-drag,.fa-bars')) return;
+          if (ev.target.closest?.('.prompt-manager-toggle-action,.prompt-manager-edit-action,.prompt-manager-detach-action,.fa-ellipsis,.fa-pencil,.drag-handle,.jm120-c-drag,.fa-bars')) return;
           if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
           ev.preventDefault();
           ev.stopPropagation();
@@ -491,8 +494,8 @@ export function mountLook(config, previewRoot) {
           persistFolds(boundGrp.group, nowClosed);
           draw();
         };
-        li.addEventListener('click', onFoldClick, true);
-        clean.push(() => li.removeEventListener('click', onFoldClick, true));
+        title.addEventListener('click', onFoldClick, true);
+        clean.push(() => title.removeEventListener('click', onFoldClick, true));
       }
       if (r.group && r.group !== previous && !(r.gHead && headGroups.has(r.gHead))) {
         const closed = folds.has(r.group);
@@ -645,7 +648,7 @@ export function mountLook(config, previewRoot) {
     undo();
     css.remove();
     detachMenu?.();detachRules?.();pop?.remove();
-    if (root.__jm120Dispose === dispose) delete root.__jm120Dispose;
+    if (root.__jm120Dispose === dispose) { delete root.__jm120Dispose; delete root.__jm120RuleVersion; }
   }
   if (!previewRoot) {
     root.__jm120Dispose?.();
@@ -653,6 +656,7 @@ export function mountLook(config, previewRoot) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
+    root.__jm120RuleVersion = '1.4.33';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -723,29 +727,57 @@ export function mountLook(config, previewRoot) {
     if(host)pop.classList.add('jm120-chat');
     (previewRoot||host||doc.body).append(pop);
   }
-  function setToggleState(targetId, wantOn) {
+  function findToggle(id) {
     const list = root.querySelector('#completion_prompt_manager_list');
-    if (!list) return;
-    const li = [...list.querySelectorAll('li[data-pm-identifier]')].find((el) => el.dataset.pmIdentifier === targetId);
-    const tgl = li?.querySelector('.prompt-manager-toggle-action');
-    if (!tgl) return;
-    const isOn = tgl.classList.contains('fa-toggle-on');
-    if (isOn === wantOn) return;
+    const li = list && [...list.querySelectorAll('li[data-pm-identifier]')].find(el => el.dataset.pmIdentifier === id);
+    return li?.querySelector('.prompt-manager-toggle-action') || null;
+  }
+  function toggleState(tgl) {
+    if (!tgl) return null;
+    if (tgl.matches('input[type=checkbox]')) return tgl.checked;
+    if (tgl.classList.contains('fa-toggle-on')) return true;
+    if (tgl.classList.contains('fa-toggle-off')) return false;
+    const pressed = tgl.getAttribute('aria-pressed') ?? tgl.getAttribute('aria-checked');
+    return pressed === 'true' ? true : pressed === 'false' ? false : null;
+  }
+  async function waitToggle(id, wantOn) {
+    // ST may replace the entire prompt list after each native click. Wait for
+    // the actual rendered state, not a fixed 25ms assumption or a stale node.
+    for (let n = 0; n < 75 && !dead; n++) {
+      if (toggleState(findToggle(id)) === wantOn) {
+        await new Promise(resolve => setTimeout(resolve, 35));
+        if (!dead && toggleState(findToggle(id)) === wantOn) return true;
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    return false;
+  }
+  async function setToggleState(targetId, wantOn) {
+    if (dead) return false;
+    const tgl = findToggle(targetId);
+    const isOn = toggleState(tgl);
+    if (isOn === null || isOn === wantOn) return false;
     if (previewRoot) {
       tgl.classList.toggle('fa-toggle-on', wantOn);
       tgl.classList.toggle('fa-toggle-off', !wantOn);
       tgl.textContent = wantOn ? '●' : '○';
+      const li = tgl.closest('li');
       li.classList.add('jm120-flash');
       setTimeout(() => li.classList.remove('jm120-flash'), 650);
       return true;
-    } else {
-      tgl.click();
-      return true;
     }
+    internalClick = true;
+    try { tgl.click(); } finally { internalClick = false; }
+    const ok = await waitToggle(targetId, wantOn);
+    if (!ok && !dead) {
+      console.warn('[浮世录·校墨] 酒馆未确认联动开关：', targetId);
+      doc.defaultView?.toastr?.warning?.('部分条目联动未生效，请核对酒馆开关。');
+    }
+    return ok;
   }
   const listOf = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
-  function applySwitchRules(id, turnedOn) {
-    if (syncing) return;
+  async function applySwitchRules(id, turnedOn) {
+    if (dead || syncing) return;
     const r = items.get(id);
     const sceneMasters = config.rows.filter((x) => Array.isArray(x.scene) && x.scene.length > 0);
     const isSceneMaster = !!(r && Array.isArray(r.scene) && r.scene.length > 0);
@@ -761,7 +793,7 @@ export function mountLook(config, previewRoot) {
         if (turnedOn) {
           const keepSet = new Set([id, ...r.scene]);
           for (const sid of r.scene) {
-            if (sid !== id && setToggleState(sid, true)) synced.push(sid);
+            if (sid !== id && await setToggleState(sid, true)) synced.push(sid);
           }
           const list = root.querySelector('#completion_prompt_manager_list');
           const allLis = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
@@ -769,7 +801,7 @@ export function mountLook(config, previewRoot) {
             const oid = li.dataset.pmIdentifier;
             if (!oid || keepSet.has(oid)) continue;
             if (li.classList.contains('jm120-sep') && !li.classList.contains('jm120-scene')) continue;
-            if (setToggleState(oid, false)) disabled.push(oid);
+            if (await setToggleState(oid, false)) disabled.push(oid);
           }
         }
       } else {
@@ -790,7 +822,7 @@ export function mountLook(config, previewRoot) {
           }
           const sameSync = [...syncSet].filter((x) => x !== id);
           for (const sid of sameSync) {
-            if (setToggleState(sid, turnedOn)) synced.push(sid);
+            if (await setToggleState(sid, turnedOn)) synced.push(sid);
           }
         }
         if (turnedOn) {
@@ -824,14 +856,14 @@ export function mountLook(config, previewRoot) {
             }
           }
           for (const did of toDisable) {
-            if (setToggleState(did, false)) disabled.push(did);
+            if (await setToggleState(did, false)) disabled.push(did);
           }
         }
         for (const m of sceneMasters) {
           if (m.id === id) continue;
           const inScene = m.scene.includes(id);
           if ((turnedOn && !inScene) || (!turnedOn && inScene)) {
-            if (setToggleState(m.id, false)) disabled.push(m.id);
+            if (await setToggleState(m.id, false)) disabled.push(m.id);
           }
         }
       }
@@ -839,17 +871,19 @@ export function mountLook(config, previewRoot) {
         config.onRuleTrigger({ id, turnedOn, synced, disabled });
       }
     } finally {
-      setTimeout(() => { syncing = false; }, 60);
+      syncing = false;
     }
   }
   const onToggleClick = (e) => {
-    if (syncing) return;
+    if (dead || internalClick || (previewRoot && syncing)) return;
     const tgl = e.target?.closest?.('.prompt-manager-toggle-action');
     if (!tgl) return;
     const li = tgl.closest('li[data-pm-identifier]');
     if (!li || !root.querySelector('#completion_prompt_manager_list')?.contains(li)) return;
     const id = li.dataset.pmIdentifier;
-    const willBeOn = !tgl.classList.contains('fa-toggle-on');
+    const before = toggleState(tgl);
+    if (before === null) return;
+    const willBeOn = !before;
     if (previewRoot) {
       tgl.classList.toggle('fa-toggle-on', willBeOn);
       tgl.classList.toggle('fa-toggle-off', !willBeOn);
@@ -859,7 +893,15 @@ export function mountLook(config, previewRoot) {
       if (hasAnyScene || (r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) applySwitchRules(id, willBeOn);
       else if (typeof config.onRuleTrigger === 'function') config.onRuleTrigger({ id, turnedOn: willBeOn, synced: [], disabled: [] });
     } else {
-      setTimeout(() => applySwitchRules(id, willBeOn), 25);
+      // Let ST handle the initiating click first. Run rule actions serially
+      // against live controls and only after the initiating state is confirmed.
+      const r0 = items.get(id);
+      if (!config.rows.some(x => x.scene?.length) && !(r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) return;
+      const ready = waitToggle(id, willBeOn);
+      nativeQueue = nativeQueue.then(async () => {
+        if (await ready && !dead && toggleState(findToggle(id)) === willBeOn)
+          await applySwitchRules(id, willBeOn);
+      }).catch(err => console.warn('[浮世录·校墨] 条目联动失败', err));
     }
   };
   root.addEventListener('click', onToggleClick, true);
@@ -1316,7 +1358,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         btnStyle: 'soft',
         rows: rows.map((r) => ({ id: r.id })),
       };
-      if (applyAndSave) await applyAndSave(cleanLook);
+      if (applyAndSave) { if (await applyAndSave(cleanLook) === false) return; }
       else apply(cleanLook);
       toast('已一键还原为酒馆默认列表');
       $('.modal [data-act="dismiss"]')?.click();

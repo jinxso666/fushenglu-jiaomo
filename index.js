@@ -102,8 +102,6 @@ let db,
   writeFailed = false;
 let selected = new Set(),
   lastPick,
-  pairSelected = new Set(),
-  lastPairPick = '',
   filter = '',
   onlyDiff = false,
   onlyUnused = false,
@@ -305,17 +303,12 @@ function chooseFile(fn, multiple = false) {
   };
   el.click();
 }
-function copy(s, okMsg = '已复制') {
+function copy(s) {
   if (!s) return toast('没有可复制的内容');
   navigator.clipboard
     ?.writeText(s)
-    .then(() => toast(okMsg))
+    .then(() => toast('已复制'))
     .catch(() => pop('复制文字', area('copytext', s))) || pop('复制文字', area('copytext', s));
-}
-function formatCopyBundle(items) {
-  return items
-    .map(({ name, text }) => '【' + (name || '未命名条目') + '】\n' + (text || ''))
-    .join('\n\n────────────────\n\n');
 }
 function presets() {
   const t = manager()?.getPresetList?.();
@@ -965,7 +958,7 @@ function copyField(next,disk,key){
   if(Object.hasOwn(disk?.extensions||{},key)) Object.defineProperty(next.extensions??={},key,{value:clone(disk.extensions[key]),enumerable:true,configurable:true,writable:true});
   else if(next.extensions)delete next.extensions[key];
 }
-function checkLocalScripts(d,name,disk) {
+function checkLocalScripts(d,name,disk,lookOnly=false) {
   const local=livePreset(name);
   if(!local)return;
   const base=d.source===name&&d.disk;
@@ -973,11 +966,12 @@ function checkLocalScripts(d,name,disk) {
   const serverRx=regexOf(disk);
   if(!eq(rx,serverRx)&&!(base&&eq(rx,regexOf(base))&&rx.every(r=>r.id&&serverRx.some(row=>row.id===r.id))))
     throw Error('酒馆里的正则还没有同步到服务器。请先在酒馆保存正则，再重试。');
-  const h=helperOf(local);
-  if(eq(h,helperOf(disk)))return;
-  if(base&&eq(h,helperOf(base))){
+  const get=lookOnly?userScripts:helperOf;
+  const h=get(local);
+  if(eq(h,get(disk)))return;
+  if(base&&eq(h,get(base))){
     const current=scriptFiles(disk);
-    if(scriptFiles(local).every(({s})=>current.some(x=>x.s.id===s.id)))return;
+    if(scriptFiles(local).every(({s})=>(lookOnly&&managed(local).some(x=>x.s===s))||current.some(x=>x.s.id===s.id)))return;
   }
   throw Error('酒馆当前脚本与已保存版本不同，已停止覆盖。请先在酒馆确认脚本已保存，再重试。');
 }
@@ -1084,6 +1078,42 @@ async function verifyTarget(d,name,before){
   checkLocalScripts(d,name,latest);
 }
 
+// The "apply appearance" button writes only its own script (and an explicit
+// reorder). Do not publish a stale copy of the whole editor draft.
+function makeLookCandidate(d, snapshot, disk, look) {
+  const next=clone(disk);
+  const old=managed(next), desired=managed(snapshot);
+  if(old.length>1||desired.length>1)throw Error('存在多份条目美化脚本，请先保留一份。');
+  const incoming=desired[0]?.s, slot=old[0];
+  if(look.publish!==false && incoming){
+    const ids=new Set((disk.prompts||[]).map(p=>p.identifier));
+    const cfg=packed(snapshot);
+    for(const r of cfg.rows){
+      if(!ids.has(r.id)||[...(r.off||[]),...(r.scene||[])].some(id=>!ids.has(id)))
+        throw Error('目标预设缺少美化或联动涉及的条目。请先保存新增条目，或重新选取目标预设。');
+    }
+    if(slot){slot.s.content=incoming.content;slot.s.info=incoming.info;slot.s.enabled=true;}
+    else{
+      if(incoming.id&&scriptFiles(disk).some(x=>x.s.id===incoming.id))throw Error('美化脚本编号冲突，已停止保存。');
+      const helper=(next.extensions??={}).tavern_helper??={};
+      (helper.scripts??=[]).push({...clone(incoming),enabled:true});
+    }
+  }else if(slot)slot.list.splice(slot.list.indexOf(slot.s),1);
+  if(Array.isArray(look.newOrder)&&look.newOrder.length){
+    const source=snapshot.prompt_order?.[d.g];
+    const group=next.prompt_order?.find(g=>String(g.character_id)===String(source?.character_id));
+    if(!group||!Array.isArray(group.order))throw Error('目标顺序组已变化，请重新载入。');
+    const remaining=new Map(group.order.map(e=>[e.identifier,e]));
+    const arranged=[];
+    for(const id of look.newOrder){
+      if(!remaining.has(id))throw Error('目标顺序组缺少条目，请先保存新增条目。');
+      arranged.push(remaining.get(id));remaining.delete(id);
+    }
+    group.order=[...arranged,...remaining.values()];
+  }
+  if(!eq(userScripts(next),userScripts(disk)))throw Error('无法完整保留其他脚本，已停止保存。');
+  return next;
+}
 async function saveLookToST(look){
  saveLook(look, true);
  const pm = ctx()?.getPresetManager?.('openai');
@@ -1094,16 +1124,20 @@ async function saveLookToST(look){
    return;
  }
  try {
-   const d=w, snapshot=clone(d.data), candidate=clone(snapshot);
+   const d=w, snapshot=clone(d.data), previousDisk=d.disk&&clone(d.disk);
    const unchanged=()=>w===d&&eq(d.data,snapshot)&&(d.source||d.name||liveName()||'').trim()===targetName;
    const disk=(await serverList()).get(targetName);
    if(!disk)throw Error('未找到同名预设，美化已留在草稿中，请从保存页另存。');
    if(!unchanged())throw Error('草稿已变，已停止保存。');
-   const preserved=protectScripts(d,candidate,targetName,disk,look.publish===false);
-   protectRegex(d,candidate,targetName,disk,'look');
+   // Ignore differences in the managed look script here; genuinely unsaved
+   // external script/regex edits still block an unsafe whole-preset write.
+   checkLocalScripts(d,targetName,disk,true);
+   const candidate=makeLookCandidate(d,snapshot,disk,look);
    record(d,'覆盖前备份 · '+targetName,'auto',disk);
    await flush();
-   await verifyTarget(d,targetName,disk);
+   const latest=(await serverList()).get(targetName);
+   if(!latest||!eq(latest,disk))throw Error('保存期间目标预设有变，未覆盖。请重试。');
+   checkLocalScripts(d,targetName,latest,true);
    if(!unchanged())throw Error('草稿已变，已停止保存。');
    const isLive = targetName === liveName();
    await pm.savePreset(targetName, clone(candidate), { skipUpdate: !isLive });
@@ -1111,15 +1145,34 @@ async function saveLookToST(look){
      const { presets: allPresets, preset_names: pnames } = pm.getPresetList();
      if (Object.hasOwn(pnames, targetName)) allPresets[pnames[targetName]] = clone(candidate);
    }
+   if(eq(d.data,snapshot)){
+     // Keep pending edits; rebase fields which the user did not edit.
+     const merged=clone(snapshot);
+     if(previousDisk&&d.source===targetName){
+       for(const key of new Set([...Object.keys(previousDisk),...Object.keys(candidate)])){
+         if(key==='extensions'||!eq(snapshot[key],previousDisk[key]))continue;
+         if(Object.hasOwn(candidate,key))merged[key]=clone(candidate[key]);else delete merged[key];
+       }
+     }
+     // Only refresh the unrelated script library when no draft edits to it
+     // need preserving. Its disk copy was preserved regardless.
+     if(eq(userScripts(snapshot),userScripts(candidate))||
+        (previousDisk&&eq(userScripts(snapshot),userScripts(previousDisk))))copyField(merged,candidate,'tavern_helper');
+     else{
+       const m=managed(merged)[0]?.s, c=managed(candidate)[0]?.s;
+       if(m&&c)m.enabled=c.enabled;
+     }
+     d.data=merged;
+     if(d.appearance)d.appearance.stamp=JSON.stringify(packed(merged));
+   }
    d.source=d.name=targetName;
    d.disk=clone(candidate);
-   if(eq(d.data,snapshot))d.data=clone(candidate);
    saveMarginMirror(d,targetName);
    if (isLive) syncLiveLook(candidate);
    record(d, '已保存美化 · ' + targetName,'auto',candidate);
    await flush();
    render();
-   toast('已保存到酒馆预设「' + targetName + '」'+(preserved?'，已同步酒馆脚本库':''));
+   toast('已保存条目美化与联动「' + targetName + '」；其他脚本、正则和正文原样保留。');
  } catch (err) {
    warn(err);
    return false;
@@ -1628,7 +1681,6 @@ function batchStrip() {
     button('none', '清空', 'plain') +
     button('unused', '移出', 'plain', '', '仅移出当前顺序组，保留条目') +
     '</div><div class="bar wrap">' +
-    button('copySelected', '复制内容', 'soft', '', '将已选条目的标题与正文一键复制到剪贴板') +
     button('enable', '启用') +
     button('disable', '禁用') +button('hideMulti','酒馆隐藏 / 恢复')+
     button('duplicate', '复制到…') +
@@ -3177,7 +3229,7 @@ function review() {
     side,
     name,
     desc,
-  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && d && w.right.id ? button('unmatchRight', '× 解除此条', 'plain', '', '仅取消当前这一条的配对（不影响整份修改稿）') : side === 'b' && !d && w.right.text != null ? button('clearRight', '× 关闭粘贴稿', 'plain', '', '关闭并清空当前粘贴的临时文字') : ''}${button('copyPane', '复制', 'plain', side, side === 'a' ? '复制原文整条正文' : '复制修改稿整条正文')}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
+  ) => `<div class="pane pane-${side}"><div class="bar">${button('exitClean', '退出净屏', 'soft', '', '退出净屏（Esc）')}<b class="pane-badge ${side}">${name}</b><small title="${esc(desc)}">${esc(desc)}</small><i></i>${side === 'a' ? sel('leftEntry', ids(w), w.id) : d ? sel('rightEntry', [['', w.right.id ? '恢复自动匹配' : '未匹配，请选择'], ...ids(d)], w.right.id || '') : ''}${lockedSide(side) ? '<small class="read-lock">🔒 只读</small>' : ''}${side === 'b' ? button('undoRight', '↶', 'plain', '', '撤销修改稿操作') : button('undo', '↶', 'plain', '', '撤销原文操作（Ctrl+Z）')}${side === 'b' && d && w.right.id ? button('unmatchRight', '× 解除此条', 'plain', '', '仅取消当前这一条的配对（不影响整份修改稿）') : side === 'b' && !d && w.right.text != null ? button('clearRight', '× 关闭粘贴稿', 'plain', '', '关闭并清空当前粘贴的临时文字') : ''}${button('expand', readSide ? '双栏' : '放大', 'plain', side)}</div>
  <div class="difftext" tabindex="0" id="${side}">${chunk(side)}</div></div>`;
   if (!d && r.missing) {
     $('main').innerHTML =
@@ -4424,7 +4476,7 @@ function comparisonSidebar(top = 0) {
     '">' +
     cmpFilters(d) +
     totals(d) +
-    '</div><div id="list"></div><div id="pairBatchBar" hidden></div><div class="bar sfoot">' +
+    '</div><div id="list"></div><div class="bar sfoot">' +
     button('pairStep', '↑ 上一条', 'plain', '-1') +
     button('sidebarNextAudit', '下个未审', 'soft') +
     button('pairStep', '下一条 ↓', 'plain', '1') +
@@ -4432,64 +4484,22 @@ function comparisonSidebar(top = 0) {
   pairSideList();
   $('#list').scrollTop = top;
 }
-function pairBatchStrip() {
-  const bar = $('#pairBatchBar');
-  if (!bar) return;
-  const d = doc(w.right.key);
-  if (!d) {
-    pairSelected.clear();
-    lastPairPick = '';
-    bar.hidden = true;
-    return;
-  }
-  const valid = new Set(pairRows(d).map(pairKey));
-  for (const k of [...pairSelected]) if (!valid.has(k)) pairSelected.delete(k);
-  bar.hidden = !pairSelected.size;
-  if (!pairSelected.size) return;
-  bar.innerHTML =
-    '<div class="bar wrap"><b>已选 ' +
-    pairSelected.size +
-    ' 条</b><i></i>' +
-    button('copyPairSelected', '一键复制', 'primary', '', '将已选条目的标题与正文合并复制到剪贴板') +
-    button('pairSelectAll', '全选', 'plain', '', '选中当前列表全部条目') +
-    button('pairSelectNone', '清空', 'plain') +
-    '</div>';
-}
-function pickPair(key, shift) {
-  const keys = all('#list .pair-side').map((el) => el.dataset.k);
-  if (shift && lastPairPick && keys.includes(lastPairPick) && keys.includes(key)) {
-    const a = keys.indexOf(lastPairPick),
-      b = keys.indexOf(key);
-    for (const v of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) pairSelected.add(v);
-  } else if (pairSelected.has(key)) {
-    pairSelected.delete(key);
-  } else {
-    pairSelected.add(key);
-  }
-  lastPairPick = key;
-  const top = $('#list')?.scrollTop || 0;
-  pairSideList();
-  if ($('#list')) $('#list').scrollTop = top;
-}
 function pairSideList() {
   const d = doc(w.right.key);
   if (!d || !$('#list')) return;
   $('#list').innerHTML =
     filteredPairs(d)
-      .map((r) => {
-        const pk = pairKey(r);
-        const isCur = (r.p && r.p.identifier === w.id && !rightOnlyId) || (!r.p && r.q?.identifier === rightOnlyId);
-        const isSel = pairSelected.has(pk);
-        return (
+      .map(
+        (r) =>
           '<button class="pair-side ' +
-          (isCur ? 'current ' : '') +
-          (isSel ? 'chosen' : '') +
+          ((r.p && r.p.identifier === w.id && !rightOnlyId) || (!r.p && r.q?.identifier === rightOnlyId)
+            ? 'current'
+            : '') +
           '" data-act="pairGo" data-k="' +
-          esc(pk) +
+          esc(pairKey(r)) +
           '" title="' +
-          esc((r.p?.name || '—') + ' / ' + (r.q?.name || '—') + ' · Ctrl/⌘ 多选复制，Shift 连选') +
+          esc((r.p?.name || '—') + ' / ' + (r.q?.name || '—')) +
           '"><span>' +
-          (isSel ? '✓ ' : '') +
           esc(
             (r.i >= 0 ? r.i + 1 : '—') +
               ' · ' +
@@ -4499,11 +4509,9 @@ function pairSideList() {
           '</span><small>' +
           esc(r.progress.text) +
           (r.how === '相似正文' ? ' · 相似' : '') +
-          '</small></button>'
-        );
-      })
+          '</small></button>',
+      )
       .join('') || note('没有符合条件的条目，可切换全部。');
-  pairBatchStrip();
 }
 function pairList() {
   return selectCompare();
@@ -4560,9 +4568,7 @@ function previewExclusive() {
     sel('matchLeft', [['', '选择原条目对比…'], ...ids(w)], '') +
     '</div><div class="difftext">' +
     note('没有自动匹配的条目。可在上方选择想要融合的原条目。') +
-    '</div></div><div class="pane"><div class="bar"><b>修改稿</b><i></i>' +
-    button('copyExclusive', '复制整条', 'plain', '', '复制修改稿整条正文') +
-    '</div><div class="difftext">' +
+    '</div></div><div class="pane"><div class="bar"><b>修改稿</b></div><div class="difftext">' +
     esc(textOf(p)) +
     '</div></div></div>';
 }
@@ -8185,7 +8191,7 @@ async function act(a, k, e) {
     ].includes(a)
   )
     return openDialog();
-  if (!['pick', 'select', 'dismiss', 'submit', 'copyExclusive', 'copyPane', 'copyPairSelected', 'copySelected', 'pairSelectAll', 'pairSelectNone'].includes(a)) finish();
+  if (!['pick', 'select', 'dismiss', 'submit'].includes(a)) finish();
   let st = w ? state() : null,
     h = view.h,
     r = () => historyRows.find((r) => r.id === k),
@@ -8193,6 +8199,7 @@ async function act(a, k, e) {
   if (
     [
       'params',
+      'pairGo',
       'pairStep',
       'nextAudit',
       'sidebarNextAudit',
@@ -8205,7 +8212,6 @@ async function act(a, k, e) {
       'compare',
     ].includes(a) ||
     (a === 'tab' && (+k !== tab || (tab === 1 && !compareOverview))) ||
-    (a === 'pairGo' && !((e?.ctrlKey || e?.metaKey || e?.shiftKey) && e.target?.closest('.pair-side'))) ||
     (a === 'select' && k !== w.id && !multiMode && !e.ctrlKey && !e.metaKey && !e.shiftKey)
   )
     notePage();
@@ -8334,8 +8340,6 @@ async function act(a, k, e) {
       if (w.right.forId && w.pasteDrafts) delete w.pasteDrafts[w.right.forId];
       w.right = {};
       rightOnlyId = '';
-      pairSelected.clear();
-      lastPairPick = '';
       compareOverview = false;
       readSide = '';
       inFocus = false;
@@ -8870,60 +8874,7 @@ async function act(a, k, e) {
       keepInView($('.pair-side.current'));
       return;
     }
-    case 'copyExclusive': {
-      const p = by(doc(w.right.key)?.data, rightOnlyId);
-      return copy(textOf(p), '已复制整条正文');
-    }
-    case 'copyPane': {
-      const text = k === 'a' ? (view.a ?? textOf(pNow())) : (view.b ?? '');
-      return copy(text, k === 'a' ? '已复制原文' : '已复制修改稿');
-    }
-    case 'copySelected': {
-      const arr = chosen();
-      if (!arr.length) return toast('请先选择条目');
-      const items = arr.map((p) => ({ name: p.name || p.identifier || '未命名条目', text: textOf(p) }));
-      return copy(formatCopyBundle(items), '已复制 ' + items.length + ' 条内容');
-    }
-    case 'copyPairSelected': {
-      const d = doc(w.right.key);
-      if (!d || !pairSelected.size) return toast('请先用 Ctrl + 点击选择条目');
-      const seen = new Set();
-      const pickedRows = [];
-      for (const r of [...filteredPairs(d), ...pairRows(d)]) {
-        const pk = pairKey(r);
-        if (pairSelected.has(pk) && !seen.has(pk)) {
-          seen.add(pk);
-          pickedRows.push(r);
-        }
-      }
-      if (!pickedRows.length) return toast('没有可复制的已选条目');
-      const items = pickedRows.map((r) => {
-        const src = r.q || r.p;
-        return { name: src?.name || src?.identifier || '未命名条目', text: textOf(src) };
-      });
-      return copy(formatCopyBundle(items), '已复制 ' + items.length + ' 条内容');
-    }
-    case 'pairSelectAll': {
-      const d = doc(w.right.key);
-      if (!d) return;
-      for (const r of filteredPairs(d)) pairSelected.add(pairKey(r));
-      const top = $('#list')?.scrollTop || 0;
-      pairSideList();
-      if ($('#list')) $('#list').scrollTop = top;
-      return;
-    }
-    case 'pairSelectNone': {
-      pairSelected.clear();
-      lastPairPick = '';
-      const top = $('#list')?.scrollTop || 0;
-      pairSideList();
-      if ($('#list')) $('#list').scrollTop = top;
-      return;
-    }
     case 'pairGo': {
-      if ((e?.ctrlKey || e?.metaKey || e?.shiftKey) && e.target?.closest('.pair-side')) {
-        return pickPair(k, e.shiftKey);
-      }
       const [id, j] = JSON.parse(k);
       return choosePair(id, j);
     }
@@ -9769,10 +9720,10 @@ function upgradeLiveQuickToggle() {
   try {
     const curName = liveName();
     const cur = curName && livePreset(curName);
-    if (!cur || !carriesLook(cur)) return;
+    if (!cur || !carriesLook(cur) || managed(cur)[0]?.s.enabled===false) return;
     const hasStyle = !!document.querySelector('style.jm120-style');
     const oldPop = document.querySelector('.jm120-pop');
-    if (!hasStyle || (oldPop && !oldPop.querySelector('.jm120-ico'))) {
+    if (!hasStyle || document.__jm120RuleVersion !== '1.4.33' || (oldPop && !oldPop.querySelector('.jm120-ico'))) {
       mountLook(packed(cur));
     }
   } catch {}
