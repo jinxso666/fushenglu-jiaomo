@@ -272,6 +272,7 @@ export function mountLook(config, previewRoot) {
     syncing = false;
   let clean = [],detachMenu,detachRules;
   let nativeQueue = Promise.resolve(), internalClick = false;
+  const lastToggleStates = new Map(), pendingRuleIds = new Set();
   const undo = () => {
     for (const fn of clean) fn();
     clean = [];
@@ -311,7 +312,7 @@ export function mountLook(config, previewRoot) {
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.37';
+      list.dataset.jmVer = '1.4.38';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -680,6 +681,34 @@ export function mountLook(config, previewRoot) {
       clean.push(() => p.classList.remove('jm120-gm-last'));
     }
     if(menu && !choosing && !menu.querySelector('[aria-pressed]'))menu.append(node('small','','还没有可用开关，点上方管理添加。'));
+    if (!previewRoot && !dead && list) {
+      const changed = [];
+      for (const li of rows) {
+        const rid = li.dataset.pmIdentifier;
+        if (!rid) continue;
+        const st = toggleState(li.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle'));
+        if (st === null) continue;
+        if (lastToggleStates.has(rid) && lastToggleStates.get(rid) !== st) {
+          changed.push([rid, st]);
+        }
+        lastToggleStates.set(rid, st);
+      }
+      if (!syncing && !internalClick && changed.length) {
+        for (const [cid, cst] of changed) {
+          if (pendingRuleIds.has(cid)) continue;
+          const r0 = items.get(cid);
+          if (!config.rows.some(x => x.scene?.length) && !(r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) continue;
+          pendingRuleIds.add(cid);
+          nativeQueue = nativeQueue.then(async () => {
+            try {
+              if (!dead && toggleState(findToggle(cid)) === cst) await applySwitchRules(cid, cst);
+            } finally {
+              pendingRuleIds.delete(cid);
+            }
+          }).catch(err => console.warn('[浮世录·校墨] 条目状态联动失败', err));
+        }
+      }
+    }
     if (observer)
       observer.observe(doc.body, {
         childList: true,
@@ -705,7 +734,7 @@ export function mountLook(config, previewRoot) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.37';
+    root.__jm120RuleVersion = '1.4.38';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -825,7 +854,11 @@ export function mountLook(config, previewRoot) {
       if (isOn === wantOn) return true;
       if (isOn === null) return false;
       internalClick = true;
-      try { if (attempt === 0) tgl.click(); else tgl.dispatchEvent(new (doc.defaultView?.MouseEvent || MouseEvent)('click', { bubbles: true, cancelable: true, view: doc.defaultView || undefined })); } finally { internalClick = false; }
+      try {
+        if (attempt === 0) tgl.click();
+        else if (attempt === 1 && doc.defaultView?.jQuery) doc.defaultView.jQuery(tgl).trigger('click');
+        else tgl.dispatchEvent(new (doc.defaultView?.MouseEvent || MouseEvent)('click', { bubbles: true, cancelable: true, view: doc.defaultView || undefined }));
+      } finally { internalClick = false; }
       if (await waitToggle(targetId, wantOn, attempt < 2 ? 18 : 45)) return true;
     }
     if (!dead) {
@@ -930,6 +963,15 @@ export function mountLook(config, previewRoot) {
         config.onRuleTrigger({ id, turnedOn, synced, disabled });
       }
     } finally {
+      if (!previewRoot && !dead) {
+        const ulNow = root.querySelector('#completion_prompt_manager_list');
+        if (ulNow) {
+          for (const li of ulNow.querySelectorAll('li[data-pm-identifier]')) {
+            const st = toggleState(li.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle'));
+            if (st !== null) lastToggleStates.set(li.dataset.pmIdentifier, st);
+          }
+        }
+      }
       syncing = false;
       if (!previewRoot && !dead) draw();
     }
@@ -957,11 +999,16 @@ export function mountLook(config, previewRoot) {
       // against live controls and only after the initiating state is confirmed.
       const r0 = items.get(id);
       if (!config.rows.some(x => x.scene?.length) && !(r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) return;
+      pendingRuleIds.add(id);
       nativeQueue = nativeQueue.then(async () => {
-        if (dead) return;
-        const ok = toggleState(findToggle(id)) === willBeOn || await waitToggle(id, willBeOn);
-        if (ok && !dead && toggleState(findToggle(id)) === willBeOn)
-          await applySwitchRules(id, willBeOn);
+        try {
+          if (dead) return;
+          const ok = toggleState(findToggle(id)) === willBeOn || await waitToggle(id, willBeOn);
+          if (ok && !dead && toggleState(findToggle(id)) === willBeOn)
+            await applySwitchRules(id, willBeOn);
+        } finally {
+          pendingRuleIds.delete(id);
+        }
       }).catch(err => console.warn('[浮世录·校墨] 条目联动失败', err));
     }
   };
