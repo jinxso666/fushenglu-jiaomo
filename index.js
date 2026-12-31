@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.40';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.40';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.40';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.41';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.41';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.41';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.40') +
+  url('style.css?v=1.4.41') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -882,7 +882,7 @@ function syncLiveLook(docData) {
    } else {
      window.parent.document.__jm120Dispose?.();
    }
- } catch {}
+ } catch (error) { console.warn('[浮世录·校墨] 条目美化挂载失败',error); }
 }
 function saveLook(look, silent = false){
  finish();book(w);
@@ -7492,7 +7492,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.40',
+    '设置 · 浮世录·校墨 1.4.41',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7884,7 +7884,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.40</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.41</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -9734,17 +9734,22 @@ window.addEventListener('pagehide', () => {
     flush().catch(warn);
   }
 });
-let lastMountedName, upgradeTimer;
+// Resolve the host's own live module once. A preset may run in a separate iframe.
+import('/scripts/openai.js').then(api=>{
+  document.__jm120Manager=()=>api.promptManager;
+}).catch(()=>{ /* Older clients use the native toggle path. */ });
+let lastMountedName, upgradeTimer, lookEnabled=false;
 function upgradeLiveQuickToggle(){
   try{
     const name=liveName(), cur=name && livePreset(name);
     if(!cur)return;
     const changed=name!==lastMountedName;
     lastMountedName=name;
-    if(!carriesLook(cur)||managed(cur)[0]?.s.enabled===false){
+    lookEnabled=carriesLook(cur)&&managed(cur)[0]?.s.enabled!==false;
+    if(!lookEnabled){
       document.__jm120Dispose?.();return;
     }
-    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.40')syncLiveLook(cur);
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.41')syncLiveLook(cur);
   }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
 function mount() {
@@ -9753,7 +9758,7 @@ function mount() {
     if(bus && key)bus.on(key,()=>{lastMountedName=null;clearTimeout(upgradeTimer);upgradeTimer=setTimeout(upgradeLiveQuickToggle,80)});
     setTimeout(upgradeLiveQuickToggle,1200);
     window.__jm120UpgradeGuard=setInterval(()=>{
-      if(liveName()!==lastMountedName || (document.__jm120RuleVersion&&document.__jm120RuleVersion!=='1.4.40'))upgradeLiveQuickToggle();
+      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.41'))upgradeLiveQuickToggle();
     },3000);
   }
   if (!root.isConnected) document.body.append(root);

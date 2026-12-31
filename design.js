@@ -311,7 +311,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.40';
+      list.dataset.jmVer = '1.4.41';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -389,6 +389,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       const head = node('div', 'jm120-mhead');
       const manage = btn('', choosing ? '完成选择' : '管理常用条目', () => { choosing = !choosing; draw(); });
       head.append(manage);
+      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.41'));
       menu.replaceChildren(head);
       if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
@@ -707,7 +708,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.40';
+    root.__jm120RuleVersion = '1.4.41';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -812,8 +813,6 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
     const settings=context()?.chatCompletionSettings;
     return settings?.prompt_order?.find(g=>String(g.character_id)==='100001')?.order;
   };
-  // The native handler toggles the source synchronously. Finish the group in
-  // that same event, before its asynchronous prompt rebuild and settings save.
   function reconcile(id, on, order) {
     const indexed=new Map(order.map(e=>[e.identifier,e]));
     const {enable,disable}=planRules(config.rows,order,id,on);
@@ -842,25 +841,57 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       identifier:n.dataset.pmIdentifier,enabled:state(n.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle,.prompt_manager_enable_cb'))
     })).filter(r=>r.enabled!==null);
     if(previewRoot){reconcile(id,!state(t),domOrder());return}
+    const pm=doc.__jm120Manager?.();
+    const managedOrder=pm?.getPromptOrderForCharacter?.(pm.activeCharacter);
+    const current=managedOrder?.find(x=>x.identifier===id);
+    const revAtClick=++revision;
+    // Apply the complete action to the actual active character, in a single
+    // render/save cycle. Never intercept inspect, edit, drag or unlinked entries.
+    if(current && typeof current.enabled==='boolean' && typeof pm.render==='function' &&
+       typeof pm.saveServiceSettings==='function' && t.matches('.prompt-manager-toggle-action') &&
+       pm.containerElement?.contains(t) && !e.defaultPrevented){
+      const on=!current.enabled;
+      const plan=planRules(config.rows,managedOrder,id,on);
+      const changes=new Map([...plan.enable.map(k=>[k,true]),...plan.disable.map(k=>[k,false])]);
+      changes.delete(id);
+      const affected=managedOrder.filter(x=>changes.has(x.identifier)&&x.enabled!==changes.get(x.identifier));
+      if(affected.length){
+        const counts=pm.tokenHandler?.getCounts?.();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        for(const item of [current,...affected]){
+          const k=item.identifier;
+          item.enabled=item===current?on:changes.get(k);
+          if(counts)counts[k]=null;
+          showSwitch(findToggle(k),item.enabled);
+        }
+        pm.render();
+        pm.saveServiceSettings();
+        return;
+      }
+      return; // Only the original switch needs changing.
+    }
     const order=liveOrder(), source=order?.find(x=>x.identifier===id);
     if(source&&typeof source.enabled==='boolean'){
-      const before=source.enabled;
+      const before=source.enabled, preset=context()?.chatCompletionSettings?.preset_settings_openai;
       let applied=false;
-      // Trusted events can run microtasks BETWEEN capture and the native
-      // listener. Keep the target listener alive through the entire dispatch.
       const finish=event=>{
-        if(event && event!==e)return;
-        if(applied||dead||order!==liveOrder()||source.enabled===before)return;
+        if(event&&event!==e)return;
+        if(applied||dead||revision!==revAtClick||preset!==context()?.chatCompletionSettings?.preset_settings_openai)return;
+        const latest=liveOrder();
+        if(latest?.find(x=>x.identifier===id)?.enabled!==!before)return;
         applied=true;
-        reconcile(id,source.enabled,order);
+        reconcile(id,!before,latest);
       };
       t.addEventListener('click',finish,{once:true});
-      // Delegated handlers may finish at an ancestor. Recheck only after
-      // dispatch, never remove the listener in a capture-phase microtask.
-      doc.defaultView.setTimeout(()=>{
+      let attempt=0;
+      const check=()=>{
         t.removeEventListener('click',finish);
-        if(!applied)finish();
-      },0);
+        if(applied||dead||revision!==revAtClick)return;
+        finish();
+        if(!applied&&attempt++<24)doc.defaultView.setTimeout(check,40);
+      };
+      doc.defaultView.setTimeout(check,0);
       return;
     }
     // Older hosts without an exposed order: follow the observed native result.
@@ -889,8 +920,9 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       }
     })().catch(err=>console.warn('[浮世录·校墨] 联动未完成',err));
   }
-  root.addEventListener('click',onToggleClick,true);
-  detachRules=()=>root.removeEventListener('click',onToggleClick,true);
+  const eventRoot=previewRoot||doc.defaultView;
+  eventRoot.addEventListener('click',onToggleClick,true);
+  detachRules=()=>eventRoot.removeEventListener('click',onToggleClick,true);
   draw();
   return dispose;
 }
