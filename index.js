@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.37';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.37';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.37';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.39';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,computeToggleRules} from './design.js?v=1.4.39';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.39';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.37') +
+  url('style.css?v=1.4.39') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -876,7 +876,7 @@ function entryLook(ids,prop){
 }
 function syncLiveLook(docData) {
  try {
-   if (carriesLook(docData)) {
+   if (carriesLook(docData) && managed(docData)[0].s.enabled!==false) {
      const cfg = packed(docData);
      if (cfg) mountLook(cfg);
    } else {
@@ -1080,8 +1080,13 @@ async function verifyTarget(d,name,before){
 
 // The "apply appearance" button writes only its own script (and an explicit
 // reorder). Do not publish a stale copy of the whole editor draft.
-function makeLookCandidate(d, snapshot, disk, look) {
+function makeLookCandidate(d, snapshot, disk, look, changedNames=new Map()) {
   const next=clone(disk);
+  for(const [id,oldName] of changedNames){
+    const prev=by(next,id), current=by(snapshot,id);
+    if(!prev||!current||![oldName,current.name].includes(prev.name))throw Error('目标条目名称已改变，请重新核对。');
+    prev.name=current.name;
+  }
   const old=managed(next), desired=managed(snapshot);
   if(old.length>1||desired.length>1)throw Error('存在多份条目美化脚本，请先保留一份。');
   const incoming=desired[0]?.s, slot=old[0];
@@ -1089,10 +1094,10 @@ function makeLookCandidate(d, snapshot, disk, look) {
     const ids=new Set((disk.prompts||[]).map(p=>p.identifier));
     const cfg=packed(snapshot);
     for(const r of cfg.rows){
-      if(!ids.has(r.id)||[...(r.off||[]),...(r.scene||[])].some(id=>!ids.has(id)))
+      if(!ids.has(r.id)||[...(r.off||[]),...(r.scene||[]),...(r.fallback?[r.fallback]:[])].some(id=>!ids.has(id)))
         throw Error('目标预设缺少美化或联动涉及的条目。请先保存新增条目，或重新选取目标预设。');
     }
-    if(slot){slot.s.content=incoming.content;slot.s.info=incoming.info;slot.s.enabled=true;}
+    if(slot){slot.s.content=incoming.content;slot.s.info=incoming.info;}
     else{
       if(incoming.id&&scriptFiles(disk).some(x=>x.s.id===incoming.id))throw Error('美化脚本编号冲突，已停止保存。');
       const helper=(next.extensions??={}).tavern_helper??={};
@@ -1114,7 +1119,7 @@ function makeLookCandidate(d, snapshot, disk, look) {
   if(!eq(userScripts(next),userScripts(disk)))throw Error('无法完整保留其他脚本，已停止保存。');
   return next;
 }
-async function saveLookToST(look){
+async function saveLookToST(look,changedNames=new Map()){
  saveLook(look, true);
  const pm = ctx()?.getPresetManager?.('openai');
  const targetName = (w.source || w.name || liveName() || '').trim();
@@ -1132,7 +1137,7 @@ async function saveLookToST(look){
    // Ignore differences in the managed look script here; genuinely unsaved
    // external script/regex edits still block an unsafe whole-preset write.
    checkLocalScripts(d,targetName,disk,true);
-   const candidate=makeLookCandidate(d,snapshot,disk,look);
+   const candidate=makeLookCandidate(d,snapshot,disk,look,changedNames);
    record(d,'覆盖前备份 · '+targetName,'auto',disk);
    await flush();
    const latest=(await serverList()).get(targetName);
@@ -1140,6 +1145,16 @@ async function saveLookToST(look){
    checkLocalScripts(d,targetName,latest,true);
    if(!unchanged())throw Error('草稿已变，已停止保存。');
    const isLive = targetName === liveName();
+   if(isLive){
+     // Preview is a sandbox. Carry only real native toggles through the reload.
+     const live=ctx()?.chatCompletionSettings?.prompt_order;
+     for(const group of candidate.prompt_order||[]){
+       const existing=live?.find(x=>String(x.character_id)===String(group.character_id))?.order;
+       if(!existing)continue;
+       const flags=new Map(existing.map(x=>[x.identifier,x.enabled]));
+       for(const e of group.order)if(typeof flags.get(e.identifier)==='boolean')e.enabled=flags.get(e.identifier);
+     }
+   }
    await pm.savePreset(targetName, clone(candidate), { skipUpdate: !isLive });
    if (!isLive) {
      const { presets: allPresets, preset_names: pnames } = pm.getPresetList();
@@ -5332,7 +5347,7 @@ function saveDialog(fileOnly=false, opts={}) {
    d.source=d.name=name;d.disk=clone(candidate);
    saveMarginMirror(d, name);
    if ((sw || name === liveName()) && carriesLook(candidate)) {
-     try { mountLook(packed(candidate)); } catch {}
+     syncLiveLook(candidate);
    }
    if(eq(d.data,stateBefore)){
      const prev=readLook(d);d.data=clone(candidate);
@@ -7477,7 +7492,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.37',
+    '设置 · 浮世录·校墨 1.4.39',
     '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7869,7 +7884,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.37</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.39</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8421,6 +8436,9 @@ async function act(a, k, e) {
         const row = entry(w.data, k, w.g);
         if (row) row.enabled = !row.enabled;
         else insertRow(w, k, '', true);
+        const rules=computeToggleRules(w,k,!!entry(w.data,k,w.g)?.enabled);
+        for(const [list,on] of [[rules.enable,true],[rules.disable,false]])
+          for(const id of list){const target=entry(w.data,id,w.g);if(target)target.enabled=on;}
       });
       return render();
     }
@@ -9716,26 +9734,27 @@ window.addEventListener('pagehide', () => {
     flush().catch(warn);
   }
 });
-function upgradeLiveQuickToggle() {
-  try {
-    const curName = liveName();
-    const cur = curName && livePreset(curName);
-    if (!cur || !carriesLook(cur) || managed(cur)[0]?.s.enabled===false) return;
-    const hasStyle = !!document.querySelector('style.jm120-style');
-    const oldPop = document.querySelector('.jm120-pop');
-    if (!hasStyle || document.__jm120RuleVersion !== '1.4.37' || (oldPop && !oldPop.querySelector('.jm120-ico'))) {
-      mountLook(packed(cur));
+let lastMountedName, upgradeTimer;
+function upgradeLiveQuickToggle(){
+  try{
+    const name=liveName(), cur=name && livePreset(name);
+    if(!cur)return;
+    const changed=name!==lastMountedName;
+    lastMountedName=name;
+    if(!carriesLook(cur)||managed(cur)[0]?.s.enabled===false){
+      document.__jm120Dispose?.();return;
     }
-  } catch {}
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.39')syncLiveLook(cur);
+  }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
 function mount() {
-  setTimeout(upgradeLiveQuickToggle, 1200);
-  setTimeout(upgradeLiveQuickToggle, 3500);
-  setTimeout(upgradeLiveQuickToggle, 8000);
-  if (!window.__jm120UpgradeGuard) {
-    window.__jm120UpgradeGuard = setInterval(() => {
-      if (document.__jm120RuleVersion && document.__jm120RuleVersion !== '1.4.37') upgradeLiveQuickToggle();
-    }, 3000);
+  if(!window.__jm120UpgradeGuard){
+    const bus=ctx()?.eventSource, key=ctx()?.eventTypes?.OAI_PRESET_CHANGED_AFTER;
+    if(bus && key)bus.on(key,()=>{lastMountedName=null;clearTimeout(upgradeTimer);upgradeTimer=setTimeout(upgradeLiveQuickToggle,80)});
+    setTimeout(upgradeLiveQuickToggle,1200);
+    window.__jm120UpgradeGuard=setInterval(()=>{
+      if(liveName()!==lastMountedName || (document.__jm120RuleVersion&&document.__jm120RuleVersion!=='1.4.39'))upgradeLiveQuickToggle();
+    },3000);
   }
   if (!root.isConnected) document.body.append(root);
   for (const [selector, id] of [

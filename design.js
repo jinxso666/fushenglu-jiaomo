@@ -1,7 +1,7 @@
 import { uid, sorted } from './engine.js';
 
 // Only this self-contained function and a whitelisted configuration enter the preset.
-export function mountLook(config, previewRoot) {
+export function mountLook(config, previewRoot, planRules = planSwitches) {
   const root = previewRoot || window.parent.document;
   const doc = previewRoot ? root.ownerDocument : root;
   const items = new Map(config.rows.map((r) => [r.id, r]));
@@ -268,10 +268,10 @@ export function mountLook(config, previewRoot) {
     pop,
     observer,
     frame,
-    dead = false,
-    syncing = false;
+    dead = false;
   let clean = [],detachMenu,detachRules;
-  let nativeQueue = Promise.resolve(), internalClick = false;
+  let revision=0, internalClick=false;
+
   const undo = () => {
     for (const fn of clean) fn();
     clean = [];
@@ -311,7 +311,7 @@ export function mountLook(config, previewRoot) {
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.37';
+      list.dataset.jmVer = '1.4.39';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -414,7 +414,7 @@ export function mountLook(config, previewRoot) {
       const title = li.querySelector('[data-pm-name]') || li.querySelector('.completion_prompt_manager_prompt_name');
       const label = !title ? null : (
         title.matches?.('a.prompt-manager-inspect-action,span.prompt-manager-inspect-action,a') ? title :
-        title.querySelector('a.prompt-manager-inspect-action') ||
+        title.querySelector('[data-jm-preview-name]') || title.querySelector('a.prompt-manager-inspect-action') ||
         title.querySelector('span.prompt-manager-inspect-action') ||
         [...title.querySelectorAll('a')].find((el) => !isIconEl(el)) ||
         [...title.querySelectorAll('span[title]')].find((el) => !isIconEl(el)) ||
@@ -424,7 +424,7 @@ export function mountLook(config, previewRoot) {
       const name = (label?.dataset?.jmOrigName) || (label !== title ? label?.textContent : '') || title?.dataset?.pmName || label?.textContent || li.dataset.pmIdentifier;
       if(menu && !r.hidden){
         const id=li.dataset.pmIdentifier;
-        const toggle=li.querySelector('.prompt-manager-toggle-action');
+        const toggle=li.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle,.prompt_manager_enable_cb');
         if(toggle && choosing){
           const line=node('label',''), check=node('input','');
           check.type='checkbox';check.checked=pins.has(id);
@@ -439,9 +439,9 @@ export function mountLook(config, previewRoot) {
           } else if (!r.group) {
             prevMenuGroup = null;
           }
-          const on = toggle.classList.contains('fa-toggle-on');
+          const on = state(toggle)===true;
           const b = btn('jm120-mitem', '', () => {
-            if (!previewRoot) {
+            if (previewRoot || li.isConnected) {
               findToggle(id)?.click();
               setTimeout(() => draw(), 110);
             }
@@ -585,8 +585,9 @@ export function mountLook(config, previewRoot) {
       if (typeof r.textAlpha === 'number' && r.textAlpha < 1) { add(li, 'txta'); prop('row-txta', String(r.textAlpha)); }
       if (label) {
         const setL = (k, v) => {
+          const old=label.style.getPropertyValue(k), priority=label.style.getPropertyPriority(k);
           label.style.setProperty(k, v, 'important');
-          clean.push(() => label.style.removeProperty(k));
+          clean.push(() => old?label.style.setProperty(k,old,priority):label.style.removeProperty(k));
         };
         if (r.fg || r.bold || r.italic || r.glow || r.font || r.size) {
           add(label, 'label');
@@ -697,6 +698,7 @@ export function mountLook(config, previewRoot) {
     undo();
     css.remove();
     detachMenu?.();detachRules?.();pop?.remove();
+    window.removeEventListener('pagehide',dispose);
     if (root.__jm120Dispose === dispose) { delete root.__jm120Dispose; delete root.__jm120RuleVersion; }
   }
   if (!previewRoot) {
@@ -705,7 +707,7 @@ export function mountLook(config, previewRoot) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.37';
+    root.__jm120RuleVersion = '1.4.39';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -778,195 +780,108 @@ export function mountLook(config, previewRoot) {
   }
   function findToggle(id) {
     const list = root.querySelector('#completion_prompt_manager_list');
-    const li = list && [...list.querySelectorAll('li[data-pm-identifier]')].find(el => el.dataset.pmIdentifier === id);
-    return li?.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle') || null;
+    return [...(list?.querySelectorAll('li[data-pm-identifier]') || [])]
+      .find(li => li.dataset.pmIdentifier === id)?.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle,.prompt_manager_enable_cb');
   }
-  function toggleState(tgl) {
-    if (!tgl) return null;
-    if (tgl.matches?.('input[type=checkbox]')) return tgl.checked;
-    if (tgl.classList.contains('fa-toggle-on')) return true;
-    if (tgl.classList.contains('fa-toggle-off')) return false;
-    const pressed = tgl.getAttribute?.('aria-pressed') ?? tgl.getAttribute?.('aria-checked');
-    if (pressed === 'true') return true;
-    if (pressed === 'false') return false;
-    const li = tgl.closest?.('li[data-pm-identifier]');
-    if (li) return !li.classList.contains('completion_prompt_manager_prompt_disabled');
+  function state(t) {
+    if (!t) return null;
+    if(t.matches('input[type=checkbox]'))return t.checked;
+    if (t.classList.contains('fa-toggle-on')) return true;
+    if (t.classList.contains('fa-toggle-off')) return false;
+    const flag=t.getAttribute('aria-checked')??t.getAttribute('aria-pressed');
+    if(flag!==null)return flag==='true';
     return null;
   }
-  async function waitToggle(id, wantOn, maxTries = 75) {
-    // ST may replace the entire prompt list after each native click. Wait for
-    // the actual rendered state, not a fixed 25ms assumption or a stale node.
-    for (let n = 0; n < maxTries && !dead; n++) {
-      if (toggleState(findToggle(id)) === wantOn) {
-        await new Promise(resolve => setTimeout(resolve, 35));
-        if (!dead && toggleState(findToggle(id)) === wantOn) return true;
-      }
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    return false;
-  }
-  async function setToggleState(targetId, wantOn) {
-    if (dead) return false;
-    let tgl = findToggle(targetId);
-    let isOn = toggleState(tgl);
-    if (isOn === null || isOn === wantOn) return false;
-    if (previewRoot) {
-      tgl.classList.toggle('fa-toggle-on', wantOn);
-      tgl.classList.toggle('fa-toggle-off', !wantOn);
-      tgl.textContent = wantOn ? '●' : '○';
-      const li = tgl.closest('li');
+  function showSwitch(t, on) {
+    if(!t)return;
+    if(t.matches('input[type=checkbox]'))t.checked=on;
+    for(const attr of ['aria-checked','aria-pressed'])if(t.hasAttribute(attr))t.setAttribute(attr,String(on));
+    t.classList.toggle('fa-toggle-on',on);
+    t.classList.toggle('fa-toggle-off',!on);
+    const li=t.closest('li');
+    if(previewRoot){
+      t.textContent=on?'●':'○';
+      const tok=li.querySelector('.prompt_manager_prompt_tokens');
+      if(tok)tok.textContent=on?'120':'-';
       li.classList.add('jm120-flash');
-      setTimeout(() => li.classList.remove('jm120-flash'), 650);
-      return true;
-    }
-    for (let attempt = 0; attempt < 3 && !dead; attempt++) {
-      tgl = findToggle(targetId);
-      isOn = toggleState(tgl);
-      if (isOn === wantOn) return true;
-      if (isOn === null) return false;
-      internalClick = true;
-      try { if (attempt === 0) tgl.click(); else tgl.dispatchEvent(new (doc.defaultView?.MouseEvent || MouseEvent)('click', { bubbles: true, cancelable: true, view: doc.defaultView || undefined })); } finally { internalClick = false; }
-      if (await waitToggle(targetId, wantOn, attempt < 2 ? 18 : 45)) return true;
-    }
-    if (!dead) {
-      console.warn('[浮世录·校墨] 酒馆未确认联动开关：', targetId);
-      doc.defaultView?.toastr?.warning?.('部分条目联动未生效，请核对酒馆开关。');
-    }
-    return false;
+      setTimeout(()=>li.classList.remove('jm120-flash'),650);
+    }else li.classList.toggle('completion_prompt_manager_prompt_disabled',!on);
   }
-  const listOf = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
-  async function applySwitchRules(id, turnedOn) {
-    if (dead || syncing) return;
-    const r = items.get(id);
-    const sceneMasters = config.rows.filter((x) => Array.isArray(x.scene) && x.scene.length > 0);
-    const isSceneMaster = !!(r && Array.isArray(r.scene) && r.scene.length > 0);
-    const hasSync = !!(r && listOf(r.sync).length > 0);
-    const hasMutex = !!(r && listOf(r.mutex).length > 0);
-    const hasOff = !!(r && Array.isArray(r.off) && r.off.length > 0);
-    if (!isSceneMaster && !hasSync && !hasMutex && !hasOff && !sceneMasters.length) return;
-    syncing = true;
-    try {
-      const synced = [];
-      const disabled = [];
-      if (isSceneMaster) {
-        if (turnedOn) {
-          const keepSet = new Set([id, ...r.scene]);
-          for (const sid of r.scene) {
-            if (sid !== id && await setToggleState(sid, true)) synced.push(sid);
-          }
-          const list = root.querySelector('#completion_prompt_manager_list');
-          const allLis = list ? [...list.querySelectorAll('li[data-pm-identifier]')] : [];
-          for (const li of allLis) {
-            const oid = li.dataset.pmIdentifier;
-            if (!oid || keepSet.has(oid)) continue;
-            if (li.classList.contains('jm120-sep') && !li.classList.contains('jm120-scene')) continue;
-            if (await setToggleState(oid, false)) disabled.push(oid);
-          }
-        }
-      } else {
-        const syncSet = new Set([id]);
-        if (hasSync) {
-          const queue = [id];
-          while (queue.length) {
-            const cur = items.get(queue.shift());
-            const sgs = listOf(cur?.sync);
-            if (!sgs.length) continue;
-            for (const x of config.rows) {
-              if (syncSet.has(x.id)) continue;
-              if (listOf(x.sync).some((g) => sgs.includes(g))) {
-                syncSet.add(x.id);
-                queue.push(x.id);
-              }
-            }
-          }
-          const sameSync = [...syncSet].filter((x) => x !== id);
-          for (const sid of sameSync) {
-            if (await setToggleState(sid, turnedOn)) synced.push(sid);
-          }
-        }
-        if (turnedOn) {
-          const activeIds = syncSet;
-          const toDisable = new Set();
-          for (const aid of activeIds) {
-            const ar = items.get(aid);
-            if (!ar) continue;
-            const mgs = listOf(ar.mutex);
-            if (mgs.length) {
-              for (const x of config.rows) {
-                if (!activeIds.has(x.id) && listOf(x.mutex).some((g) => mgs.includes(g))) toDisable.add(x.id);
-              }
-            }
-            if (Array.isArray(ar.off)) {
-              for (const oid of ar.off) {
-                if (!activeIds.has(oid)) toDisable.add(oid);
-              }
-            }
-          }
-          const dq = [...toDisable];
-          while (dq.length) {
-            const dr = items.get(dq.shift());
-            const dsgs = listOf(dr?.sync);
-            if (!dsgs.length) continue;
-            for (const x of config.rows) {
-              if (!activeIds.has(x.id) && !toDisable.has(x.id) && listOf(x.sync).some((g) => dsgs.includes(g))) {
-                toDisable.add(x.id);
-                dq.push(x.id);
-              }
-            }
-          }
-          for (const did of toDisable) {
-            if (await setToggleState(did, false)) disabled.push(did);
-          }
-        }
-        for (const m of sceneMasters) {
-          if (m.id === id) continue;
-          const inScene = m.scene.includes(id);
-          if ((turnedOn && !inScene) || (!turnedOn && inScene)) {
-            if (await setToggleState(m.id, false)) disabled.push(m.id);
-          }
-        }
-      }
-      if (previewRoot && typeof config.onRuleTrigger === 'function') {
-        config.onRuleTrigger({ id, turnedOn, synced, disabled });
-      }
-    } finally {
-      syncing = false;
-      if (!previewRoot && !dead) draw();
-    }
-  }
-  const onToggleClick = (e) => {
-    if (dead || internalClick || (previewRoot && syncing)) return;
-    const tgl = e.target?.closest?.('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle');
-    if (!tgl) return;
-    const li = tgl.closest('li[data-pm-identifier]');
-    if (!li || !root.querySelector('#completion_prompt_manager_list')?.contains(li)) return;
-    const id = li.dataset.pmIdentifier;
-    const before = toggleState(tgl);
-    if (before === null) return;
-    const willBeOn = !before;
-    if (previewRoot) {
-      tgl.classList.toggle('fa-toggle-on', willBeOn);
-      tgl.classList.toggle('fa-toggle-off', !willBeOn);
-      tgl.textContent = willBeOn ? '●' : '○';
-      const r0 = items.get(id);
-      const hasAnyScene = config.rows.some((x) => Array.isArray(x.scene) && x.scene.length > 0);
-      if (hasAnyScene || (r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) applySwitchRules(id, willBeOn);
-      else if (typeof config.onRuleTrigger === 'function') config.onRuleTrigger({ id, turnedOn: willBeOn, synced: [], disabled: [] });
-    } else {
-      // Let ST handle the initiating click first. Run rule actions serially
-      // against live controls and only after the initiating state is confirmed.
-      const r0 = items.get(id);
-      if (!config.rows.some(x => x.scene?.length) && !(r0 && (listOf(r0.sync).length || listOf(r0.mutex).length || r0.off?.length))) return;
-      nativeQueue = nativeQueue.then(async () => {
-        if (dead) return;
-        const ok = toggleState(findToggle(id)) === willBeOn || await waitToggle(id, willBeOn);
-        if (ok && !dead && toggleState(findToggle(id)) === willBeOn)
-          await applySwitchRules(id, willBeOn);
-      }).catch(err => console.warn('[浮世录·校墨] 条目联动失败', err));
-    }
+  const context=()=>doc.defaultView?.SillyTavern?.getContext?.();
+  const liveOrder=()=>{
+    const settings=context()?.chatCompletionSettings;
+    return settings?.prompt_order?.find(g=>String(g.character_id)==='100001')?.order;
   };
-  root.addEventListener('click', onToggleClick, true);
-  detachRules = () => root.removeEventListener('click', onToggleClick, true);
+  // The native handler toggles the source synchronously. Finish the group in
+  // that same event, before its asynchronous prompt rebuild and settings save.
+  function reconcile(id, on, order) {
+    const indexed=new Map(order.map(e=>[e.identifier,e]));
+    const {enable,disable}=planRules(config.rows,order,id,on);
+    const synced=[], disabled=[];
+    for(const [targets,want] of [[enable,true],[disable,false]]){
+      for(const k of targets){
+        const item=indexed.get(k);
+        if(!item||item.enabled===want||k===id)continue;
+        item.enabled=want;
+        (want||!on?synced:disabled).push(k);
+        showSwitch(findToggle(k),want);
+      }
+    }
+    showSwitch(findToggle(id),on);
+    if(previewRoot)config.onRuleTrigger?.({id,turnedOn:on,synced,disabled});
+    else if(synced.length||disabled.length)context()?.saveSettingsDebounced?.();
+  }
+  function onToggleClick(e){
+    if(dead||internalClick)return;
+    const t=e.target?.closest?.('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle,.prompt_manager_enable_cb');
+    const li=t?.closest('li[data-pm-identifier]');
+    const list=root.querySelector('#completion_prompt_manager_list');
+    if(!li||!list?.contains(li))return;
+    const id=li.dataset.pmIdentifier;
+    const domOrder=()=>[...list.querySelectorAll('li[data-pm-identifier]')].map(n=>({
+      identifier:n.dataset.pmIdentifier,enabled:state(n.querySelector('.prompt-manager-toggle-action,.completion_prompt_manager_prompt_toggle,.prompt_manager_enable_cb'))
+    })).filter(r=>r.enabled!==null);
+    if(previewRoot){reconcile(id,!state(t),domOrder());return}
+    const order=liveOrder(), source=order?.find(x=>x.identifier===id);
+    if(source&&typeof source.enabled==='boolean'){
+      const before=source.enabled;
+      let done=false;
+      const finish=()=>{
+        if(done||dead||order!==liveOrder()||source.enabled===before)return;
+        done=true;reconcile(id,source.enabled,order);
+      };
+      t.addEventListener('click',finish,{once:true});
+      queueMicrotask(()=>{t.removeEventListener('click',finish);finish()});
+      return;
+    }
+    // Older hosts without an exposed order: follow the observed native result.
+    const before=state(t);
+    if(before===null)return;
+    const rev=++revision;
+    const changed=async(k,v)=>{
+      for(let i=0;i<100&&!dead&&revision===rev;i++){
+        if(state(findToggle(k))===v)return true;
+        await new Promise(done=>setTimeout(done,25));
+      }
+      return false;
+    };
+    (async()=>{
+      if(!await changed(id,!before))return;
+      const plan=planRules(config.rows,domOrder(),id,!before);
+      for(const [targets,on] of [[plan.enable,true],[plan.disable,false]]){
+        for(const k of targets){
+          if(dead||revision!==rev)return;
+          const btn=findToggle(k);
+          if(!btn||state(btn)!==!on)continue;
+          internalClick=true;
+          try{btn.click()}finally{internalClick=false}
+          if(!await changed(k,on))return;
+        }
+      }
+    })().catch(err=>console.warn('[浮世录·校墨] 联动未完成',err));
+  }
+  root.addEventListener('click',onToggleClick,true);
+  detachRules=()=>root.removeEventListener('click',onToggleClick,true);
   draw();
   return dispose;
 }
@@ -978,7 +893,7 @@ const sections = {
   hide: ['hidden'],
   notes: ['note'],
   quick: ['quick'],
-  rules: ['mutex', 'sync', 'off', 'scene'],
+  rules: ['mutex', 'sync', 'off', 'scene', 'fallback'],
 };
 const defaults = { style: true, group: true, hide: true, notes: true, quick: true, rules: true };
 const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v.trim()] : []);
@@ -1019,17 +934,26 @@ function safeRow(raw) {
   return out;
 }
 export function computeToggleRules(w, id, turnedOn) {
-  const look = readLook(w);
+  return planSwitches(readLook(w).rows,w.data.prompt_order[w.g].order,id,turnedOn);
+}
+export function planSwitches(rows,ord,id,turnedOn) {
+  const look={rows};
+  const asList=v=>Array.isArray(v)?v:typeof v==='string'&&v.trim()?[v.trim()]:[];
   const items = new Map(look.rows.map((r) => [r.id, r]));
   const r = items.get(id);
   const enable = new Set();
   const disable = new Set();
+  if(!turnedOn && r?.fallback && r.off?.includes(r.fallback) && ord.some(e=>e.identifier===r.fallback)
+      && !ord.some(e=>e.identifier!==id && r.off.includes(e.identifier) && e.enabled)){
+    const next=planSwitches(rows,ord,r.fallback,true);
+    return {enable:[r.fallback,...next.enable],disable:next.disable.filter(x=>x!==id)};
+  }
   const sceneMasters = look.rows.filter((x) => Array.isArray(x.scene) && x.scene.length > 0);
   if (r && Array.isArray(r.scene) && r.scene.length > 0) {
     if (turnedOn) {
       const keepSet = new Set([id, ...r.scene]);
       for (const sid of r.scene) if (sid !== id) enable.add(sid);
-      const ord = w?.data?.prompt_order?.[w.g]?.order || [];
+
       for (const o of ord) {
         const oid = o?.identifier;
         if (!oid || keepSet.has(oid)) continue;
@@ -1098,7 +1022,12 @@ export function computeToggleRules(w, id, turnedOn) {
 const legacyMarker = marker.replace('Fushilu.', 'Fushenglu.');
 export function lookPrefix(content) {
   if (typeof content !== 'string') return '';
-  return content.startsWith(marker) ? marker : content.startsWith(legacyMarker) ? legacyMarker : '';
+  for(const m of [marker,legacyMarker]){
+    if(content.startsWith(m))return m;
+    const cr=m.replace('\n','\r\n');
+    if(content.startsWith(cr))return cr;
+  }
+  return '';
 }
 export function managed(data) {
   const arr = data.extensions?.tavern_helper?.scripts;
@@ -1119,7 +1048,7 @@ export function packed(data) {
   const s = managed(data)[0]?.s;
   if (!s) return null;
   try {
-    const value = JSON.parse(s.content.slice(lookPrefix(s.content).length).split('\n', 1)[0].replace(/;$/, ''));
+    const value = JSON.parse(s.content.slice(lookPrefix(s.content).length).split('\n', 1)[0].trimEnd().replace(/;$/, ''));
     if (Array.isArray(value.rows)) return value;
   } catch {}
   throw Error('内嵌美化配置无法读取，已保留原脚本。');
@@ -1204,7 +1133,7 @@ export function writeLook(data, look) {
       export_with: { button: true, data: true },
     };
     script.info='仅当前预设生效。显示条目样式和公开说明，可在聊天框管理常用条目。无需安装校墨。';
-    script.content = marker + encoded + ';\n(' + mountLook.toString() + ')(jmLook);';
+    script.content = marker + encoded + ';\n(' + mountLook.toString() + ')(jmLook, null, ' + planSwitches.toString() + ');';
     if (!old) helper.scripts.push(script);
   }
   return { ...look, scope:conf?.scope||look.scope, stamp: JSON.stringify(conf) };
@@ -1214,6 +1143,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
   const look = readLook(w);
   if(!w.appearance&&!carriesLook(w.data))look.publish=true;
   const rows = look.rows;
+  const changedNames = new Map();
   const ids = new Set(selection.map((p) => p.identifier));
   if (!ids.size && rows.length) ids.add(rows[0].id);
   const names = new Map(w.data.prompts.map((p) => [p.identifier, p.name || p.identifier]));
@@ -1370,7 +1300,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     async () => {
       look.rows = rows.map((r) => ({ id: r.id, ...safeRow(r) }));
       if (orderChanged) look.newOrder = rows.map((r) => r.id);
-      if (applyAndSave) return await applyAndSave(look);
+      if (applyAndSave) return await applyAndSave(look,changedNames);
       apply(look);
     },
     applyAndSave ? '应用并保存到酒馆' : '应用到草稿',
@@ -1584,7 +1514,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
     list.innerHTML = mock
       .map(
         (r) =>
-          `<li data-pm-identifier="${esc(r.id)}"><span class="jm120-left-ico" aria-hidden="true">✦</span><span data-pm-name="${esc(names.get(r.id))}"><span title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</span></span><span class="prompt_manager_prompt_controls"><span class="fa-ellipsis" aria-hidden="true">···</span><span class="prompt-manager-edit-action fa-pencil" aria-hidden="true">✎</span><span class="prompt-manager-toggle-action ${enabled.get(r.id) ? 'fa-toggle-on' : 'fa-toggle-off'}">${enabled.get(r.id) ? '●' : '○'}</span></span><span class="prompt_manager_prompt_tokens" aria-hidden="true">${enabled.get(r.id) ? '120' : '-'}</span></li>`,
+          `<li data-pm-identifier="${esc(r.id)}"><span class="jm120-left-ico" aria-hidden="true">✦</span><span data-pm-name="${esc(names.get(r.id))}"><span data-jm-preview-name title="${esc(names.get(r.id))}">${esc(names.get(r.id))}</span></span><span class="prompt_manager_prompt_controls"><span class="fa-ellipsis" aria-hidden="true">···</span><span class="prompt-manager-edit-action fa-pencil" aria-hidden="true">✎</span><span class="prompt-manager-toggle-action ${enabled.get(r.id) ? 'fa-toggle-on' : 'fa-toggle-off'}">${enabled.get(r.id) ? '●' : '○'}</span></span><span class="prompt_manager_prompt_tokens" aria-hidden="true">${enabled.get(r.id) ? '120' : '-'}</span></li>`,
       )
       .join('');
     target.append(list);
@@ -1595,8 +1525,15 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
         const log = $('#lk-rule-log');
         if (!log) return;
         const nm = (x) => names.get(x) || x;
+        for(const row of list.querySelectorAll('li[data-pm-identifier]')){
+          const toggle=row.querySelector('.prompt-manager-toggle-action');
+          if(toggle)enabled.set(row.dataset.pmIdentifier,toggle.classList.contains('fa-toggle-on'));
+        }
         const parts = [];
-        if (synced.length) parts.push((turnedOn ? '联动开启：' : '联动关闭：') + synced.map(nm).join('、'));
+        for(const state of [true,false]){
+          const affected=synced.filter(k=>enabled.get(k)===state);
+          if(affected.length)parts.push((state?'联动开启：':'联动关闭：')+affected.map(nm).join('、'));
+        }
         if (disabled.length) parts.push('自动关闭：' + disabled.map(nm).join('、'));
         log.textContent = parts.length
           ? '⚡ ' + (turnedOn ? '开启' : '关闭') + '「' + nm(id) + '」→ ' + parts.join('；')
@@ -3081,6 +3018,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       if (set.length === 1 && nv) {
         const p = w.data.prompts.find((x) => x.identifier === set[0].id);
         if (p) {
+          if(!changedNames.has(p.identifier))changedNames.set(p.identifier,p.name);
           p.name = nv;
           names.set(p.identifier, nv);
           refresh();
@@ -3427,6 +3365,7 @@ export function designer(w, selection, { pop, esc, $, apply, applyAndSave, expla
       if (set.length === 1 && nv) {
         const p = w.data.prompts.find((x) => x.identifier === set[0].id);
         if (p) {
+          if(!changedNames.has(p.identifier))changedNames.set(p.identifier,p.name);
           p.name = nv;
           names.set(p.identifier, nv);
           refresh();
