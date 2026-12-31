@@ -311,7 +311,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.39';
+      list.dataset.jmVer = '1.4.40';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -707,7 +707,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.39';
+    root.__jm120RuleVersion = '1.4.40';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -845,13 +845,22 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
     const order=liveOrder(), source=order?.find(x=>x.identifier===id);
     if(source&&typeof source.enabled==='boolean'){
       const before=source.enabled;
-      let done=false;
-      const finish=()=>{
-        if(done||dead||order!==liveOrder()||source.enabled===before)return;
-        done=true;reconcile(id,source.enabled,order);
+      let applied=false;
+      // Trusted events can run microtasks BETWEEN capture and the native
+      // listener. Keep the target listener alive through the entire dispatch.
+      const finish=event=>{
+        if(event && event!==e)return;
+        if(applied||dead||order!==liveOrder()||source.enabled===before)return;
+        applied=true;
+        reconcile(id,source.enabled,order);
       };
       t.addEventListener('click',finish,{once:true});
-      queueMicrotask(()=>{t.removeEventListener('click',finish);finish()});
+      // Delegated handlers may finish at an ancestor. Recheck only after
+      // dispatch, never remove the listener in a capture-phase microtask.
+      doc.defaultView.setTimeout(()=>{
+        t.removeEventListener('click',finish);
+        if(!applied)finish();
+      },0);
       return;
     }
     // Older hosts without an exposed order: follow the observed native result.
