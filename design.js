@@ -1,7 +1,72 @@
 import { uid, sorted } from './engine.js';
 
-// Only this self-contained function and a whitelisted configuration enter the preset.
-export function mountLook(config, previewRoot, planRules = planSwitches) {
+// Observe the native preset drawer only. Never resize the chat or an arbitrary list parent.
+export function watchPresetDrawer43(doc) {
+  const win = doc.defaultView;
+  let panel = null, previous = [], frame = 0;
+  function restore() {
+    for (const [key, value, priority, applied] of previous) {
+      if (panel.style.getPropertyValue(key) !== applied || panel.style.getPropertyPriority(key) !== 'important') continue;
+      if (value) panel.style.setProperty(key, value, priority);
+      else panel.style.removeProperty(key);
+    }
+    previous = [];
+  }
+  function limit(key, value) {
+    const style = panel.style;
+    previous.push([key, style.getPropertyValue(key), style.getPropertyPriority(key), value]);
+    style.setProperty(key, value, 'important');
+  }
+  function measure() {
+    if (!panel?.isConnected || !panel.offsetWidth) return;
+    const vw = doc.documentElement.clientWidth || win.innerWidth;
+    if (!vw) return;
+    const cap = Math.floor(Math.min(vw * .94, Math.max(432, vw * .37), 620));
+    if (panel.offsetWidth <= cap + 1) return;
+    restore();
+    if (panel.offsetWidth <= cap + 1) return;
+    const cs = win.getComputedStyle(panel);
+    const edge = cs.boxSizing === 'border-box' ? 0 :
+      ['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((n,k)=>n+(parseFloat(cs[k])||0),0);
+    const max = Math.max(1, Math.floor(cap - edge)) + 'px';
+    limit('max-width', max);
+    // A theme may impose a minimum in vw, %, calc() or min-content.
+    if (panel.offsetWidth > cap + 1) limit('min-width','0px');
+  }
+  const observer = win.ResizeObserver ? new win.ResizeObserver(measure) : null;
+  function refresh() {
+    const list = doc.getElementById('completion_prompt_manager_list');
+    const settings = doc.getElementById('openai_settings');
+    const next = list?.closest('#left-nav-panel') || settings?.closest('#left-nav-panel') ||
+      settings?.closest('.drawer-content') || list?.closest('.drawer-content') || null;
+    if (next !== panel) {
+      observer?.disconnect();
+      restore();
+      panel = next;
+      if (panel) observer?.observe(panel);
+    } else if (observer) return;
+    measure();
+  }
+  function resize() {
+    if (!frame) frame = win.requestAnimationFrame(() => {
+      frame = 0;
+      restore();
+      refresh();
+      measure();
+    });
+  }
+  win.addEventListener('resize',resize);
+  refresh();
+  return { refresh, dispose() {
+    win.removeEventListener('resize',resize);
+    if (frame) win.cancelAnimationFrame(frame);
+    observer?.disconnect();
+    restore();
+  }};
+}
+
+// Self-contained helpers for the embedded preset script.
+export function mountLook(config, previewRoot, planRules = planSwitches, watchDrawer = watchPresetDrawer43) {
   const root = previewRoot || window.parent.document;
   const doc = previewRoot ? root.ownerDocument : root;
   const items = new Map(config.rows.map((r) => [r.id, r]));
@@ -47,7 +112,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
     'style',
     'jm120-style',
     `
-    #completion_prompt_manager,#completion_prompt_manager #completion_prompt_manager_list,#completion_prompt_manager_list{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow-x:hidden!important}
+    #completion_prompt_manager_list[data-jm-layout]{max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
     #completion_prompt_manager #completion_prompt_manager_list,#completion_prompt_manager_list{padding-inline:0!important;margin-inline:0!important}
     #completion_prompt_manager #completion_prompt_manager_list li:not(.ui-sortable-helper):not(.ui-sortable-placeholder),#completion_prompt_manager_list li:not(.ui-sortable-helper):not(.ui-sortable-placeholder){width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow:hidden!important;margin-inline:0!important;padding-inline:4px!important;border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
     #completion_prompt_manager_list li.ui-sortable-helper{z-index:9999!important;opacity:.92!important;pointer-events:none!important;box-shadow:0 6px 18px rgba(0,0,0,.28)!important}
@@ -290,28 +355,12 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
     observer?.disconnect();
     undo();
     const list = root.querySelector('#completion_prompt_manager_list');
+    if (!previewRoot) (drawerWatch || doc.__jmDrawer43)?.refresh();
     if (list) {
-      if (!previewRoot) {
-        const boxes = [list, list.parentElement, list.closest('#completion_prompt_manager')].filter(Boolean);
-        for (const bx of new Set(boxes)) {
-          bx.style.setProperty('width', '100%', 'important');
-          bx.style.setProperty('max-width', '100%', 'important');
-          bx.style.setProperty('min-width', '0', 'important');
-          bx.style.setProperty('box-sizing', 'border-box', 'important');
-          bx.style.setProperty('overflow-x', 'hidden', 'important');
-          clean.push(() => {
-            bx.style.removeProperty('width');
-            bx.style.removeProperty('max-width');
-            bx.style.removeProperty('min-width');
-            bx.style.removeProperty('box-sizing');
-            bx.style.removeProperty('overflow-x');
-          });
-        }
-      }
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.41';
+      list.dataset.jmVer = '1.4.43';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -389,7 +438,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
       const head = node('div', 'jm120-mhead');
       const manage = btn('', choosing ? '完成选择' : '管理常用条目', () => { choosing = !choosing; draw(); });
       head.append(manage);
-      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.41'));
+      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.43'));
       menu.replaceChildren(head);
       if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
@@ -690,9 +739,11 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
         attributeFilter: ['class'],
       });
   }
+  let drawerWatch;
   function dispose() {
     if (dead) return;
     dead = true;
+    drawerWatch?.dispose();
     observer?.disconnect();
     if (frame) window.cancelAnimationFrame(frame);
     clearTimeout(dragRedrawTimer);
@@ -704,11 +755,12 @@ export function mountLook(config, previewRoot, planRules = planSwitches) {
   }
   if (!previewRoot) {
     root.__jm120Dispose?.();
+    if (!doc.__jmDrawer43) drawerWatch = watchDrawer(doc);
     for (const stale of doc.querySelectorAll('.jm120-pop, style.jm120-style')) {
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.41';
+    root.__jm120RuleVersion = '1.4.43';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -1174,7 +1226,7 @@ export function writeLook(data, look) {
       export_with: { button: true, data: true },
     };
     script.info='仅当前预设生效。显示条目样式和公开说明，可在聊天框管理常用条目。无需安装校墨。';
-    script.content = marker + encoded + ';\n(' + mountLook.toString() + ')(jmLook, null, ' + planSwitches.toString() + ');';
+    script.content = marker + encoded + ';\n(' + mountLook.toString() + ')(jmLook, null, ' + planSwitches.toString() + ', ' + watchPresetDrawer43.toString() + ');';
     if (!old) helper.scripts.push(script);
   }
   return { ...look, scope:conf?.scope||look.scope, stamp: JSON.stringify(conf) };

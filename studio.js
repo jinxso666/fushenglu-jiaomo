@@ -110,6 +110,54 @@ function confirmTwoStep(btn, key, ackText, origText, hintText, toast) {
   return true;
 }
 
+function peelOuterDetails(str) {
+  const s = String(str || '').trim();
+  const openM = s.match(/^<details(\b[^>]*)>/i);
+  if (!openM) return null;
+  const re = /<\/?details\b[^>]*>/gi;
+  let depth = 0, endIdx = -1, m;
+  while ((m = re.exec(s))) {
+    if (m[0][1] === '/') {
+      depth--;
+      if (depth === 0) {
+        endIdx = m.index;
+        if (re.lastIndex !== s.length) return null;
+        break;
+      }
+    } else {
+      depth++;
+    }
+  }
+  if (depth !== 0 || endIdx < 0) return null;
+  const body = s.slice(openM[0].length, endIdx);
+  const sumM = body.match(/^\s*<summary\b[^>]*>([\s\S]*?)<\/summary>([\s\S]*)$/i);
+  if (!sumM) return null;
+  return {
+    attrs: openM[1] || '',
+    title: unescHtml(String(sumM[1] || '').replace(/<[^>]+>/g, '').trim()),
+    inner: String(sumM[2] || '').trim(),
+  };
+}
+
+function unwrapDetailsWrapper(html) {
+  let cur = String(html || '').trim();
+  let foldMode = 'none';
+  let foldTitle = '';
+  let guard = 0;
+  while (guard++ < 6) {
+    const peeled = peelOuterDetails(cur);
+    if (!peeled) break;
+    if (foldMode === 'none') {
+      foldMode = /\bopen(?:\s*=|\b)/i.test(peeled.attrs) ? 'open' : 'closed';
+      foldTitle = peeled.title;
+    } else if (!foldTitle && peeled.title) {
+      foldTitle = peeled.title;
+    }
+    cur = peeled.inner;
+  }
+  return { inner: cur, foldMode, foldTitle };
+}
+
 function unescHtml(s) {
   return String(s ?? '')
     .replaceAll('&#36;', '$')
@@ -1396,9 +1444,10 @@ export function statusStudio(w, deps) {
     if (st.customHtmlMode && (st.customHtml || '').trim()) {
       const raw = st.customHtml.trim();
       if (st.foldMode === 'closed' || st.foldMode === 'open') {
+        const base = unwrapDetailsWrapper(raw).inner;
         const ft = escHtml(st.foldTitle || '点击展开状态栏');
         const op = st.foldMode === 'open' ? ' open' : '';
-        return `<details${op} style="margin:6px 0;"><summary style="cursor:pointer;color:${st.accent};font-weight:600;padding:4px 2px;">${ft}</summary>${raw}</details>`;
+        return `<details${op} style="margin:6px 0;"><summary style="cursor:pointer;color:${st.accent};font-weight:600;padding:4px 2px;">${ft}</summary>${base}</details>`;
       }
       return raw;
     }
@@ -1536,6 +1585,16 @@ export function statusStudio(w, deps) {
       substituteRegex: 0,
       minDepth: null,
       maxDepth: null,
+      ...(!st.customHtmlMode ? {
+        jmStatus: (() => {
+          const snap = clone(st);
+          delete snap.editId;
+          delete snap.customHtml;
+          delete snap.customHtmlMode;
+          delete snap.previewBg;
+          return snap;
+        })(),
+      } : {}),
     };
   }
 
@@ -1547,21 +1606,39 @@ export function statusStudio(w, deps) {
 
   let stInitial=null;
   function importRegexRuleObject(r,selected=false) {
-    st.editId=selected&&r?.id?r.id:'';
-    if($('#st-rule-group'))$('#st-rule-group').value='';
+    const keepEditId = selected && r?.id ? r.id : '';
+    st.editId = keepEditId;
+    if($('#st-rule-group'))$('#st-rule-group').value = String(r?.group || '');
     if (!r || typeof r !== 'object') throw Error('规则格式无效');
     const tm = String(r.findRegex || '').match(/<([a-zA-Z_\u3400-\u9fff][\w\u3400-\u9fff:.-]*)/);
-    if (tm) st.tagName = tm[1];
-    st.name = r.scriptName || st.name || '导入的状态栏美化';
-    st.customHtml = String(r.replaceString || '');
-    st.customHtmlMode = true;
-    // Try extracting hints for fallback visual controls
-    const bgHex = parseHexFromStyle(st.customHtml, 'background(?:-color)?');
-    const fgHex = parseHexFromStyle(st.customHtml, '(?:^|;|\\s)color');
-    const acHex = parseHexFromStyle(st.customHtml, 'border(?:-[a-z]+)?');
-    if (bgHex) st.bg = bgHex;
-    if (fgHex) st.fg = fgHex;
-    if (acHex) st.accent = acHex;
+    if (r.jmStatus && typeof r.jmStatus === 'object') {
+      const keepPreviewBg = st.previewBg;
+      Object.assign(st, { lineStyles: defaultLineStyles() }, clone(r.jmStatus), {
+        editId: keepEditId,
+        customHtmlMode: false,
+        customHtml: '',
+        previewBg: keepPreviewBg,
+      });
+      if (!Array.isArray(st.lineStyles) || st.lineStyles.length < 4) st.lineStyles = defaultLineStyles();
+      if (tm) st.tagName = tm[1];
+      st.name = r.scriptName || st.name || '状态栏美化';
+    } else {
+      if (tm) st.tagName = tm[1];
+      st.name = r.scriptName || st.name || '导入的状态栏美化';
+      const unwrapped = unwrapDetailsWrapper(String(r.replaceString || ''));
+      st.customHtml = unwrapped.inner;
+      st.foldMode = unwrapped.foldMode;
+      st.foldTitle = unwrapped.foldTitle || '点击展开状态栏';
+      st.customHtmlMode = true;
+      // Try extracting hints for fallback visual controls
+      const bgHex = parseHexFromStyle(st.customHtml, 'background(?:-color)?');
+      const fgHex = parseHexFromStyle(st.customHtml, '(?:^|;|\\s)color');
+      const acHex = parseHexFromStyle(st.customHtml, 'border(?:-[a-z]+)?');
+      if (bgHex) st.bg = bgHex;
+      if (fgHex) st.fg = fgHex;
+      if (acHex) st.accent = acHex;
+    }
+    previewFoldOpen = st.foldMode === 'open' ? true : st.foldMode === 'closed' ? false : null;
     try{stInitial=selected?buildRule():null}catch{stInitial=null}
     renderUI();
     $('#st-sample').value = currentSampleText('auto');
@@ -1573,12 +1650,16 @@ export function statusStudio(w, deps) {
     if (!trimmed) throw Error('请先选择文件或粘贴内容');
     // Case 5: Raw HTML snippet (not JSON)
     if (trimmed.startsWith('<')) {
+      const unwrapped = unwrapDetailsWrapper(trimmed);
       st.editId='';
-      st.customHtml = trimmed;
+      st.customHtml = unwrapped.inner;
+      st.foldMode = unwrapped.foldMode;
+      st.foldTitle = unwrapped.foldTitle || '点击展开状态栏';
       st.customHtmlMode = true;
+      previewFoldOpen = st.foldMode === 'open' ? true : st.foldMode === 'closed' ? false : null;
       renderUI();
       updatePreview();
-      toast('已原样导入 HTML 美化代码（可随时改绑定标签并实时预览）');
+      toast('已原样导入 HTML 美化代码（可随时改绑定标签与折叠设置并实时预览）');
       return;
     }
     const obj = JSON.parse(trimmed);
