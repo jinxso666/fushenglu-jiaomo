@@ -360,7 +360,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.47';
+      list.dataset.jmVer = '1.4.48';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -438,7 +438,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       const head = node('div', 'jm120-mhead');
       const manage = btn('', choosing ? '完成选择' : '管理常用条目', () => { choosing = !choosing; draw(); });
       head.append(manage);
-      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.47'));
+      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.48'));
       menu.replaceChildren(head);
       if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
@@ -760,7 +760,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.47';
+    root.__jm120RuleVersion = '1.4.48';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
