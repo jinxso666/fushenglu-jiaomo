@@ -183,7 +183,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
     #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g.jm120-gs-plain{border:0!important;background:transparent!important;opacity:.88}
-    #completion_prompt_manager_list li.jm120-sep-fold{cursor:pointer!important;user-select:none}
+    #completion_prompt_manager_list li.jm120-sep-fold{cursor:pointer!important;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.jm120-g{touch-action:manipulation!important;-webkit-tap-highlight-color:transparent;position:relative;z-index:2}.jm120-g *{pointer-events:none}
     #completion_prompt_manager_list li.jm120-sep-fold [data-pm-name]{gap:5px!important}
     #completion_prompt_manager_list li.jm120-sep-fold .jm120-garr{font-size:.82em;opacity:.72;flex:none}
     #completion_prompt_manager_list li.jm120-sep-fold .jm120-gcnt{font-size:.74em;font-weight:500;opacity:.55;padding:0 5px;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent);flex:none}
@@ -360,7 +360,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.50';
+      list.dataset.jmVer = '1.4.52';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -438,7 +438,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       const head = node('div', 'jm120-mhead');
       const manage = btn('', choosing ? '完成选择' : '管理常用条目', () => { choosing = !choosing; draw(); });
       head.append(manage);
-      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.50'));
+      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.52'));
       menu.replaceChildren(head);
       if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
@@ -563,8 +563,43 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
           persistFolds(boundGrp.group, nowClosed);
           draw();
         };
-        title.addEventListener('click', onFoldClick, true);
-        clean.push(() => title.removeEventListener('click', onFoldClick, true));
+        let sepTouch = null, sepLastTap = 0;
+        const doSepToggle = () => {
+          const nowClosed = !folds.has(boundGrp.group);
+          if (nowClosed) folds.add(boundGrp.group);
+          else folds.delete(boundGrp.group);
+          persistFolds(boundGrp.group, nowClosed);
+          draw();
+        };
+        const sepIgn = (t) => t?.closest?.('.prompt-manager-toggle-action,.prompt-manager-edit-action,.prompt-manager-detach-action,.fa-ellipsis,.fa-pencil,.drag-handle,.jm120-c-drag,.fa-bars');
+        const onSepTouchStart = (ev) => {
+          if (sepIgn(ev.target)) { sepTouch = null; return; }
+          const pt = ev.touches?.[0];
+          sepTouch = pt ? { x: pt.clientX, y: pt.clientY } : null;
+        };
+        const onSepTouchEnd = (ev) => {
+          if (!sepTouch || sepIgn(ev.target)) { sepTouch = null; return; }
+          const pt = ev.changedTouches?.[0];
+          const moved = pt ? Math.hypot(pt.clientX - sepTouch.x, pt.clientY - sepTouch.y) : 99;
+          sepTouch = null;
+          if (moved > 10) return;
+          sepLastTap = Date.now();
+          ev.preventDefault();
+          ev.stopPropagation();
+          doSepToggle();
+        };
+        const onSepClick = (ev) => {
+          if (Date.now() - sepLastTap < 400) { ev.preventDefault(); ev.stopPropagation(); return; }
+          onFoldClick(ev);
+        };
+        li.addEventListener('touchstart', onSepTouchStart, { capture: true, passive: true });
+        li.addEventListener('touchend', onSepTouchEnd, { capture: true, passive: false });
+        li.addEventListener('click', onSepClick, true);
+        clean.push(() => {
+          li.removeEventListener('touchstart', onSepTouchStart, true);
+          li.removeEventListener('touchend', onSepTouchEnd, true);
+          li.removeEventListener('click', onSepClick, true);
+        });
       }
       if (r.group && r.group !== previous && !(r.gHead && headGroups.has(r.gHead))) {
         const closed = folds.has(r.group);
@@ -577,14 +612,34 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
           blockCount++;
         }
         const gCls = 'jm120-g jm120-gs-' + (r.gStyle || 'plain') + (r.gAlign ? ' jm120-ga-' + r.gAlign : '');
+        let gTouch = null, gLastTap = 0;
+        const doGToggle = () => {
+          if (closed) folds.delete(r.group);
+          else folds.add(r.group);
+          persistFolds(r.group, !closed);
+          draw();
+        };
         const header = owned(
           btn(gCls, '', () => {
-            if (closed) folds.delete(r.group);
-            else folds.add(r.group);
-            persistFolds(r.group, !closed);
-            draw();
+            if (Date.now() - gLastTap < 400) return;
+            doGToggle();
           }),
         );
+        header.addEventListener('touchstart', (ev) => {
+          const pt = ev.touches?.[0];
+          gTouch = pt ? { x: pt.clientX, y: pt.clientY } : null;
+        }, { passive: true });
+        header.addEventListener('touchend', (ev) => {
+          if (!gTouch) return;
+          const pt = ev.changedTouches?.[0];
+          const moved = pt ? Math.hypot(pt.clientX - gTouch.x, pt.clientY - gTouch.y) : 99;
+          gTouch = null;
+          if (moved > 10) return;
+          gLastTap = Date.now();
+          ev.preventDefault();
+          ev.stopPropagation();
+          doGToggle();
+        }, { passive: false });
         header.append(
           node('span', 'jm120-garr', closed ? '▸' : '▾'),
           node('span', 'jm120-gtxt', r.group),
@@ -760,7 +815,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.50';
+    root.__jm120RuleVersion = '1.4.52';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
