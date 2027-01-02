@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.46';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.46';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.46';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.47';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.47';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.47';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.46') +
+  url('style.css?v=1.4.47') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -7499,7 +7499,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.46',
+    '设置 · 浮世录·校墨 1.4.47',
     button('jmDeviceOpen','电脑与手机同步')+'<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7891,7 +7891,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.46</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.47</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8191,7 +8191,7 @@ function fastCollect() {
 async function act(a, k, e) {
   if(fsApplying)return
   if(a==='jmDeviceOpen'){finish();await flush();fsJmOpen();return}
-  if(a==='jmSync'){await fsJm.act(k);return}
+  if(a==='jmSync'){if(k!=='toggle'){finish();await flush()}await fsJm.act(k);return}
   if (
     !w &&
     ![
@@ -9759,7 +9759,7 @@ function upgradeLiveQuickToggle(){
     if(!lookEnabled){
       document.__jm120Dispose?.();return;
     }
-    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.46')syncLiveLook(cur);
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.47')syncLiveLook(cur);
   }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
 // Private account files. Immutable snapshots and per-installation version vectors.
@@ -9927,7 +9927,7 @@ function makeDeviceSync(env){
    infos.delete('account')
    for(const io of env.scopes()){
     if(key&&key!==io.key)continue
-    if(!io.safe()){if(!infos.get(io.key)?.conflict)info({key:io.key,text:'等当前操作保存后再同步'});continue}
+    if(!io.safe()){if(!infos.get(io.key)?.conflict)info({key:io.key,text:(io.safeReason?io.safeReason():'还没保存完，请稍等两秒再点「立即同步」')});continue}
     try{await exchange(io,choice,session)}catch(e){info({key:io.key,text:msg(e),error:true})}
    }
   }catch(e){for(const io of env.scopes())if(!infos.get(io.key)?.conflict)infos.set(io.key,{key:io.key,text:'本次同步未完成',error:true});info({key:'account',text:msg(e),error:true})}
@@ -9973,9 +9973,21 @@ function makeDeviceSync(env){
 
 const fsMessage='同步本账号的校墨草稿、版本历史、批注、资料库与方案。内容可能包括私人预设和脚本，只在可信酒馆开启。同步不会写回酒馆预设。'
 let fsEpoch=0,fsAuto='',fsApplying=false,fsTimerPending=false
+function fsSafeReason(id){
+ if(!S||!db)return '校墨还在加载，请稍等片刻再点「立即同步」'
+ if(writeFailed)return '本地保存失败，暂时无法同步（请先导出备份）'
+ if(fsApplying)return '正在把云端内容写回本机，请稍等几秒'
+ if(stage||fsTimerPending||tasks.length||drops.length)return '草稿还在保存中，稍等两秒会自动继续'
+ if(!root.hidden){
+  if($('#dock:not([hidden])'))return '请先关掉右侧浮窗，再点「立即同步」'
+  if(shadow.activeElement?.matches('input,select,textarea,[contenteditable=true]'))return '请先点一下空白处退出输入框，再点「立即同步」'
+  if(!$('#layer').hidden&&!$('#jmDevice')&&(w||S.docs.length))return '请先关掉当前弹窗，再点「立即同步」'
+ }
+ if(id!==undefined&&id!==fsEpoch)return '刚才有新保存，再点一次「立即同步」即可'
+ return ''
+}
 function fsSafe(){
- return !!S&&!!db&&!writeFailed&&!stage&&!fsApplying&&!fsTimerPending&&!tasks.length&&!drops.length&&
-  (root.hidden||($('#layer').hidden||!!$('#jmDevice')||!w&&!S.docs.length)&&!shadow.activeElement?.matches('input,select,textarea,[contenteditable=true]')&&!$('#dock:not([hidden])'))
+ return !fsSafeReason()
 }
 function fsJmUI(){
  return fsJm.ui((v,t)=>button('jmSync',t,v==='now'?'primary':'',v))
@@ -9996,7 +10008,8 @@ function fsValidate(x){
 }
 function fsJmScopes(){
  let id=fsEpoch
- const safe=()=>fsSafe()&&id===fsEpoch
+ const safeReason=()=>fsSafeReason(id)
+ const safe=()=>!safeReason()
  const defPrefs=defaults()
  const hasCustomPrefs=ws=>{
   if(ws.uiTouched)return true
@@ -10010,7 +10023,7 @@ function fsJmScopes(){
  const untouchedSeed=d=>!!(d&&(d.autoSeed||d.key===fsAuto)&&!d.changed&&eq(d.data,d.disk)&&!Object.keys(d.notes||{}).length&&!Object.keys(d.privateTitles||{}).length)
  const isEmptyWs=x=>!x.history.length&&!x.workspace.items.length&&!hasCustomPrefs(x.workspace)&&(!x.workspace.docs.length||x.workspace.docs.length===1&&untouchedSeed(x.workspace.docs[0]))&&!x.workspace.templates?.length&&!x.workspace.macros?.length&&!Object.values(x.workspace.savedSchemes||{}).some(a=>a.length)
  const sameSeed=(a,b)=>isEmptyWs(a)&&isEmptyWs(b)&&a.workspace.docs.length===1&&b.workspace.docs.length===1&&a.workspace.docs[0].name===b.workspace.docs[0].name&&eq(a.workspace.docs[0].data,b.workspace.docs[0].data)
- return [{key:'workspace',label:'校墨工作区',safe,valid:fsValidate,sameSeed,
+ return [{key:'workspace',label:'校墨工作区',safe,safeReason,valid:fsValidate,sameSeed,
   cleared:x=>!x.workspace.docs.length&&!x.workspace.items.length&&!x.history.length,empty:isEmptyWs,
   diff:(a,b)=>{
    const diff=b.workspace.docs.filter(d=>{
@@ -10041,7 +10054,7 @@ function fsJmScopes(){
     d.id=here?.id&&by(d.data,here.id)?here.id:(sorted(d.data,d.g).find(x=>!x.marker)?.identifier||d.data.prompts[0]?.identifier)
    }
    const del=(await db.titles()).filter(r=>!ids.has(r.id)).map(r=>r.id)
-   if(!safe())throw Error('编辑中，稍后再试')
+   if(!safe())throw Error(safeReason()||'还没保存完，请稍后再试')
    const modal=!!$('#jmDevice')
    fsApplying=true;root.inert=true
    try{
@@ -10067,7 +10080,7 @@ function mount() {
     setTimeout(upgradeLiveQuickToggle,1200);
     window.__jm120UpgradeGuard=setInterval(()=>{
       document.__jmDrawer43?.refresh();
-      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.46'))upgradeLiveQuickToggle();
+      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.47'))upgradeLiveQuickToggle();
     },3000);
   }
   if (!root.isConnected) document.body.append(root);
