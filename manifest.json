@@ -3,8 +3,8 @@
   "loading_order": 199,
   "requires": [],
   "optional": [],
-  "js": "jiaomo-1.4.44.js",
+  "js": "jiaomo-1.4.46.js",
   "author": "钟意",
-  "version": "1.4.44",
+  "version": "1.4.46",
   "auto_update": true
 }

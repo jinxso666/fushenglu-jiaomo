@@ -3514,7 +3514,7 @@ input.inline-rename {
 
 .jm-studio {
   display: grid;
-  grid-template-columns: minmax(320px, 1.05fr) minmax(300px, 0.95fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 14px;
   min-height: 0;
   height: 100%;
@@ -3621,13 +3621,23 @@ input.inline-rename {
   padding-top: 6px;
   border-top: 1px solid var(--line);
 }
-@media (max-width: 860px) {
-  .jm-studio {
-    grid-template-columns: 1fr;
+@media (max-width: 860px), (max-height: 520px) {
+  .look-dialog .mb,
+  #app .workPage .look-dialog .mb {
     overflow: auto;
+  }
+  .jm-studio {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
   }
   .jm-st-left,
   .jm-st-right {
+    flex: 0 0 auto;
+    min-width: 0;
+    height: auto;
     overflow: visible;
   }
 }
@@ -3674,8 +3684,20 @@ input.inline-rename {
   .jm-ui-colors {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .modal .bar.end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .modal .bar.end button {
+    max-width: 100%;
+    white-space: normal;
+  }
   .jm-footer-reset {
     margin-right: 0;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
   }
 }
 
@@ -4402,41 +4424,6 @@ input.inline-rename {
  .jm-save-target{flex-basis:100%}
  .modal .bar.end:has(.jm-save-target) button{max-width:72%}
 }
-#app[data-theme="jinx"]{
- color-scheme:dark;
- --paper:#191d35;--bg:#12162c;--fg:#f1f2fd;--muted:#b7beda;
- --line:#363e63;--main:#98d8ff;--soft:#28395c;--on:#141a37;
- --old:#45203b;--oldink:#ff9dcf;--new:#103e49;--newink:#83f6fc;
- --scroll:#486183;
-}
-#app[data-theme="jinx"] header{background:linear-gradient(114deg,#243360,#1d2244 54%,#32264b);box-shadow:inset 0 2px #b9a9ff}
-#app[data-theme="jinx"] .brand img{content:url("jinx.png?v=1.4.32");object-fit:cover;object-position:81% center;border:1px solid #bcdcff;border-radius:50%;transform:none;box-shadow:3px 2px #b383c8}
-#app[data-theme="jinx"] .brand strong{letter-spacing:.03em;margin-left:3px}
-#app[data-theme="jinx"] nav button.on:after{background:linear-gradient(90deg,#92dcff 0 68%,#f2afd8 68%);transform:skewX(-32deg)}
-#app[data-theme="jinx"] button.primary:not(.danger){background:var(--main);border-color:transparent;color:var(--on);font-weight:750}
-#app[data-theme="jinx"] button.primary:not(.danger):hover{background:#a8f6ff}
-#app[data-theme="jinx"] .row.current{background:linear-gradient(95deg,#354779,#292e58);box-shadow:inset 3px 0 #ffb7dd;color:#eefdff}
-#app[data-theme="jinx"] :is(input,textarea,select):focus{outline:1px solid var(--main);outline-offset:1px}
-#app[data-theme="jinx"] input{accent-color:#98d8ff}
-#app[data-theme="jinx"] .asideHead::before,.jinx-sample{
- content:"我是个疯子";display:flex;align-items:end;padding:11px 11px;box-sizing:border-box;
- height:clamp(94px,13vh,154px);border-radius:10px;margin-bottom:12px;border:1px solid #35496b;
- background:linear-gradient(28deg,#16173bbf 4%,transparent 55%),url("jinx.png?v=1.4.32") 58% 50% / cover;
- font-size:16px;font-weight:750;letter-spacing:.05em;color:white;text-shadow:0 1px 5px #73488d;
-}
-.jinx-sample{display:none}
-.mb:has(#theme option[value="jinx"]:checked) .jinx-sample{display:flex;max-width:590px;height:auto;aspect-ratio:3;flex-direction:column;align-items:start;justify-content:end;padding:4%;margin-top:12px;font-size:clamp(18px,3vw,32px)}
-.jinx-sample small{color:#8af7ff;text-shadow:none;font-size:14px}
-#app[data-theme="jinx"] .naming-original .soft{color:#ff9acb;box-shadow:inset 0 0 0 1px #ef539c;background:#3d1b37}
-#app[data-theme="jinx"] .title{background:linear-gradient(95deg,#242e52,var(--paper) 70%)}
-@media(max-height:590px){#app[data-theme="jinx"] .asideHead::before{display:none}}
-
-#app[data-theme="jinx"] aside{background:linear-gradient(#181e3d 0%,#12162c 68%,#191e39 100%)}
-#app[data-theme="jinx"] .brand strong::after{content:' ✧';color:#f7b8d9;font-size:.85em}
-#app[data-theme="jinx"] .title b{color:#e6eaff}
-#app[data-theme="jinx"] button.primary:not(.danger){background:linear-gradient(120deg,#9edfff,#b7b9ff);border-radius:11px}
-#app[data-theme="jinx"] button.primary:not(.danger):hover{background:#c1e7ff}
-
 .fsls-box{display:grid;gap:10px;margin:12px 0 4px;min-width:0;overflow-wrap:anywhere}
 .fsls-item,.fsls-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .fsls-row{justify-content:flex-start}

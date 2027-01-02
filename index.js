@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.44';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.44';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.44';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.46';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.46';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.46';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.44') +
+  url('style.css?v=1.4.46') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -144,8 +144,10 @@ function warn(e) {
 function status(s) {
   for (const el of all('#saveStatus, .review-status')) el.textContent = writeFailed ? '未保存！' : s;
 }
+const VALID_THEMES = new Set(['follow', 'day', 'night', 'hua']);
 function theme() {
   const app = $('#app');
+  if (!VALID_THEMES.has(S.theme)) S.theme = 'follow';
   app.dataset.theme = S.theme;
   app.classList.toggle('noBear', !!S.hideBear);
   app.style.setProperty('--fs', S.fs + 'px');
@@ -154,7 +156,7 @@ function theme() {
   app.style.setProperty('--panew', S.width + 'px');
   const c = S.uiColors;
   for (const [k, prop] of [['paper', '--paper'], ['bg', '--bg'], ['fg', '--fg'], ['main', '--main']]) {
-    if (S.theme !== 'jinx' && c?.enabled && /^#[0-9a-f]{6}$/i.test(c[k] || '')) app.style.setProperty(prop, c[k]);
+    if (c?.enabled && /^#[0-9a-f]{6}$/i.test(c[k] || '')) app.style.setProperty(prop, c[k]);
     else app.style.removeProperty(prop);
   }
 }
@@ -440,6 +442,7 @@ function remember(d, prev, label, lookChange = null) {
   d.undo.push(r.id);
   d.undo = d.undo.slice(-80);
   d.changed = true;
+  delete d.autoSeed;
 }
 function finish() {
   clearTimeout(stageDiff);
@@ -500,6 +503,7 @@ async function undo(redo = false, d = w) {
   record(d, (redo ? '重做' : '撤销') + ' · ' + r.label, 'op', before, '', { after: clone(d.data) });
   repair(d);
   d.changed = true;
+  delete d.autoSeed;
   if (tab === 1 && $('.review-nav') && view.st === state()) {
     keepResult(redo ? '重做' : '撤销');
   } else resetPosition();
@@ -561,7 +565,7 @@ async function init() {
       w = doc(S.active) || S.docs[0];
       if (!w) {
         const t = presets().find((x) => x.name === liveName()) || presets()[0];
-        if (t?.data?.prompts){const auto=create(t.data,t.name,true);if(!stored)fsAuto=auto.key}
+        if (t?.data?.prompts){const auto=create(t.data,t.name,true);if(!stored){auto.autoSeed=true;fsAuto=auto.key}}
       }
       const rows = await db.titles();
       for (const r of rows) {
@@ -1282,7 +1286,7 @@ const DEFAULT_NOTE_PRESETS = [
   { id: 'p_fmt',  kind: 'ai', label: '结构与格式', tip: '标签结构、输出格式或占位衔接' },
   { id: 'p_ref',  kind: 'ai', label: '仅作参考', tip: '辅助说明，可随整体逻辑调整' },
   { id: 'p_pub',  kind: 'public', label: '使用说明', tip: '给预设使用者看（不发给模型）' },
-  { id: 'p_priv', kind: 'private', label: '私人备忘', tip: '仅自己在本机可见，不写入预设' },
+  { id: 'p_priv', kind: 'private', label: '私人备忘', tip: '默认存本机，不写入预设（开启同步或完整备份会包含）' },
 ];
 const COMBO_CHIPS = ['偏底层', '偏原理', '偏规定', '偏叙事', '边界红线', '不打补丁', '可重构', '暂定待改'];
 function editComment(a, forcedRange=null){
@@ -1350,7 +1354,7 @@ function editComment(a, forcedRange=null){
     area('commentInput',a?.text||'',3)+'</div>';
   const syncMeta=()=>{
     $('#commentHint').textContent={
-      private:'给自己看 · 仅本机可见，不写入预设。',
+      private:'给自己看 · 默认存本机、不写入预设；开启多端同步或完整备份时会一并包含。',
       public:'给使用者看 · 显示在酒馆条目说明里，不发给模型。',
       ai:'给外部 AI · 定位标签：「'+(curTag||'底层原理')+'」，导出编辑稿或勾选携带时生效。'
     }[curKind];
@@ -5252,7 +5256,7 @@ function saveDialog(fileOnly=false, opts={}) {
      <li><b>预设条目：</b>共 ${totalP} 条（已启用 ${enP} 条 · 已禁用 ${disP} 条 · 未插入顺序 ${unP} 条）</li>
      <li><b>预设内嵌正则（含状态栏美化）：</b>共 ${rxList.length} 条${rxDis ? `（含停用 ${rxDis} 条）` : ''} — ${esc(rxPreview)}</li>
      <li><b>酒馆条目美化脚本：</b>${esc(lookSummary)}</li>
-     <li><b>公开使用说明：</b>${pubNotes} 条${ready.length ? ` · 外部 AI 指引 ${ready.length} 条` : ''}（私人批注与本地自定义方案仅存本机，不写入预设）</li>
+     <li><b>公开使用说明：</b>${pubNotes} 条${ready.length ? ` · 外部 AI 指引 ${ready.length} 条` : ''}（私人批注与本地自定义方案默认存本机、不写入预设；开启多端同步或完整备份时会一并包含）</li>
    </ul>
  </div>`;
  const flags = manifestCard + '<div class="saveOptions">'+
@@ -5849,7 +5853,7 @@ function libItems() {
           button('libDelete', '删除', 'plain', t.id) +
           '</div></div>',
       )
-      .join('') || note('选择条目或一段文字，点「收藏」。资料只留在当前浏览器中。');
+      .join('') || note('选择条目或一段文字，点「收藏」。默认保存在当前浏览器中，开启多端同步或完整备份时会一并包含。');
 }
 function bucket() {
   $('#basket').innerHTML =
@@ -6389,7 +6393,7 @@ function macro() {
       editor.setSelectionRange(nextCaret, nextCaret);
       lastRange = {};
       schedule();
-      say('已插入宏 ' + v.trim());
+      toast('已插入宏 ' + v.trim());
     },
     '插入到光标位置',
   );
@@ -6539,7 +6543,7 @@ function macro() {
     if (copyBtn) {
       e.stopPropagation();
       const v = V('mac').trim();
-      if (!v) return say('当前没有可复制的宏代码');
+      if (!v) return toast('当前没有可复制的宏代码');
       copy(v);
       return;
     }
@@ -6549,8 +6553,8 @@ function macro() {
       const title = V('macNewName').trim();
       let code = V('macNewCode').trim();
       const detail = V('macNewDesc').trim();
-      if (!title) return say('请先给自定义宏起个中文名字');
-      if (!code) return say('请填写宏代码，例如 {{getvar::好感度}}');
+      if (!title) return toast('请先给自定义宏起个中文名字');
+      if (!code) return toast('请填写宏代码，例如 {{getvar::好感度}}');
       if (!code.startsWith('{{') && !code.endsWith('}}')) code = '{{' + code + '}}';
       if (!Array.isArray(S.macros)) S.macros = [];
       S.macros.unshift({
@@ -6566,7 +6570,7 @@ function macro() {
       list = catalogue();
       syncCatSelect(V('mCat'));
       fill();
-      say('已保存到「我的自定义宏」');
+      toast('已保存到「我的自定义宏」');
       return;
     }
     const delBtn = e.target.closest('button[data-del]');
@@ -6584,7 +6588,7 @@ function macro() {
       list = catalogue();
       syncCatSelect(V('mCat'));
       fill();
-      say('已删除自定义宏');
+      toast('已删除自定义宏');
       return;
     }
     const itemBtn = e.target.closest('button.mac-item');
@@ -6593,7 +6597,7 @@ function macro() {
       deleteConfirmId = '';
       $('#mac').value = itemBtn.dataset.k || '';
       $('#macHint').textContent = itemBtn.dataset.desc || '';
-      $$('#macros button.mac-item.on').forEach((x) => x.classList.remove('on'));
+      all('#macros button.mac-item.on').forEach((x) => x.classList.remove('on'));
       itemBtn.classList.add('on');
     }
   };
@@ -7495,7 +7499,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.44',
+    '设置 · 浮世录·校墨 1.4.46',
     button('jmDeviceOpen','电脑与手机同步')+'<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7506,10 +7510,9 @@ function settingsDialog() {
           ['day', '日间'],
           ['night', '夜间'],
           ['hua', '和花花'],
-          ['jinx', '我是个疯子'],
         ],
-        S.theme,
-      ) + '<div class="jinx-sample"><b>我是个疯子</b><small>金克丝 · 星光涂鸦</small></div>' +
+        VALID_THEMES.has(S.theme) ? S.theme : 'follow',
+      ) +
       '<div class="grid">' +
       field('fs', '正文字号 14–34', S.fs, 'number') +
       field('lh', '行距 1.3–2.6', S.lh, 'number') +
@@ -7626,7 +7629,8 @@ function settingsDialog() {
           toast('将影响 '+changed.length+' 条历史，过期后下次打开时清除。再次点击确认。',8000);return false;
         }
       }
-      Object.assign(S, data);
+      Object.assign(S, data, { uiTouched: true });
+      theme();
       render();
       schedule();
     },
@@ -7657,7 +7661,7 @@ function settingsDialog() {
     };
   }
   function fillUiForm(cfg) {
-    if ($('#theme')) $('#theme').value = cfg.theme || 'follow';
+    if ($('#theme')) $('#theme').value = VALID_THEMES.has(cfg.theme) ? cfg.theme : 'follow';
     if ($('#fs')) $('#fs').value = cfg.fs ?? 18;
     if ($('#lh')) $('#lh').value = cfg.lh ?? 1.86;
     if ($('#width')) $('#width').value = cfg.width ?? 248;
@@ -7687,7 +7691,7 @@ function settingsDialog() {
       const item = uiSchemes.list().find((x) => x.id === id);
       if (!item) return toast('请先选择一个已保存的外观方案');
       fillUiForm(item.data);
-      Object.assign(S, item.data);
+      Object.assign(S, item.data, { uiTouched: true });
       theme();
       schedule();
       toast(`已套用校墨外观方案「${item.name}」`);
@@ -7887,7 +7891,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.44</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.46</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -8530,7 +8534,7 @@ async function act(a, k, e) {
     case 'compare':
       return selectCompare();
     case 'quickPasteGo': {
-      const s = ($('#cmpQuickPaste')?.value || '').trim();
+      let s = ($('#cmpQuickPaste')?.value || '').trim();
       if (!s) return toast('请先在上方输入框粘贴或输入修改稿');
       if ((s.startsWith('{') && !s.startsWith('{{')) || /^```json/.test(s)) {
         let d;
@@ -9755,7 +9759,7 @@ function upgradeLiveQuickToggle(){
     if(!lookEnabled){
       document.__jm120Dispose?.();return;
     }
-    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.44')syncLiveLook(cur);
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.46')syncLiveLook(cur);
   }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
 // Private account files. Immutable snapshots and per-installation version vectors.
@@ -9769,7 +9773,7 @@ function makeDeviceSync(env){
   for(let i=0;i<s.length;i++){const n=s.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b+n,65599)}
   return [s.length,a>>>0,b>>>0].map(x=>x.toString(36)).join('_')
  }
- let device=get('device')||random(),account=get('enabled'),working=false,closed=false,timer,poll,again=false,version=0
+ let device=get('device')||random(),account=get('enabled'),working=false,closed=false,timer,poll,again=false,version=0,listMode='auto'
  const infos=new Map()
  const enabled=()=>!!account&&(!env.account||env.account()===account)
  const heads=()=>context()?.getRequestHeaders?.()
@@ -9777,13 +9781,14 @@ function makeDeviceSync(env){
  const esc=v=>String(v??'').replace(/[&<>"']/g,k=>'&#'+k.charCodeAt(0)+';')
  const info=s=>{infos.set(s.key,s);paint()}
  function fail(t){throw Error(t)}
- async function request(path,body){
+ async function request(path,body,allow404=false){
   const h=heads()
   if(!h)fail('缺少酒馆接口，请更新酒馆后重试')
   const ctrl=new AbortController(),id=setTimeout(()=>ctrl.abort(),20000)
   try{
    const r=await win.fetch(path,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'same-origin',redirect:'error',signal:ctrl.signal})
-   if(!r.ok)fail(r.status===404&&path.endsWith('/list')?'当前酒馆未提供文件列表，请更新酒馆':'酒馆请求失败 HTTP '+r.status)
+   if(allow404&&(r.status===404||r.status===405))return null
+   if(!r.ok)fail('酒馆请求失败 HTTP '+r.status)
    if(path.startsWith('/user/files/'))return await r.text()
    return path.endsWith('/delete')?null:await r.json()
   }finally{clearTimeout(id)}
@@ -9813,10 +9818,18 @@ function makeDeviceSync(env){
  }
  const same=(a,b)=>Object.entries(a).every(([k,n])=>n<=(b[k]||0))
  const validClock=c=>c&&Object.keys(c).length>0&&Object.entries(c).every(([key,n])=>/^[a-f0-9]{24}$/.test(key)&&Number.isSafeInteger(n)&&n>0)
+ const validRecName=(prefix,n)=>typeof n==='string'&&n.startsWith(prefix)&&/^[a-f0-9]{24}-[a-f0-9]{24}\.txt$/.test(n.slice(prefix.length))
  async function list(prefix){
-  const names=await request('/api/files/list',{prefix})
-  if(!Array.isArray(names))fail('酒馆文件接口不可用')
-  return names.filter(n=>typeof n==='string'&&n.startsWith(prefix)&&/^[a-f0-9]{24}-[a-f0-9]{24}\.txt$/.test(n.slice(prefix.length))).sort()
+  if(listMode!=='index'){
+   const names=await request('/api/files/list',{prefix},true)
+   if(Array.isArray(names)){listMode='api';return names.filter(n=>validRecName(prefix,n)).sort()}
+   listMode='index'
+  }
+  const raw=await request('/user/files/'+prefix+'index.txt',null,true)
+  if(raw===null)return []
+  const idxDoc=await decode(raw)
+  if(idxDoc?.fmt!==2||idxDoc.kind!=='index'||idxDoc.prefix!==prefix||!Array.isArray(idxDoc.names))fail('同步索引格式异常，已保留本机版本')
+  return [...new Set(idxDoc.names.filter(n=>validRecName(prefix,n)))].sort()
  }
  async function exchange(io,resolution,session){
   const key=io.key,prefix='fsl2-'+app+'-'+sig(account)+'-'+key+'-',metaKey='head.'+prefix
@@ -9831,7 +9844,9 @@ function makeDeviceSync(env){
   let records=[]
   if(!unchanged||resolution||!meta.tag){
    for(const name of names){
-    const rec=await decode(await request('/user/files/'+name))
+    const raw=await request('/user/files/'+name,null,listMode==='index')
+    if(raw===null)continue
+    const rec=await decode(raw)
     if(rec.fmt!==2||rec.prefix!==prefix||rec.name!==name||!validClock(rec.clock)||rec.tag!==sig(JSON.stringify(rec.data))||!io.valid(rec.data))fail('资料校验失败，已保留本机版本')
     records.push(rec)
    }
@@ -9841,7 +9856,8 @@ function makeDeviceSync(env){
   for(const r of latest)for(const [k,v] of Object.entries(r.clock))all[k]=Math.max(v,all[k]||0)
   const fresh=latest.filter(r=>!same(r.clock,meta.clock)||r.tag!==meta.tag&&same(meta.clock,r.clock))
   const target=latest[0]
-  const conflict=(new Set(latest.map(r=>r.tag)).size>1||fresh.length&&target.tag!==tag&&(!clean&&(!io.empty(local)||meta.tag)||!same(meta.clock,target.clock)))
+  const equivSeed=!!(target&&fresh.length&&!meta.tag&&io.sameSeed&&io.sameSeed(local,target.data))
+  const conflict=!equivSeed&&(new Set(latest.map(r=>r.tag)).size>1||fresh.length&&target.tag!==tag&&(!clean&&(!io.empty(local)||meta.tag)||!same(meta.clock,target.clock)))
   const label=r=>(r.deviceType==='small'?'小屏端 · ':r.deviceType==='wide'?'大屏端 · ':'')+new Date(r.at).toLocaleString('zh-CN',{hour12:false})+' · '+io.describe(r.data)
   const manual=resolution&&prior?.conflict&&prior.names.join()===names.join()&&prior.tag===tag
   if(conflict&&!manual){
@@ -9891,7 +9907,14 @@ function makeDeviceSync(env){
   for(const n of names)if(!keep.includes(n)){
    try{check();await request('/api/files/delete',{path:'user/files/'+n})}catch{keep.push(n)}
   }
-  put(metaKey,{clock:all,tag:payload.tag,names:keep.concat(name).sort()})
+  const nextNames=keep.concat(name).sort()
+  if(listMode==='index'){
+   const idxName=prefix+'index.txt',idxBody='FSL2.'+b64(await pack(JSON.stringify({fmt:2,kind:'index',prefix,names:nextNames,at:Date.now()})))
+   const ir=await request('/api/files/upload',{name:idxName,data:btoa(idxBody)})
+   if(String(ir?.path||'').replace(/^\/+/,'')!=='user/files/'+idxName)fail('同步索引未确认保存')
+   if(await request('/user/files/'+idxName)!==idxBody)fail('同步索引核对失败')
+  }
+  put(metaKey,{clock:all,tag:payload.tag,names:nextNames})
   ok()
  }
  async function sync(key='',choice=''){
@@ -9907,7 +9930,7 @@ function makeDeviceSync(env){
     if(!io.safe()){if(!infos.get(io.key)?.conflict)info({key:io.key,text:'等当前操作保存后再同步'});continue}
     try{await exchange(io,choice,session)}catch(e){info({key:io.key,text:msg(e),error:true})}
    }
-  }catch(e){info({key:'account',text:msg(e),error:true})}
+  }catch(e){for(const io of env.scopes())if(!infos.get(io.key)?.conflict)infos.set(io.key,{key:io.key,text:'本次同步未完成',error:true});info({key:'account',text:msg(e),error:true})}
   finally{working=false;paint();if(again){again=false;kick()}}
  }
  const msg=e=>e.name==='AbortError'?'连接超时，本机数据保留':e.name==='TypeError'||e.name==='SyntaxError'?'连接或文件异常，已保留本机数据':String(e.message).slice(0,85)
@@ -9935,7 +9958,7 @@ function makeDeviceSync(env){
  }
  function ui(button){
   const on=enabled(),err=infos.get('account')
-  let out='<div class="fsls-box">'+(on?'<small>当前酒馆账号 · '+esc(account)+'</small>':'')+(err?'<p>'+esc(err.text)+'</p>':'')
+  let out='<div class="fsls-box"><small>同步开关：'+(on?'已开启（账号 · '+esc(account)+'）':'已关闭')+'</small>'+(err?'<p>本次同步异常：'+esc(err.text)+'</p>':'')
   if(on){
    for(const io of env.scopes()){
     const i=infos.get(io.key)
@@ -9968,16 +9991,32 @@ function fsJmOpen(){
 }
 function fsValidate(x){
  if(x?.format!=='jiaomo-backup-1'||x.workspace?.schema!==1||!Array.isArray(x.workspace.docs)||!Array.isArray(x.workspace.items)||!Array.isArray(x.history)||!x.history.every(r=>r&&typeof r.id==='string'))return false
- for(const d of x.workspace.docs){validate(d.data);if(!d.key||!d.right||typeof d.name!=='string')return false}
+ for(const d of x.workspace.docs){try{validate(d.data)}catch{return false}if(!d.key||!d.right||typeof d.name!=='string')return false}
  return true
 }
 function fsJmScopes(){
  let id=fsEpoch
  const safe=()=>fsSafe()&&id===fsEpoch
- return [{key:'workspace',label:'校墨工作区',safe,valid:fsValidate,
-  cleared:x=>!x.workspace.docs.length&&!x.workspace.items.length&&!x.history.length,empty:x=>!x.history.length&&!x.workspace.items.length&&(!x.workspace.docs.length||x.workspace.docs.length===1&&x.workspace.docs[0].key===fsAuto&&!x.workspace.docs[0].changed&&eq(x.workspace.docs[0].data,x.workspace.docs[0].disk))&&!x.workspace.templates?.length&&!x.workspace.macros?.length&&!Object.values(x.workspace.savedSchemes||{}).some(a=>a.length),
+ const defPrefs=defaults()
+ const hasCustomPrefs=ws=>{
+  if(ws.uiTouched)return true
+  for(const k of ['theme','fs','lh','font','width','count','hideBear','hintStyle','hideHints','days','long']){
+   if(ws[k]!==undefined&&!eq(ws[k],defPrefs[k]))return true
+  }
+  if(ws.uiColors?.enabled)return true
+  if(ws.hotkeys&&!eq(ws.hotkeys,defPrefs.hotkeys))return true
+  return false
+ }
+ const untouchedSeed=d=>!!(d&&(d.autoSeed||d.key===fsAuto)&&!d.changed&&eq(d.data,d.disk)&&!Object.keys(d.notes||{}).length&&!Object.keys(d.privateTitles||{}).length)
+ const isEmptyWs=x=>!x.history.length&&!x.workspace.items.length&&!hasCustomPrefs(x.workspace)&&(!x.workspace.docs.length||x.workspace.docs.length===1&&untouchedSeed(x.workspace.docs[0]))&&!x.workspace.templates?.length&&!x.workspace.macros?.length&&!Object.values(x.workspace.savedSchemes||{}).some(a=>a.length)
+ const sameSeed=(a,b)=>isEmptyWs(a)&&isEmptyWs(b)&&a.workspace.docs.length===1&&b.workspace.docs.length===1&&a.workspace.docs[0].name===b.workspace.docs[0].name&&eq(a.workspace.docs[0].data,b.workspace.docs[0].data)
+ return [{key:'workspace',label:'校墨工作区',safe,valid:fsValidate,sameSeed,
+  cleared:x=>!x.workspace.docs.length&&!x.workspace.items.length&&!x.history.length,empty:isEmptyWs,
   diff:(a,b)=>{
-   const diff=b.workspace.docs.filter(d=>!eq(d.data,a.workspace.docs.find(x=>x.key===d.key)?.data))
+   const diff=b.workspace.docs.filter(d=>{
+    const m=a.workspace.docs.find(x=>x.key===d.key)||(untouchedSeed(d)&&a.workspace.docs.find(x=>untouchedSeed(x)&&x.name===d.name&&eq(x.data,d.data)))
+    return !m||!eq(d.data,m.data)
+   })
    return diff.length?'不同稿件 '+diff.slice(0,3).map(x=>x.name).join('、'):'请核对历史、批注与设置'
   },
   describe:x=>x.workspace.docs.length+' 份草稿 · '+x.history.length+' 条历史 · '+String(x.workspace.docs[0]?.name||'').slice(0,32),
@@ -10011,7 +10050,7 @@ function fsJmScopes(){
     w=doc(S.active)||S.docs[0];tab=w?S.tab:0;fsAuto=''
     for(const d of S.docs)book(d)
     id=++fsEpoch;parameterPage=entryProps=compareOverview=notesOpen=false;rightOnlyId='';reset()
-    if(!root.hidden){dismiss();render();if(modal)fsJmOpen();else if(!w)openDialog()}
+    theme();if(!root.hidden){dismiss();render();if(modal)fsJmOpen();else if(!w)openDialog()}
     toast('已同步校墨工作区')
    }finally{fsApplying=false;root.inert=false}
   }}]
@@ -10028,7 +10067,7 @@ function mount() {
     setTimeout(upgradeLiveQuickToggle,1200);
     window.__jm120UpgradeGuard=setInterval(()=>{
       document.__jmDrawer43?.refresh();
-      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.44'))upgradeLiveQuickToggle();
+      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.46'))upgradeLiveQuickToggle();
     },3000);
   }
   if (!root.isConnected) document.body.append(root);
