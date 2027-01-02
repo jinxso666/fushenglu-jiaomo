@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.48';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.48';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.48';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.49';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.49';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.49';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.48') +
+  url('style.css?v=1.4.49') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -7499,7 +7499,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.48',
+    '设置 · 浮世录·校墨 1.4.49',
     button('jmDeviceOpen','电脑与手机同步')+'<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7891,7 +7891,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.48</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.49</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -9759,7 +9759,7 @@ function upgradeLiveQuickToggle(){
     if(!lookEnabled){
       document.__jm120Dispose?.();return;
     }
-    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.48')syncLiveLook(cur);
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.49')syncLiveLook(cur);
   }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
 // Private account files. Immutable snapshots and per-installation version vectors.
@@ -9772,6 +9772,25 @@ function makeDeviceSync(env){
   let a=98,b=255
   for(let i=0;i<s.length;i++){const n=s.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b+n,65599)}
   return [s.length,a>>>0,b>>>0].map(x=>x.toString(36)).join('_')
+ }
+ function safeSize(val){
+  try{
+   if(val&&val.format==='jiaomo-backup-1'&&Array.isArray(val.history)&&val.workspace){
+    let total=JSON.stringify(val.workspace).length+64
+    for(const r of val.history){
+     total+=JSON.stringify(r).length+1
+     if(total>180*1024*1024)fail('历史版本太多（'+val.history.length+' 条，已超同步上限），请先导出备份并清理旧历史后再点「立即同步」（本机数据未改动）')
+    }
+    return total
+   }
+   return JSON.stringify(val).length
+  }catch(e){
+   if(e?.name==='RangeError'||/Invalid string length/i.test(String(e?.message||''))){
+    const hc=Array.isArray(val?.history)?val.history.length:0
+    fail((hc?'历史版本太多（'+hc+' 条）':'资料体积过大')+'，浏览器一次打包不下，请先导出备份并清理旧历史后再同步（本机数据未改动）')
+   }
+   throw e
+  }
  }
  let device=get('device')||random(),account=get('enabled'),working=false,closed=false,timer,poll,again=false,version=0,listMode='auto'
  const infos=new Map()
@@ -9835,7 +9854,7 @@ function makeDeviceSync(env){
   const key=io.key,prefix='fsl2-'+app+'-'+sig(account)+'-'+key+'-',metaKey='head.'+prefix
   const beforeMeta=JSON.stringify(get(metaKey)||{})
   const meta=get(metaKey)||{clock:{},names:[]},prior=infos.get(key)
-  const local=await io.read(),tag=sig(JSON.stringify(local)),names=await list(prefix)
+  const local=await io.read();safeSize(local);const tag=sig(JSON.stringify(local)),names=await list(prefix)
   const check=()=>{if(JSON.stringify(get(metaKey)||{})!==beforeMeta)fail('另一窗口已同步，请刷新后继续');if(closed||version!==session||!enabled()||!io.safe()||get('enabled')!==account)fail('本机有变化，稍后再同步')}
   check()
   const clean=meta.tag===tag,unchanged=meta.names?.join()===names.join()
@@ -9896,7 +9915,7 @@ function makeDeviceSync(env){
   all[device]=(all[device]||0)+1
   const name=prefix+device+'-'+random()+'.txt',payload={fmt:2,prefix,name,tag:sig(JSON.stringify(data)),clock:all,deviceType:win.innerWidth<800?'small':'wide',at:Date.now(),data}
   const body='FSL2.'+b64(await pack(JSON.stringify(payload)))
-  if(body.length>40*1024*1024)fail('资料过大，请先备份并清理历史')
+  if(body.length>40*1024*1024)fail('压缩后仍超过 40MB 同步上限，请先导出备份并清理旧历史后再点「立即同步」')
   check()
   if((await list(prefix)).join()!==names.join())fail('另一台设备刚更新，请再同步一次')
   check()
@@ -9933,7 +9952,7 @@ function makeDeviceSync(env){
   }catch(e){for(const io of env.scopes())if(!infos.get(io.key)?.conflict)infos.set(io.key,{key:io.key,text:'本次同步未完成',error:true});info({key:'account',text:msg(e),error:true})}
   finally{working=false;paint();if(again){again=false;kick()}}
  }
- const msg=e=>e.name==='AbortError'?'连接超时，本机数据保留':e.name==='TypeError'||e.name==='SyntaxError'?'连接或文件异常，已保留本机数据':String(e.message).slice(0,85)
+ const msg=e=>e.name==='AbortError'?'连接超时，本机数据保留':e.name==='RangeError'||/Invalid string length/i.test(String(e.message||''))?'资料太大，浏览器一次打包不下（请先清理部分旧历史版本后再同步，本机数据未改动）':e.name==='TypeError'||e.name==='SyntaxError'?'连接或文件异常，已保留本机数据':String(e.message).slice(0,85)
  function kick(delay=1800){if(!enabled()||closed)return;clearTimeout(timer);timer=setTimeout(()=>sync(),delay)}
  const resume=()=>{if(!win.document.hidden)kick(450)}
  function start(){
@@ -10080,7 +10099,7 @@ function mount() {
     setTimeout(upgradeLiveQuickToggle,1200);
     window.__jm120UpgradeGuard=setInterval(()=>{
       document.__jmDrawer43?.refresh();
-      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.48'))upgradeLiveQuickToggle();
+      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.49'))upgradeLiveQuickToggle();
     },3000);
   }
   if (!root.isConnected) document.body.append(root);
