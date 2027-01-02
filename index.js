@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.43';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.43';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.43';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.44';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.44';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.44';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.43') +
+  url('style.css?v=1.4.44') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -188,11 +188,13 @@ function schemeStore(kind) {
   };
 }
 function schedule(delay = 300) {
+  fsEpoch++;fsTimerPending=true;
   status('正在保存…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => flush().catch(warn), delay);
 }
 function flush() {
+  fsTimerPending=false;fsEpoch++;
   clearTimeout(saveTimer);
   if (!S || !db) return Promise.resolve();
   const snapshot = clone(S),
@@ -205,7 +207,7 @@ function flush() {
       throw Error('本地写入受阻。请导出完整备份后重新打开。');
     }
     try {
-      await db.write(snapshot, adds, del);
+      await db.write(snapshot, adds, del);fsJm.kick(2200);
       status('草稿已保存');
     } catch (e) {
       tasks.unshift(...adds);
@@ -559,7 +561,7 @@ async function init() {
       w = doc(S.active) || S.docs[0];
       if (!w) {
         const t = presets().find((x) => x.name === liveName()) || presets()[0];
-        if (t?.data?.prompts) create(t.data, t.name, true);
+        if (t?.data?.prompts){const auto=create(t.data,t.name,true);if(!stored)fsAuto=auto.key}
       }
       const rows = await db.titles();
       for (const r of rows) {
@@ -571,6 +573,7 @@ async function init() {
       reset();
       showSide = innerWidth > 780;
     }
+    fsJm.start();fsJm.kick(850)
     hostScroll = {
       x: window.scrollX,
       y: window.scrollY,
@@ -644,7 +647,7 @@ function footer() {
     button('undo', tab === 1 && !compareOverview ? '↶ 撤销原文' : '↶ 撤销', 'plain') +
     button('redo', '↷ 重做', 'plain') +
     '<small id="stat"></small><i></i>' +
-    button('toggleHints','隐藏说明','plain')+button('snapshot', '保存版本', 'plain', '', '仅存入当前浏览器的校墨历史，不写入酒馆') +
+    button('toggleHints','隐藏说明','plain')+button('snapshot', '保存版本', 'plain', '', '仅存入校墨历史，不写入酒馆') +
     button('more', '备份与归档', 'plain', '', '备份所有数据、归档或移除本地草稿') +
     button('goBack', '← 返回', 'plain', '', '先收起侧栏，再回到上次查看的页面或条目。不会撤销正文。');
   stat();
@@ -7492,8 +7495,8 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.43',
-    '<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
+    '设置 · 浮世录·校墨 1.4.44',
+    button('jmDeviceOpen','电脑与手机同步')+'<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
       sel(
@@ -7884,7 +7887,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.43</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.44</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -7976,7 +7979,7 @@ function duration(n) {
 }
 function archiveInfo() {
   return (
-    '仅存校墨本地。起始版和最终版保留 ' +
+    '保存在校墨工作区。起始版和最终版保留 ' +
     duration(S.long) +
     '，中间操作记录从归档起' +
     (Number(S.days) ? '再留 ' : '') +
@@ -7990,7 +7993,7 @@ function extra() {
     '<section>' + button(a, t, cls) + '<p>' + esc(desc) + '</p></section>';
   panel(
     '备份与归档',
-    '<div id="filesPage"><h3>当前草稿 · ' +
+    '<div id="filesPage">'+line('jmDeviceOpen','电脑与手机同步','同一酒馆账号下同步草稿、历史、批注和资料库。')+'<h3>当前草稿 · ' +
       esc(w.name) +
       '</h3>' +
       line(
@@ -8182,6 +8185,9 @@ function fastCollect() {
 }
 
 async function act(a, k, e) {
+  if(fsApplying)return
+  if(a==='jmDeviceOpen'){finish();await flush();fsJmOpen();return}
+  if(a==='jmSync'){await fsJm.act(k);return}
   if (
     !w &&
     ![
@@ -9749,9 +9755,270 @@ function upgradeLiveQuickToggle(){
     if(!lookEnabled){
       document.__jm120Dispose?.();return;
     }
-    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.43')syncLiveLook(cur);
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.44')syncLiveLook(cur);
   }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
+// Private account files. Immutable snapshots and per-installation version vectors.
+function makeDeviceSync(env){
+ const {win,context,app,paint}=env,base='fsl.sync.v2.'+app+'.'
+ const get=k=>{try{return JSON.parse(win.localStorage.getItem(base+k)||'null')}catch{return null}}
+ const put=(k,v)=>win.localStorage.setItem(base+k,JSON.stringify(v))
+ const random=()=>Array.from(win.crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(16).padStart(8,'0')).join('')
+ function sig(s){
+  let a=98,b=255
+  for(let i=0;i<s.length;i++){const n=s.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b+n,65599)}
+  return [s.length,a>>>0,b>>>0].map(x=>x.toString(36)).join('_')
+ }
+ let device=get('device')||random(),account=get('enabled'),working=false,closed=false,timer,poll,again=false,version=0
+ const infos=new Map()
+ const enabled=()=>!!account&&(!env.account||env.account()===account)
+ const heads=()=>context()?.getRequestHeaders?.()
+ const stamp=()=>new Date().toLocaleTimeString('zh-CN',{hour12:false})
+ const esc=v=>String(v??'').replace(/[&<>"']/g,k=>'&#'+k.charCodeAt(0)+';')
+ const info=s=>{infos.set(s.key,s);paint()}
+ function fail(t){throw Error(t)}
+ async function request(path,body){
+  const h=heads()
+  if(!h)fail('缺少酒馆接口，请更新酒馆后重试')
+  const ctrl=new AbortController(),id=setTimeout(()=>ctrl.abort(),20000)
+  try{
+   const r=await win.fetch(path,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'same-origin',redirect:'error',signal:ctrl.signal})
+   if(!r.ok)fail(r.status===404&&path.endsWith('/list')?'当前酒馆未提供文件列表，请更新酒馆':'酒馆请求失败 HTTP '+r.status)
+   if(path.startsWith('/user/files/'))return await r.text()
+   return path.endsWith('/delete')?null:await r.json()
+  }finally{clearTimeout(id)}
+ }
+ async function user(){
+  const h=(await request('/api/users/me'))?.handle
+  if(!h||env.account&&env.account()!==h)fail('无法确认当前酒馆账号，请重新登录')
+  return h
+ }
+ async function pack(raw){
+  const bin=new TextEncoder().encode(raw)
+  if(typeof CompressionStream==='undefined'||bin.length<4096)return bin
+  return new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+ }
+ const b64=bytes=>{
+  let r=''
+  for(let i=0;i<bytes.length;i+=16384)r+=String.fromCharCode(...bytes.subarray(i,i+16384))
+  return btoa(r)
+ }
+ async function decode(str){
+  if(str[0]==='{')return JSON.parse(str)
+  if(!str.startsWith('FSL2.'))fail('同步文件格式异常')
+  const body=Uint8Array.from(atob(str.slice(5)),c=>c.charCodeAt(0))
+  let stream=new Blob([body]).stream()
+  if(body[0]===31){if(typeof DecompressionStream==='undefined')fail('此浏览器不支持解压，请升级浏览器');stream=stream.pipeThrough(new DecompressionStream('gzip'))}
+  return JSON.parse(await new Response(stream).text())
+ }
+ const same=(a,b)=>Object.entries(a).every(([k,n])=>n<=(b[k]||0))
+ const validClock=c=>c&&Object.keys(c).length>0&&Object.entries(c).every(([key,n])=>/^[a-f0-9]{24}$/.test(key)&&Number.isSafeInteger(n)&&n>0)
+ async function list(prefix){
+  const names=await request('/api/files/list',{prefix})
+  if(!Array.isArray(names))fail('酒馆文件接口不可用')
+  return names.filter(n=>typeof n==='string'&&n.startsWith(prefix)&&/^[a-f0-9]{24}-[a-f0-9]{24}\.txt$/.test(n.slice(prefix.length))).sort()
+ }
+ async function exchange(io,resolution,session){
+  const key=io.key,prefix='fsl2-'+app+'-'+sig(account)+'-'+key+'-',metaKey='head.'+prefix
+  const beforeMeta=JSON.stringify(get(metaKey)||{})
+  const meta=get(metaKey)||{clock:{},names:[]},prior=infos.get(key)
+  const local=await io.read(),tag=sig(JSON.stringify(local)),names=await list(prefix)
+  const check=()=>{if(JSON.stringify(get(metaKey)||{})!==beforeMeta)fail('另一窗口已同步，请刷新后继续');if(closed||version!==session||!enabled()||!io.safe()||get('enabled')!==account)fail('本机有变化，稍后再同步')}
+  check()
+  const clean=meta.tag===tag,unchanged=meta.names?.join()===names.join()
+  const ok=()=>info({key,text:stamp()+' 已同步'})
+  if(unchanged&&clean&&names.length&&!resolution){ok();return}
+  let records=[]
+  if(!unchanged||resolution||!meta.tag){
+   for(const name of names){
+    const rec=await decode(await request('/user/files/'+name))
+    if(rec.fmt!==2||rec.prefix!==prefix||rec.name!==name||!validClock(rec.clock)||rec.tag!==sig(JSON.stringify(rec.data))||!io.valid(rec.data))fail('资料校验失败，已保留本机版本')
+    records.push(rec)
+   }
+  }
+  const latest=records.filter(a=>!records.some(b=>a!==b&&same(a.clock,b.clock)&&!same(b.clock,a.clock)))
+  const all=Object.assign({},meta.clock)
+  for(const r of latest)for(const [k,v] of Object.entries(r.clock))all[k]=Math.max(v,all[k]||0)
+  const fresh=latest.filter(r=>!same(r.clock,meta.clock)||r.tag!==meta.tag&&same(meta.clock,r.clock))
+  const target=latest[0]
+  const conflict=(new Set(latest.map(r=>r.tag)).size>1||fresh.length&&target.tag!==tag&&(!clean&&(!io.empty(local)||meta.tag)||!same(meta.clock,target.clock)))
+  const label=r=>(r.deviceType==='small'?'小屏端 · ':r.deviceType==='wide'?'大屏端 · ':'')+new Date(r.at).toLocaleString('zh-CN',{hour12:false})+' · '+io.describe(r.data)
+  const manual=resolution&&prior?.conflict&&prior.names.join()===names.join()&&prior.tag===tag
+  if(conflict&&!manual){
+   info({key,text:'两端都有改动，已暂停覆盖',conflict:true,tag,names,local:io.describe(local),options:latest.map(r=>({name:r.name,label:label(r)+(io.diff?' · '+io.diff(local,r.data):'')}))})
+   return
+  }
+  check()
+  const selected=manual?latest.find(r=>r.name===resolution):fresh.length?target:null
+  if(manual){
+   if(!win.confirm('以'+(selected?'所选酒馆版本':'本机版本')+'为准同步「'+io.label+'」？将先下载另一版备份，其余设备下次同步时会接收所选版本。'))return
+   env.backup({scope:key,local,versions:latest.map(r=>({at:r.at,data:r.data}))})
+  }
+  let data=local
+  if(selected&&selected.tag!==tag){
+   check()
+   if(sig(JSON.stringify(await io.read()))!==tag)fail('本机刚有改动，请再同步一次')
+   check()
+   await io.apply(selected.data)
+   data=selected.data
+  }
+  if(!manual&&(fresh.length||target&&target.tag===tag)){
+   put(metaKey,{clock:all,tag:sig(JSON.stringify(data)),names})
+   ok();return
+  }
+  if(!names.length&&io.empty(data)&&!meta.tag){info({key,text:'等待首份资料'});return}
+  if(!io.valid(data))fail('本机资料不完整，暂停上传')
+  if(!manual&&meta.tag&&!clean&&(io.cleared||io.empty)(data)&&names.length){
+   const last=names.slice()
+   const versions=[]
+   for(const n of last){const r=await decode(await request('/user/files/'+n));if(r.prefix!==prefix||!io.valid(r.data))fail('文件校验失败');versions.push(r)}
+   const heads=versions.filter(a=>!versions.some(b=>a!==b&&same(a.clock,b.clock)&&!same(b.clock,a.clock)))
+   info({key,text:'本机资料已清空，请确认是否同步',conflict:true,tag,names,local:io.describe(local),options:heads.map(r=>({name:r.name,label:label(r)}))})
+   return
+  }
+  if(!names.length&&meta.tag&&clean){info({key,text:'酒馆副本已移除，等待本机下次保存'});return}
+  all[device]=(all[device]||0)+1
+  const name=prefix+device+'-'+random()+'.txt',payload={fmt:2,prefix,name,tag:sig(JSON.stringify(data)),clock:all,deviceType:win.innerWidth<800?'small':'wide',at:Date.now(),data}
+  const body='FSL2.'+b64(await pack(JSON.stringify(payload)))
+  if(body.length>40*1024*1024)fail('资料过大，请先备份并清理历史')
+  check()
+  if((await list(prefix)).join()!==names.join())fail('另一台设备刚更新，请再同步一次')
+  check()
+  const result=await request('/api/files/upload',{name,data:btoa(body)})
+  if(String(result?.path||'').replace(/^\/+/,'')!=='user/files/'+name)fail('酒馆未确认保存')
+  if(await request('/user/files/'+name)!==body)fail('酒馆写入核对失败')
+  const keep=names.filter(n=>!n.startsWith(prefix+device+'-'))
+  for(const n of names)if(!keep.includes(n)){
+   try{check();await request('/api/files/delete',{path:'user/files/'+n})}catch{keep.push(n)}
+  }
+  put(metaKey,{clock:all,tag:payload.tag,names:keep.concat(name).sort()})
+  ok()
+ }
+ async function sync(key='',choice=''){
+  if(closed||!enabled())return
+  if(working){again=true;return}
+  working=true;paint()
+  const session=version
+  try{
+   if(await user()!==account)fail('酒馆账号已变化，暂停同步')
+   infos.delete('account')
+   for(const io of env.scopes()){
+    if(key&&key!==io.key)continue
+    if(!io.safe()){if(!infos.get(io.key)?.conflict)info({key:io.key,text:'等当前操作保存后再同步'});continue}
+    try{await exchange(io,choice,session)}catch(e){info({key:io.key,text:msg(e),error:true})}
+   }
+  }catch(e){info({key:'account',text:msg(e),error:true})}
+  finally{working=false;paint();if(again){again=false;kick()}}
+ }
+ const msg=e=>e.name==='AbortError'?'连接超时，本机数据保留':e.name==='TypeError'||e.name==='SyntaxError'?'连接或文件异常，已保留本机数据':String(e.message).slice(0,85)
+ function kick(delay=1800){if(!enabled()||closed)return;clearTimeout(timer);timer=setTimeout(()=>sync(),delay)}
+ const resume=()=>{if(!win.document.hidden)kick(450)}
+ function start(){
+  if(poll)return
+  win.document.addEventListener('visibilitychange',resume)
+  win.addEventListener('focus',resume)
+  poll=setInterval(()=>{if(!win.document.hidden&&env.visible())kick(100)},60000)
+  kick(300)
+ }
+ function stop(){closed=true;version++;clearTimeout(timer);clearInterval(poll);win.removeEventListener('focus',resume);win.document.removeEventListener('visibilitychange',resume)}
+ async function act(op){
+  if(working)return
+  if(op==='toggle'){
+   if(enabled()){account='';put('enabled','');infos.clear();version++;paint();return}
+   if(!win.confirm(env.warning+'\\n仅在你信任的酒馆开启。关闭后保留已上传副本。'.replace('\\n','\n')))return
+   try{account=await user();device=get('device')||device;put('device',device);put('enabled',account);infos.clear();version++}
+   catch(e){account='';info({key:'account',text:msg(e),error:true});return}
+  }
+  if(op==='now')infos.delete('account')
+  const [,k,v]=op.split('|')
+  await sync(k,v)
+ }
+ function ui(button){
+  const on=enabled(),err=infos.get('account')
+  let out='<div class="fsls-box">'+(on?'<small>当前酒馆账号 · '+esc(account)+'</small>':'')+(err?'<p>'+esc(err.text)+'</p>':'')
+  if(on){
+   for(const io of env.scopes()){
+    const i=infos.get(io.key)
+    out+='<div class="fsls-item"><b>'+esc(io.label)+'</b><span>'+esc(i?.text||'等待同步')+'</span></div>'
+    if(i?.conflict)out+='<div class="fsls-conflict"><p>本机 · '+esc(i.local)+'</p>'+button('pick|'+io.key+'|local','以本机为准')+i.options.map(r=>'<p>酒馆 · '+esc(r.label)+'</p>'+button('pick|'+io.key+'|'+r.name,'采用此版')).join('')+'</div>'
+   }
+  }
+  return out+'<div class="fsls-row">'+(on?button('now',working?'同步中…':'立即同步'):'')+button('toggle',on?'关闭本机同步':'开启本机同步')+'</div></div>'
+ }
+ return {act,kick,start,stop,ui,enabled,busy:()=>working,conflict:()=>[...infos.values()].some(i=>i.conflict)}
+}
+
+const fsMessage='同步本账号的校墨草稿、版本历史、批注、资料库与方案。内容可能包括私人预设和脚本，只在可信酒馆开启。同步不会写回酒馆预设。'
+let fsEpoch=0,fsAuto='',fsApplying=false,fsTimerPending=false
+function fsSafe(){
+ return !!S&&!!db&&!writeFailed&&!stage&&!fsApplying&&!fsTimerPending&&!tasks.length&&!drops.length&&
+  (root.hidden||($('#layer').hidden||!!$('#jmDevice')||!w&&!S.docs.length)&&!shadow.activeElement?.matches('input,select,textarea,[contenteditable=true]')&&!$('#dock:not([hidden])'))
+}
+function fsJmUI(){
+ return fsJm.ui((v,t)=>button('jmSync',t,v==='now'?'primary':'',v))
+}
+function fsJmPaint(){
+ const box=$('#jmDevice')
+ if(box)box.innerHTML=fsJmUI()
+ const s=$('#saveStatus')
+ if(s&&!writeFailed){if(fsJm.conflict())s.textContent='同步待核对';else if(s.textContent==='同步待核对')s.textContent='草稿已保存'}
+}
+function fsJmOpen(){
+ pop('电脑与手机同步','<p>'+esc(fsMessage)+'</p><div id="jmDevice">'+fsJmUI()+'</div><p>两台设备分别开启。保存后、重新打开校墨或切回页面时会自动检查。编辑中的草稿不会被替换。换设备前可点「立即同步」确认。</p>')
+}
+function fsValidate(x){
+ if(x?.format!=='jiaomo-backup-1'||x.workspace?.schema!==1||!Array.isArray(x.workspace.docs)||!Array.isArray(x.workspace.items)||!Array.isArray(x.history)||!x.history.every(r=>r&&typeof r.id==='string'))return false
+ for(const d of x.workspace.docs){validate(d.data);if(!d.key||!d.right||typeof d.name!=='string')return false}
+ return true
+}
+function fsJmScopes(){
+ let id=fsEpoch
+ const safe=()=>fsSafe()&&id===fsEpoch
+ return [{key:'workspace',label:'校墨工作区',safe,valid:fsValidate,
+  cleared:x=>!x.workspace.docs.length&&!x.workspace.items.length&&!x.history.length,empty:x=>!x.history.length&&!x.workspace.items.length&&(!x.workspace.docs.length||x.workspace.docs.length===1&&x.workspace.docs[0].key===fsAuto&&!x.workspace.docs[0].changed&&eq(x.workspace.docs[0].data,x.workspace.docs[0].disk))&&!x.workspace.templates?.length&&!x.workspace.macros?.length&&!Object.values(x.workspace.savedSchemes||{}).some(a=>a.length),
+  diff:(a,b)=>{
+   const diff=b.workspace.docs.filter(d=>!eq(d.data,a.workspace.docs.find(x=>x.key===d.key)?.data))
+   return diff.length?'不同稿件 '+diff.slice(0,3).map(x=>x.name).join('、'):'请核对历史、批注与设置'
+  },
+  describe:x=>x.workspace.docs.length+' 份草稿 · '+x.history.length+' 条历史 · '+String(x.workspace.docs[0]?.name||'').slice(0,32),
+  read:async()=>{
+   await queue
+   const history=await db.all()
+   const workspace=clone(S)
+   delete workspace.busy
+   delete workspace.tab
+   delete workspace.active
+   for(const d of workspace.docs){delete d.position;delete d.id}
+   return {format:'jiaomo-backup-1',workspace,history}
+  },
+  apply:async data=>{
+   const fresh=E.parse(JSON.stringify(data))
+   if(!fsValidate(fresh))throw Error('校墨草稿格式不兼容')
+   const next=fresh.workspace,ids=new Set(fresh.history.map(x=>x.id))
+   next.tab=S.tab;next.active=next.docs.some(d=>d.key===S.active)?S.active:next.docs[0]?.key||''
+   for(const d of next.docs){
+    const here=doc(d.key)
+    d.position=here?.position||{}
+    d.id=here?.id&&by(d.data,here.id)?here.id:(sorted(d.data,d.g).find(x=>!x.marker)?.identifier||d.data.prompts[0]?.identifier)
+   }
+   const del=(await db.titles()).filter(r=>!ids.has(r.id)).map(r=>r.id)
+   if(!safe())throw Error('编辑中，稍后再试')
+   const modal=!!$('#jmDevice')
+   fsApplying=true;root.inert=true
+   try{
+    await db.write(next,fresh.history,del)
+    S={...defaults(),...next}
+    w=doc(S.active)||S.docs[0];tab=w?S.tab:0;fsAuto=''
+    for(const d of S.docs)book(d)
+    id=++fsEpoch;parameterPage=entryProps=compareOverview=notesOpen=false;rightOnlyId='';reset()
+    if(!root.hidden){dismiss();render();if(modal)fsJmOpen();else if(!w)openDialog()}
+    toast('已同步校墨工作区')
+   }finally{fsApplying=false;root.inert=false}
+  }}]
+}
+const fsJm=makeDeviceSync({app:'jiaomo',win:window,context:ctx,account:()=>account,visible:()=>!!S&&!root.hidden,scopes:fsJmScopes,paint:fsJmPaint,warning:fsMessage,backup:x=>download('校墨_同步前两端备份_'+Date.now()+'.json',x)})
+
+
 function mount() {
   if (!document.__jmDrawer43) document.__jmDrawer43 = watchPresetDrawer43(document);
   else document.__jmDrawer43.refresh();
@@ -9761,7 +10028,7 @@ function mount() {
     setTimeout(upgradeLiveQuickToggle,1200);
     window.__jm120UpgradeGuard=setInterval(()=>{
       document.__jmDrawer43?.refresh();
-      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.43'))upgradeLiveQuickToggle();
+      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.44'))upgradeLiveQuickToggle();
     },3000);
   }
   if (!root.isConnected) document.body.append(root);

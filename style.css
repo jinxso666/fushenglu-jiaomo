@@ -4436,3 +4436,11 @@ input.inline-rename {
 #app[data-theme="jinx"] .title b{color:#e6eaff}
 #app[data-theme="jinx"] button.primary:not(.danger){background:linear-gradient(120deg,#9edfff,#b7b9ff);border-radius:11px}
 #app[data-theme="jinx"] button.primary:not(.danger):hover{background:#c1e7ff}
+
+.fsls-box{display:grid;gap:10px;margin:12px 0 4px;min-width:0;overflow-wrap:anywhere}
+.fsls-item,.fsls-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.fsls-row{justify-content:flex-start}
+.fsls-item span{font-size:.93em;opacity:.88}
+.fsls-conflict{padding:12px;border:1px solid #b9904e;border-radius:10px;background:#b9904e10}
+.fsls-conflict p{margin:5px 0}
+.fsls-row button,.fsls-conflict button{min-height:36px;white-space:normal}
