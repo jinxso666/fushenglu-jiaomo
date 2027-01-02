@@ -117,7 +117,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
     #completion_prompt_manager #completion_prompt_manager_list li:not(.ui-sortable-helper):not(.ui-sortable-placeholder),#completion_prompt_manager_list li:not(.ui-sortable-helper):not(.ui-sortable-placeholder){width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow:hidden!important;margin-inline:0!important;padding-inline:4px!important;border-color:color-mix(in srgb,currentColor 10%,transparent)!important;box-shadow:none!important;margin-bottom:2px!important;transition:background .16s ease,border-color .16s ease}
     #completion_prompt_manager_list li.ui-sortable-helper{z-index:9999!important;opacity:.92!important;pointer-events:none!important;box-shadow:0 6px 18px rgba(0,0,0,.28)!important}
     #completion_prompt_manager_list li.ui-sortable-placeholder{visibility:visible!important;min-height:32px!important;border:1.5px dashed color-mix(in srgb,currentColor 38%,transparent)!important;background:color-mix(in srgb,currentColor 6%,transparent)!important;border-radius:6px!important}
-    #completion_prompt_manager_list .jm120-c-drag,#completion_prompt_manager_list .drag-handle{cursor:grab!important;pointer-events:auto!important;touch-action:none!important}
+    #completion_prompt_manager_list .jm120-c-drag,#completion_prompt_manager_list .drag-handle{cursor:grab!important;pointer-events:auto!important;touch-action:none}@media (pointer:coarse),(max-width:768px){#completion_prompt_manager_list li,#completion_prompt_manager_list .jm120-c-drag,#completion_prompt_manager_list .drag-handle{touch-action:pan-y!important}}
     .jm120-g,.jm120-tool,.jm120-pop button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;box-shadow:none;text-align:left;padding:.38em .6em;line-height:1.45;border-radius:7px;white-space:normal;overflow-wrap:anywhere;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
     .jm120-g{width:100%;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;font-weight:600;letter-spacing:.03em;margin:.34em 0 .18em;padding:.38em .68em!important;border-radius:8px;color:var(--jm120-gtint,inherit);background:transparent;border:0;box-sizing:border-box!important}
     .jm120-g .jm120-garr{font-size:.82em;opacity:.68;flex:none;transition:transform .16s ease}
@@ -183,7 +183,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
     #completion_prompt_manager_list[data-jm-style="float"] li:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;border-radius:8px!important}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-bg{border:0!important;background:transparent!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
     #completion_prompt_manager_list[data-jm-style="float"] .jm120-g.jm120-gs-plain{border:0!important;background:transparent!important;opacity:.88}
-    #completion_prompt_manager_list li.jm120-sep-fold{cursor:pointer!important;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.jm120-g{touch-action:manipulation!important;-webkit-tap-highlight-color:transparent;position:relative;z-index:2}.jm120-g *{pointer-events:none}
+    #completion_prompt_manager_list li.jm120-sep-fold{cursor:pointer!important;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.jm120-g{touch-action:manipulation!important;-webkit-tap-highlight-color:transparent;position:relative;z-index:2;flex:0 0 auto!important;min-height:2.15em!important;line-height:1.35!important;box-sizing:border-box!important;max-width:100%!important;overflow:hidden}.jm120-g *{pointer-events:none}
     #completion_prompt_manager_list li.jm120-sep-fold [data-pm-name]{gap:5px!important}
     #completion_prompt_manager_list li.jm120-sep-fold .jm120-garr{font-size:.82em;opacity:.72;flex:none}
     #completion_prompt_manager_list li.jm120-sep-fold .jm120-gcnt{font-size:.74em;font-weight:500;opacity:.55;padding:0 5px;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent);flex:none}
@@ -323,7 +323,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
     #completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager #completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::before,#completion_prompt_manager_list li.jm120-sep[class*="jm120-f-"]::after{display:none!important}
     #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier] .jm120-orn::before,#completion_prompt_manager_list .jm120-orn::before{content:attr(data-jm-orn-l)!important;opacity:.72!important;margin-right:.28em!important;font-weight:400!important}
     #completion_prompt_manager #completion_prompt_manager_list li[data-pm-identifier] .jm120-orn::after,#completion_prompt_manager_list .jm120-orn::after{content:attr(data-jm-orn-r)!important;opacity:.72!important;margin-left:.28em!important;font-weight:400!important}
-    #completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager_list[data-jm-layout] li.jm120-hide{display:none!important}
+    #completion_prompt_manager #completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager #completion_prompt_manager_list[data-jm-layout] li.jm120-hide,#completion_prompt_manager_list li.jm120-hide,#completion_prompt_manager_list[data-jm-layout] li.jm120-hide{display:none!important}
     
   `,
   );
@@ -360,7 +360,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       const noteMode = config.noteMode || (config.collapseNotes === false ? 'show' : 'hide');
       const rowLayout = config.rowLayout || (config.centerTitle ? 'center' : 'left');
       const noteAlign = config.noteAlign || (rowLayout === 'center' || rowLayout === 'flipCenter' ? 'center' : rowLayout === 'flip' ? 'right' : 'left');
-      list.dataset.jmVer = '1.4.52';
+      list.dataset.jmVer = '1.4.53';
       list.dataset.jmStyle = config.style || 'minimal';
       list.dataset.jmNoteMode = noteMode;
       list.dataset.jmNoteAlign = noteAlign;
@@ -438,7 +438,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       const head = node('div', 'jm120-mhead');
       const manage = btn('', choosing ? '完成选择' : '管理常用条目', () => { choosing = !choosing; draw(); });
       head.append(manage);
-      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.52'));
+      if(!previewRoot)head.append(node('small','jm120-version','校墨联动 1.4.53'));
       menu.replaceChildren(head);
       if (choosing) menu.append(node('small', '', '勾选只改变我的菜单。返回后点条目才会切换启用状态。'));
     }
@@ -815,7 +815,7 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       if (stale !== css) stale.remove();
     }
     root.__jm120Dispose = dispose;
-    root.__jm120RuleVersion = '1.4.52';
+    root.__jm120RuleVersion = '1.4.53';
     window.addEventListener('pagehide', dispose, { once: true });
     observer = new MutationObserver((changes) => {
       if (isDragging()) {
@@ -1027,9 +1027,28 @@ export function mountLook(config, previewRoot, planRules = planSwitches, watchDr
       }
     })().catch(err=>console.warn('[浮世录·校墨] 联动未完成',err));
   }
+  const isCoarseTouch = () => !!(doc.defaultView?.matchMedia?.('(pointer: coarse)')?.matches || doc.defaultView?.innerWidth <= 768);
+  const onTouchScrollGuard = (ev) => {
+    if (dead || !isCoarseTouch()) return;
+    const li = ev.target?.closest?.('#completion_prompt_manager_list li[data-pm-identifier]');
+    if (!li) return;
+    // Let vertical scrolling proceed normally unless user specifically touches a drag handle.
+    if (ev.target?.closest?.('.drag-handle,.jm120-c-drag,.jm120-sep-fold,.jm120-g')) return;
+    ev.stopPropagation();
+  };
   const eventRoot=previewRoot||doc.defaultView;
   eventRoot.addEventListener('click',onToggleClick,true);
-  detachRules=()=>eventRoot.removeEventListener('click',onToggleClick,true);
+  if (!previewRoot) {
+    eventRoot.addEventListener('touchstart', onTouchScrollGuard, { capture: true, passive: true });
+    eventRoot.addEventListener('touchmove', onTouchScrollGuard, { capture: true, passive: true });
+  }
+  detachRules=()=>{
+    eventRoot.removeEventListener('click',onToggleClick,true);
+    if (!previewRoot) {
+      eventRoot.removeEventListener('touchstart', onTouchScrollGuard, true);
+      eventRoot.removeEventListener('touchmove', onTouchScrollGuard, true);
+    }
+  };
   draw();
   return dispose;
 }
