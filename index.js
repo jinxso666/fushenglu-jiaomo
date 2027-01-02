@@ -1,6 +1,6 @@
-import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.49';
-import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.49';
-import {regexStudio,statusStudio} from './studio.js?v=1.4.49';
+import {book,anchor,output,levels,briefing,BRIEF_FIELDS,withoutPresentation,restorePresentation} from './notes.js?v=1.4.50';
+import {managed,designer,readLook,writeLook,carriesLook,packed,mountLook,watchPresetDrawer43,computeToggleRules} from './design.js?v=1.4.50';
+import {regexStudio,statusStudio} from './studio.js?v=1.4.50';
 import * as E from './engine.js';
 import {nameSuggestions,validName} from './naming.js';
 import {
@@ -74,7 +74,7 @@ const shadow = root.attachShadow({ mode: 'open' }),
   C = (id) => !!$('#' + id)?.checked;
 shadow.innerHTML =
   '<link rel="stylesheet" href="' +
-  url('style.css?v=1.4.49') +
+  url('style.css?v=1.4.50') +
   '"><div id="app"><header></header><div id="work"><aside></aside><main></main><section id="dock" hidden></section></div><footer></footer><div id="layer" hidden></div><div id="msg" hidden role="status"></div></div>';
 let compareOverview = false,
   rightOnlyId = '',
@@ -5626,10 +5626,15 @@ async function history() {
     '<i></i>' +
     button('snapshot', '保存版本', 'primary') +
     button('backup', '完整备份 · 全部校墨数据') +
-    '</div><div class="scrollpad"><input id="histQuery" placeholder="搜索旧句、版本名或备注"><div id="histRows"></div></div>';
+    '</div><div class="scrollpad"><input id="histQuery" placeholder="搜索旧句、版本名或备注"><div class="bar wrap" id="histBatchBar" style="margin:8px 0 6px;gap:6px;align-items:center"><small id="histCount"></small><i></i>' +
+    button('histCleanAuto', '清理操作与自动记录', 'soft') +
+    button('histCleanByPreset', '按预设清理…', '') +
+    button('histCleanFiltered', '清理当前筛选', 'plain') +
+    '</div><div id="histRows"></div></div>';
+  histLimit = 200;
   histList();
 }
-let searchRevision = 0;
+let searchRevision = 0, histLimit = 200, histLastRows = [];
 function histList() {
   renderHistory(++searchRevision).catch(warn);
 }
@@ -5666,13 +5671,22 @@ async function renderHistory(rev) {
     rows = matches;
   }
   if (rev !== searchRevision || !el.isConnected) return;
+  histLastRows = rows;
+  const hc = $('#histCount');
+  if (hc) {
+    const autoN = rows.filter((r) => !r.star && (r.type === 'op' || r.type === 'auto')).length;
+    hc.textContent = '共 ' + rows.length + ' 条（其中未加星操作/自动 ' + autoN + ' 条）';
+  }
+  const shown = rows.slice(0, histLimit);
   $('#histRows').innerHTML =
-    rows
+    shown
       .map((r) => {
         let t = expires(r);
         return `<div class="report"><div class="bar">${button('star', r.star ? '★' : '☆', 'plain big', r.id)}<b>${esc(r.label)}</b><i></i>${button('histOpen', '查看 / 取回', '', r.id)}${button('histRemove', '删除', 'plain', r.id)}</div><small>${esc(r.name)} · ${stamp(r.time)} · ${t ? '预计清理 ' + stamp(t) : r.type === 'op' && !S.expiry[r.session] ? '编辑中' : '不自动清理'}</small><div>${esc(r.note)}</div></div>`;
       })
-      .join('') || note('暂无匹配记录。手动保存或编辑后可在这里找回旧稿。');
+      .join('') +
+      (rows.length > shown.length ? '<div class="bar" style="justify-content:center;margin:10px 0">' + button('histMore', '显示更多（还剩 ' + (rows.length - shown.length) + ' 条）', 'soft') + '</div>' : '') ||
+    note('暂无匹配记录。手动保存或编辑后可在这里找回旧稿。');
 }
 function histOpen(r) {
   activeHist = r;
@@ -7499,7 +7513,7 @@ function matchHotkey(e, spec) {
 
 function settingsDialog() {
   pop(
-    '设置 · 浮世录·校墨 1.4.49',
+    '设置 · 浮世录·校墨 1.4.50',
     button('jmDeviceOpen','电脑与手机同步')+'<h3>功能说明</h3>'+sel('hintStyle',[['inline','逐条显示'],['hover','悬浮说明 · 指向或点按问号']],S.hintStyle||'inline')+
       box('hideHints','隐藏功能说明（底栏可随时恢复）',S.hideHints)+
       '<h3>外观与阅读</h3>' +
@@ -7891,7 +7905,7 @@ function help() {
     '使用说明',
     '<div class="bar brand">' +
       icon +
-      '<b>浮世录·校墨　1.4.49</b><small>作者　钟意</small></div>' +
+      '<b>浮世录·校墨　1.4.50</b><small>作者　钟意</small></div>' +
       note('编辑、对比和合并酒馆聊天补全预设，收藏段落、恢复旧稿。只有点击「保存与导出」并确认才会写入。') +
       '<input id="guideSearch" type="search" placeholder="搜索说明，例如 选文、开关、覆盖">'+entries
         .map(
@@ -9243,6 +9257,84 @@ async function act(a, k, e) {
         await flush();
         history();
       });
+    case 'histMore':
+      histLimit += 200;
+      return renderHistory(++searchRevision).catch(warn);
+    case 'histCleanAuto': {
+      const target = histLastRows.filter((x) => !x.star && (x.type === 'op' || x.type === 'auto'));
+      if (!target.length) return toast('当前筛选下没有可清理的操作/自动记录');
+      return ask(
+        '清理 ' + target.length + ' 条操作与自动记录',
+        '将删除当前筛选里未加星的「操作记录」和「自动版本」，保留手动保存、归档和加星记录。删除后无法恢复。',
+        async () => {
+          drops.push(...target.map((x) => x.id));
+          await flush();
+          toast('已清理 ' + target.length + ' 条历史记录');
+          history();
+        },
+      );
+    }
+    case 'histCleanFiltered': {
+      const target = histLastRows.filter((x) => !x.star);
+      if (!target.length) return toast('当前筛选下没有未加星记录可清理');
+      return ask(
+        '清理当前筛选中的 ' + target.length + ' 条记录',
+        '将删除当前筛选里全部未加星记录（含操作、自动、归档和手动保存），仅保留加星（★）记录。删除后无法恢复。',
+        async () => {
+          drops.push(...target.map((x) => x.id));
+          await flush();
+          toast('已清理 ' + target.length + ' 条历史记录');
+          history();
+        },
+      );
+    }
+    case 'histCleanByPreset': {
+      const map = new Map();
+      for (const x of historyRows) {
+        const name = x.name || '(未命名预设)';
+        let g = map.get(name);
+        if (!g) { g = { name, total: 0, auto: 0, unstar: 0 }; map.set(name, g); }
+        g.total++;
+        if (!x.star) g.unstar++;
+        if (!x.star && (x.type === 'op' || x.type === 'auto')) g.auto++;
+      }
+      const groups = [...map.values()].sort((a, b) => b.total - a.total);
+      if (!groups.length) return toast('暂无历史记录');
+      const curName = w?.name || '';
+      const body =
+        '<p><small>勾选要清理的旧预设名称，点「确认清理」。加星（★）记录默认保留。</small></p>' +
+        '<label style="display:flex;align-items:center;gap:6px;margin:6px 0 10px"><input type="checkbox" id="hcKeepManual" checked>保留手动保存与归档（取消勾选则连手动保存也删）</label>' +
+        '<div style="max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:6px">' +
+        groups
+          .map(
+            (g, i) =>
+              `<label class="report" style="display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;margin:0"><input type="checkbox" class="hcPreset" data-name="${esc(g.name)}" ${g.name !== curName ? 'checked' : ''}><span style="flex:1;min-width:0"><b>${esc(g.name)}${g.name === curName ? '（当前）' : ''}</b><br><small>共 ${g.total} 条 · 未加星操作/自动 ${g.auto} 条 · 未加星总计 ${g.unstar} 条</small></span></label>`,
+          )
+          .join('') +
+        '</div>';
+      return pop(
+        '按预设批量清理历史',
+        body,
+        async () => {
+          const picked = new Set(all('.hcPreset').filter((el) => el.checked).map((el) => el.dataset.name));
+          if (!picked.size) { toast('请至少勾选一个预设'); return false; }
+          const keepManual = $('#hcKeepManual')?.checked;
+          const target = historyRows.filter(
+            (x) =>
+              !x.star &&
+              picked.has(x.name || '(未命名预设)') &&
+              (!keepManual || x.type === 'op' || x.type === 'auto'),
+          );
+          if (!target.length) { toast('所选预设没有符合条件的记录可清理'); return false; }
+          drops.push(...target.map((x) => x.id));
+          await flush();
+          toast('已清理 ' + target.length + ' 条历史记录');
+          history();
+          return true;
+        },
+        '确认清理',
+      );
+    }
     case 'histOpen': {
       let entry = await db.one(k);
       if (entry) histOpen(entry);
@@ -9759,7 +9851,7 @@ function upgradeLiveQuickToggle(){
     if(!lookEnabled){
       document.__jm120Dispose?.();return;
     }
-    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.49')syncLiveLook(cur);
+    if(changed||!document.__jm120Dispose||document.__jm120RuleVersion!=='1.4.50')syncLiveLook(cur);
   }catch(e){console.warn('[浮世录·校墨] 无法载入当前预设的条目美化',e)}
 }
 // Private account files. Immutable snapshots and per-installation version vectors.
@@ -10099,7 +10191,7 @@ function mount() {
     setTimeout(upgradeLiveQuickToggle,1200);
     window.__jm120UpgradeGuard=setInterval(()=>{
       document.__jmDrawer43?.refresh();
-      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.49'))upgradeLiveQuickToggle();
+      if(liveName()!==lastMountedName || (lookEnabled&&document.__jm120RuleVersion!=='1.4.50'))upgradeLiveQuickToggle();
     },3000);
   }
   if (!root.isConnected) document.body.append(root);
